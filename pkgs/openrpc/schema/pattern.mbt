@@ -416,7 +416,7 @@ fn read_pattern(
                 if reader.names.contains(name) {
                   reader.error("Duplicate capture group name", offset=start)
                 }
-                reader.names.add(name)
+                reader.names.insert(name)
               }
             _ => reader.error("Invalid group prefix")
           }

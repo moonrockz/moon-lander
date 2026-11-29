@@ -174,7 +174,7 @@ pub async fn load(
             !known(state.tree, request) &&
             !batch.contains(request) {
             pending.push((request, mount))
-            batch.add(request)
+            batch.insert(request)
           }
         }
         guard !pending.is_empty() else {
@@ -239,7 +239,7 @@ pub async fn load(
             }
             (ReadFile(_), _) => state.tree = state.tree.with_missing(path)
           }
-          state.answered.add(request)
+          state.answered.insert(request)
         }
       }
     }
@@ -282,7 +282,7 @@ fn LoadState::observe(
     guard self.entries > 0 else {
       raise LimitExceeded(operation~, path=at, limit="entries")
     }
-    self.observed.add(path)
+    self.observed.insert(path)
     self.entries -= 1
   }
 }
@@ -387,13 +387,13 @@ async fn LoadState::live_listing(
         self.observe(join(text, entry.name), "list", text)
       }
       self.tree = self.tree.with_listing(path, entries)
-      self.answered.add(request)
+      self.answered.insert(request)
       Some(entries)
     }
     "limit" => raise LimitExceeded(operation="list", path=text, limit="entries")
     kind => {
       self.tree = answer_missing(self.tree, path, kind, "list")
-      self.answered.add(request)
+      self.answered.insert(request)
       None
     }
   }

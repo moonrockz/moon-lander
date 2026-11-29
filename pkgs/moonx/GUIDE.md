@@ -27,7 +27,7 @@ fn main raise {
 ```
 
 Use synchronous `fn main`, rather than `async fn main`. The driver owns one
-isolated runtime. Stock Moonx of the qualified toolchain (`0.10.20+65efd5b93`)
+isolated runtime. Stock Moonx of the qualified toolchain (`1.0.0-rc1+3c0520448`)
 runs a prebuilt Wasm executable, while the Node child runs the application. The pure
 plan package builds on Wasm, Wasm GC, JS and native; the process driver and owned
 runtime support Wasm and native. Node must be available through PATH, or be

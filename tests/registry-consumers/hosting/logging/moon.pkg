@@ -4,7 +4,6 @@ import {
   "moonrockz/moon-lander-logging-hosting-async" @sinks,
   "moonrockz/moon-lander-logging-hosting-async/runtime",
   "moonrockz/moon-lander-logging" @lander_logging,
-  "moonbitlang/async",
 }
 
 // The public bridge uses native/Node console and file adapters.

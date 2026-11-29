@@ -488,7 +488,7 @@ fn keep_last(
   let kept = []
   for item in items.rev() {
     if !seen.contains(item.0) {
-      seen.add(item.0)
+      seen.insert(item.0)
       kept.push(item)
     }
   }

@@ -12,14 +12,14 @@ pub(all) suberror ConfigError {
     origin~ : String,
     message~ : String,
     line~ : Int32?,
-    column~ : Int32?
+    column~ : Int32?,
   )
   /// The text uses a YAML feature that the profile does not allow.
   UnsupportedYaml(
     origin~ : String,
     feature~ : String,
     line~ : Int32,
-    column~ : Int32
+    column~ : Int32,
   )
   /// The root of a source tree is not a struct.
   InvalidRoot(origin~ : String, found~ : String)
@@ -50,7 +50,7 @@ pub(all) suberror ConfigError {
     source~ : String,
     priority~ : Int32,
     previous~ : String,
-    previous_priority~ : Int32
+    previous_priority~ : Int32,
   )
   /// The start directory of discovery is outside the boundary directory.
   OutsideBoundary(start~ : String, boundary~ : String)

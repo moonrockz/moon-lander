@@ -1,13 +1,16 @@
 import {
   "moonrockz/telescope/model",
   "moonrockz/telescope/host",
-  "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/x/sys",
 }
+
+import {
+  "moonbitlang/async",
+} for "wbtest"
 
 // This private host tool uses native process and filesystem APIs for release archives.
 

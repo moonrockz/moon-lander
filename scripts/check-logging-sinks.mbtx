@@ -308,10 +308,13 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
 }
 
 ///|
-/// Whether `output` of a failed `moon check` on wasm says that the dependency graph supports only
-/// js and native.
+/// Whether `output` of a failed `moon check` on wasm says that the dependency graph does not
+/// support wasm. The moon of MoonBit 1.0 does not name the supported targets in this diagnostic.
 fn unsupported_target_diagnostic(output : String) -> Bool {
-  output.contains("'wasm'") && output.contains("supports [js, native]")
+  output.contains(
+    "Selected backend 'wasm' is incompatible with the dependency graph",
+  ) &&
+  output.contains("does not support this backend")
 }
 
 ///|
@@ -421,10 +424,15 @@ test "the isolated workspace lists the consumer and each folder" {
 }
 
 ///|
-test "a target diagnostic names wasm and the supported targets" {
+test "a target diagnostic names wasm and the unsupported backend" {
   assert_true(
     unsupported_target_diagnostic(
-      "Selected backend 'wasm' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph supports [js, native].",
+      "Selected backend 'wasm' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph does not support this backend. Dependency path: fixture/runtime-consumer/browser -> fixture/runtime-consumer/browser",
+    ),
+  )
+  assert_false(
+    unsupported_target_diagnostic(
+      "Selected backend 'js' is incompatible with the dependency graph. 'x' requires 'x' whose active dependency graph does not support this backend.",
     ),
   )
   assert_false(unsupported_target_diagnostic("error: something else"))

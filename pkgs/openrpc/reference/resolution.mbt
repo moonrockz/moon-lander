@@ -219,7 +219,7 @@ pub fn ResourceSet::follow(
       Failed(d, complete) =>
         return { target: None, chain, diagnostics: [d], complete, }
       Found(location) => {
-        if !seen.add_and_check(location.identity()) {
+        if !seen.insert_and_check(location.identity()) {
           return {
             target: None,
             chain,

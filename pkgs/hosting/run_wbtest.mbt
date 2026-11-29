@@ -586,7 +586,7 @@ async test "run shares resolved variables and directory with argparse factory ho
       assert_eq(ctx.args.values.get("b"), Some(["2"]))
       assert_eq(@config.get_text(ctx.config, "b"), "2")
       assert_true(ctx.config.get(@config.KeyPath::parse("a")) is None)
-      let changed = ctx.env_vars.add("ACME_B", "999")
+      let changed = ctx.env_vars.insert("ACME_B", "999")
       assert_eq(changed.get("ACME_B"), Some("999"))
       assert_eq(ctx.env_vars.get("ACME_B"), Some("2"))
       seen.push("factory")

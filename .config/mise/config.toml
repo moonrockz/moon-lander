@@ -37,16 +37,16 @@ zig = "0.17.0"
 # `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | MOON_HOME=$(mise where http:moonbit) bash -s -- <version>`.
 
 [tools."http:moonbit"]
-version = "0.10.20+65efd5b93"
+version = "1.0.0-rc1+3c0520448"
 bin_path = "bin"
 
 [tools."http:moonbit".platforms]
-linux-x64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-linux-x86_64.tar.gz" }
-linux-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-linux-aarch64.tar.gz" }
-macos-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-darwin-aarch64.tar.gz" }
-windows-x64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-windows-x86_64.zip", format = "zip" }
+linux-x64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-x86_64.tar.gz" }
+linux-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-linux-aarch64.tar.gz" }
+macos-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-darwin-aarch64.tar.gz" }
+windows-x64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-windows-x86_64.zip", format = "zip" }
 # No Windows arm64 build is published; Windows on Arm runs the x64 build under emulation.
-windows-arm64 = { url = "https://cli.moonbitlang.com/binaries/0.10.20%2B65efd5b93/moonbit-windows-x86_64.zip", format = "zip" }
+windows-arm64 = { url = "https://cli.moonbitlang.com/binaries/1.0.0-rc1%2B3c0520448/moonbit-windows-x86_64.zip", format = "zip" }
 
 # Mission Control's tools CLI checks and installs the shared html-design OpenSpec schema
 # (openspec:check, openspec:setup). It is a released binary, so a MoonBit toolchain change cannot
@@ -129,7 +129,7 @@ run = "moonx scripts/toolchain.mbtx scripts/moonx-runtime.mbtx"
 
 [tasks."check:moonx"]
 description = "Complete and qualify the stock consumer of the primary pin"
-run = "moonx scripts/toolchain.mbtx scripts/qualify-moonx-stock.mbtx 0.10.20+65efd5b93"
+run = "moonx scripts/toolchain.mbtx scripts/qualify-moonx-stock.mbtx 1.0.0-rc1+3c0520448"
 
 [tasks."check:moonx-retained"]
 description = "Run retained upstream native and Wasm runtime tests sequentially"

@@ -8,7 +8,7 @@ pub struct Directory[M] {
 ///|
 /// The directory with no members.
 pub fn[M] Directory::empty() -> Directory[M] {
-  { members: @sorted_map.SortedMap::new(), }
+  { members: @sorted_map.SortedMap::empty(), }
 }
 
 ///|
@@ -25,7 +25,7 @@ pub fn[M] Directory::union(
 ) -> Directory[M] {
   let mut members = self.members
   for address, entry in other.members {
-    members = members.add(address, entry)
+    members = members.insert(address, entry)
   }
   { members, }
 }
@@ -36,7 +36,7 @@ pub fn[M] Directory::add(
   self : Directory[M],
   entry : ActorRef[M],
 ) -> Directory[M] {
-  { members: self.members.add(entry.address(), entry), }
+  { members: self.members.insert(entry.address(), entry), }
 }
 
 ///|
@@ -81,7 +81,7 @@ pub extend Directory with Sub::{sub}
 /// Equal when both have the same entry addresses.
 pub impl[M] Eq for Directory[M] with fn equal(self, other) {
   self.members.length() == other.members.length() &&
-  self.members.keys_as_iter().all(address => other.members.contains(address))
+  self.members.keys().all(address => other.members.contains(address))
 }
 
 ///|
@@ -96,7 +96,7 @@ pub fn[M] Directory::size(self : Directory[M]) -> Int32 {
 ///|
 /// The addresses of the members. The order is not part of the contract.
 pub fn[M] Directory::addresses(self : Directory[M]) -> Array[ActorAddress] {
-  self.members.keys_as_iter().collect()
+  self.members.keys().collect()
 }
 
 ///|

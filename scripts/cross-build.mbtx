@@ -74,7 +74,7 @@ fn Target::parse(text : String) -> Target raise PlanError {
     "full" | "linux-arm64" => LinuxArm64
     _ =>
       raise UnknownPlan(
-        "Unknown plan or target '\{text}'. Use full or linux-arm64. The sync plan for Darwin and Windows is removed until zig-cross assesses it on MoonBit 0.10.20.",
+        "Unknown plan or target '\{text}'. Use full or linux-arm64. The sync plan for Darwin and Windows is removed until zig-cross assesses it on the primary MoonBit pin.",
       )
   }
 }

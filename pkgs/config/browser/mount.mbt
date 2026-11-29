@@ -185,7 +185,7 @@ fn finite_namespace(
       guard !declared.contains(path) else {
         raise InvalidMount(operation~, path~, reason="duplicate entry")
       }
-      declared.add(path)
+      declared.insert(path)
       if kinds.get(path) is Some(previous) && previous != entries.1 {
         raise InvalidMount(operation~, path~, reason="file/directory collision")
       }

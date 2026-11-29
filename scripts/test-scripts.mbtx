@@ -53,7 +53,13 @@ async test "a script with legacy imports fails its tests" {
     test_arguments(path),
   )
   assert_true(rejected != 0)
-  assert_true((out.text() + err.text()).contains("unfenced_import"))
+  // MoonBit 1.0 rejects an import outside the frontmatter with error 3001; 0.10 gave the
+  // `unfenced_import` warning, which `--deny-warn` made an error.
+  assert_true(
+    (out.text() + err.text()).contains(
+      "Import declarations outside frontmatter are not allowed",
+    ),
+  )
 }
 
 ///|

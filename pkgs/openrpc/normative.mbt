@@ -95,7 +95,7 @@ fn Check::fields(
   path : Array[String],
   chain~ : Array[Site] = [],
 ) -> Unit {
-  if !self.checked.add_and_check("fields " + site_key(owner, path)) {
+  if !self.checked.insert_and_check("fields " + site_key(owner, path)) {
     return
   }
   guard value.kind() is @exact.Object(members) else { return }

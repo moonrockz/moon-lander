@@ -144,11 +144,11 @@ pub suberror PayloadError {
   DuplicatePayloadPath(first~ : RelativeFilePath, second~ : RelativeFilePath)
   PayloadFileDirectoryConflict(
     file~ : RelativeFilePath,
-    descendant~ : RelativeFilePath
+    descendant~ : RelativeFilePath,
   )
   PayloadDirectoryCaseConflict(
     first~ : RelativeFilePath,
-    second~ : RelativeFilePath
+    second~ : RelativeFilePath,
   )
   PayloadEntryMissing(entry~ : RelativeFilePath)
 }

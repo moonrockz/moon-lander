@@ -26,7 +26,7 @@ fn Scan::keep_source(
 ) -> Array[@config.ConfigSource] raise @config.ConfigError {
   let identity = normalize(path)
   if as_member || source.kind() is File(Member) {
-    self.member_files.add(identity)
+    self.member_files.insert(identity)
   }
   if self.selected == Some(identity) {
     []

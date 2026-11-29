@@ -158,7 +158,7 @@ fn merge_lists_by_key(
     if overlay_keys.contains(key) {
       raise MergeKey(key=key_path, index~, source~)
     }
-    overlay_keys.add(key)
+    overlay_keys.insert(key)
     match index_by_key.get(key) {
       Some(position) => {
         let merged = merge_at(

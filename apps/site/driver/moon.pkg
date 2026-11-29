@@ -2,7 +2,6 @@ import {
   "moonrockz/moon-lander-site/runtime",
   "moonrockz/moon-lander-site/policy",
   "moonrockz/telescope/model",
-  "moonbitlang/async",
   "moonbitlang/core/env",
   "moonbitlang/x/sys",
 }

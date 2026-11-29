@@ -188,7 +188,7 @@ fn check_fields(
         if seen.contains(name) {
           raise DuplicateKey(origin~, key={ names, })
         }
-        seen.add(name)
+        seen.insert(name)
         check_fields(field.value(), origin, names)
       }
     }

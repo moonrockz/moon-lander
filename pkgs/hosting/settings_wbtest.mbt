@@ -499,8 +499,8 @@ test "builder and variable steps snapshot caller maps and JSON objects" {
 test "run snapshot is immutable in deterministic key order and config owns its copy" {
   let host = settings_host({ "Z": "last", "ACME_A": "1", "A": "first" })
   let settings = resolve_settings(host)
-  assert_eq(settings.variables.keys_as_iter().to_array(), ["A", "Z", "ACME_A"])
-  let changed = settings.variables.add("ACME_A", "2")
+  assert_eq(settings.variables.keys().to_array(), ["A", "Z", "ACME_A"])
+  let changed = settings.variables.insert("ACME_A", "2")
   assert_eq(settings.variables.get("ACME_A"), Some("1"))
   assert_eq(changed.get("ACME_A"), Some("2"))
   let core = configuration_builder(

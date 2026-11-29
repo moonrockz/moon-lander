@@ -1053,7 +1053,7 @@ let feature : String =
   #|      build_timeout: 9007199254740993
   #|      workspace: apps/a,apps/b out
   #|      metadata: lock-file deps.lock from /repo/morphir.toml
-  #|      pipeline.build_timeout: Int64::from_json: expected number in string representation (set in project /repo/morphir.toml)
+  #|      pipeline.build_timeout: Int64::from_json: expected a string such as "5" (Int64 is encoded as a string to avoid precision loss) (set in project /repo/morphir.toml)
   #|      pipeline.build_timeout: is an unknown key (set in project /repo/morphir.toml)
   #|      pipeline.strict_namng: is an unknown key (set in project /repo/morphir.toml)
   #|      workspace.out_dir: Bool::from_json: expected boolean (set in environment MORPHIR_WORKSPACE__OUT_DIR)

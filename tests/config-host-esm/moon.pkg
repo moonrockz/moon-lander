@@ -1,5 +1,4 @@
 import {
-  "moonbitlang/async",
   "moonrockz/moon-lander-config" @config,
   "moonrockz/moon-lander-config/host",
 }

@@ -278,6 +278,29 @@ test "signed radix forms stay strings" {
 }
 
 ///|
+test "explicit !!int keeps big and signed decimal forms" {
+  let value = @yaml.parse(
+    "a: !!int 99999999999999999999\nb: !!int +99999999999999999999\n",
+    origin="app.yaml",
+  )
+  guard value.to_ion().kind() is Struct(fields) else { fail("expected Struct") }
+  for field in fields {
+    guard field.value().kind() is Int(number) else { fail("expected Int") }
+    @expect.expect(number.to_string()).to_equal("99999999999999999999")
+  }
+}
+
+///|
+test "explicit !!int rejects text that is not an integer" {
+  let error = expect_error(() => {
+    @yaml.parse("a: !!int 12abc\n", origin="/w/app.yaml")
+  })
+  guard error is Parse(origin~, message~, ..) else { fail("expected Parse") }
+  @expect.expect(origin).to_equal("/w/app.yaml")
+  @expect.expect(message).to_equal("invalid !!int 12abc")
+}
+
+///|
 test "explicit !!int keeps radix forms" {
   let value = @yaml.parse("a: !!int 0x2A\nb: !!int -0o52\n", origin="app.yaml")
   @expect.expect(value).to_equal(

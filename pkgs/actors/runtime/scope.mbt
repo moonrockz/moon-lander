@@ -22,7 +22,7 @@ pub struct Scope {
 /// scope publishes lifecycle events to that channel; without it, it publishes
 /// nothing. Child scopes of actors in this scope use the same channel.
 pub async fn[X] scope(events? : RuntimeEvents, body : async (Scope) -> X) -> X {
-  @aio.with_task_group(group => {
+  with_group(group => {
     let scope = {
       spawn_task: task => {
         let task = group.spawn(task, no_wait=true)
@@ -92,4 +92,13 @@ fn Scope::begin(
       self.names.remove(name)
     }
   })
+}
+
+///|
+/// Run `body` in a new task group and return its result. The task group of
+/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
+async fn[X] with_group(body : async (@aio.TaskGroup) -> X) -> X {
+  let result : Ref[X?] = { val: None, }
+  @aio.with_task_group(group => result.val = Some(body(group)))
+  result.val.unwrap()
 }

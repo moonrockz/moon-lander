@@ -55,7 +55,7 @@ async test "SVC-1: calls run one at a time on the service task" {
   let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let log = @actors.scope(scope => {
     let account = scope.create({ balance: 0, log: [], })
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => {
         account.ask(service => {
           service.log.push("first starts")
@@ -102,7 +102,7 @@ async test "SVC-1: closing a service lets the running call finish and wakes a qu
   let outcomes = []
   @actors.scope(scope => {
     let account = scope.create({ balance: 0, log: [], })
-    @aio.with_task_group(group => {
+    with_group(group => {
       let running = group.spawn(() => {
         account.ask(service => {
           started.put(())
@@ -196,7 +196,7 @@ async test "SVC-1: a responder handler error ends it and wakes every pending cal
   let ready : @aio.Queue[@actors.RequestActor[Int32, Int32]] = @aio.Queue(
     kind=Unbounded,
   )
-  let outcomes = @aio.with_task_group(group => {
+  let outcomes = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let failing = scope.respond((value : Int32) => {

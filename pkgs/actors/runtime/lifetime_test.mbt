@@ -84,7 +84,7 @@ async test "LIFE-1: a stop without a reply wakes the in-flight and queued asks" 
         Fail(_) => Continue(())
       }
     })
-    @aio.with_task_group(group => {
+    with_group(group => {
       for _ in 0..<2 {
         group.spawn_bg(() => {
           let outcome = try {
@@ -110,7 +110,7 @@ async test "LIFE-1: a stop without a reply wakes the in-flight and queued asks" 
 ///|
 async test "LIFE-1: an actor failure wakes an ask with the original cause" {
   let ready : @aio.Queue[@actors.ActorRef[Job]] = @aio.Queue(kind=Unbounded)
-  let outcome = @aio.with_task_group(group => {
+  let outcome = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let worker = scope.start((), (_, job : Job) => {
@@ -177,7 +177,7 @@ async test "ASK-1: an ask blocked on a full mailbox gets the actor's failure" {
   let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let ready : @aio.Queue[@actors.ActorRef[Load]] = @aio.Queue(kind=Unbounded)
   let log = []
-  let outcome = @aio.with_task_group(group => {
+  let outcome = with_group(group => {
     // The failing scope runs in its own task, outside the caller.
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
@@ -237,7 +237,7 @@ async test "ASK-1: an ask blocked on a full mailbox gets the actor's failure" {
 ///|
 async test "ASK-1: an ask to an actor that already failed gets the failure" {
   let ready : @aio.Queue[@actors.ActorRef[Load]] = @aio.Queue(kind=Unbounded)
-  let outcome = @aio.with_task_group(group => {
+  let outcome = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let worker = scope.start((), (_, load : Load) => {

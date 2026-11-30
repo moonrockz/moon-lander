@@ -8,7 +8,7 @@ later to a Literate console, readable text files and JSON Lines files.
 
 The module is optional. A library that only writes events depends on
 `moonrockz/moon-lander-logging` and on nothing else. This module imports core,
-logging and `moonbitlang/async`, and never configuration, mediator or hosting, so
+logging and `moonbitlang/core/async`, and never configuration, mediator or hosting, so
 an application can use sinks without the application host.
 
 | Package | What it holds | Targets |
@@ -109,7 +109,7 @@ stream is not redirected, `TERM` is not `dumb`, and `NO_COLOR` is empty or not s
 | Runtime | What Auto knows |
 | --- | --- |
 | Node.js, Bun | `isTTY` and `hasColors()` of the selected stream |
-| native | Nothing: the pinned `moonbitlang/async` has no public terminal check, so Auto stays plain. Use `Always` to force colors |
+| native | Nothing: `moonbitlang/core/async` has no public terminal check, so Auto stays plain. Use `Always` to force colors |
 
 ```mbt check
 ///|

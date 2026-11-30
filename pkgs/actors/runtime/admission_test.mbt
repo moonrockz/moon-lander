@@ -79,7 +79,7 @@ async test "ADM-1: a full mailbox makes send wait until the actor takes a messag
     worker.send(Block)
     started.get()
     worker.send(Item(1))
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => {
         worker.send(Item(2))
         events.push("admitted")
@@ -152,7 +152,7 @@ async test "ADM-1: a producer cancelled before admission leaves no message" {
     worker.send(Block)
     started.get()
     worker.send(Item(1))
-    @aio.with_task_group(group => {
+    with_group(group => {
       let producer = group.spawn(() => worker.send(Item(2)))
       @aio.pause()
       producer.cancel()
@@ -175,7 +175,7 @@ async test "ADM-1: a producer cancelled after admission does not take the messag
     let worker = start_worker(scope, capacity(4), log, started, gate)
     worker.send(Block)
     started.get()
-    @aio.with_task_group(group => {
+    with_group(group => {
       let producer = group.spawn(() => {
         worker.send(Item(7))
         // The message is admitted; now the producer waits and is cancelled.
@@ -212,7 +212,7 @@ async test "ADM-1: blocked producers wake with Closed when the actor ends" {
     worker.send(Block)
     started.get()
     worker.send(Item(1))
-    @aio.with_task_group(group => {
+    with_group(group => {
       for value in 2..<4 {
         group.spawn_bg(() => {
           let outcome = try {

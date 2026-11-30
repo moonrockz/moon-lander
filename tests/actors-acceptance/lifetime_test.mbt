@@ -25,7 +25,7 @@ async test "Close with work in flight: close gives B and C, A replies, join wait
       },
       on_stop=() => log.push("cleanup"),
     )
-    @aio.with_task_group(group => {
+    with_group(group => {
       let a = group.spawn(() => actor.ask(reply => ("A", Some(reply))))
       started.get()
       actor.send(("B", None))
@@ -89,7 +89,7 @@ async test "Cancel during a wait: queued work does not run and pending asks wake
     })
     actor.send(("first", None))
     started.get()
-    let outcome = @aio.with_task_group(group => {
+    let outcome = with_group(group => {
       let waiting = group.spawn(() => {
         try {
           ignore(actor.ask(reply => ("queued", Some(reply))))
@@ -244,7 +244,7 @@ async test "Cleanup exceeds its budget: the scope reports a typed cleanup timeou
 async test "Independent joiners: a cancelled joiner does not stop the other" {
   let result = @actors.scope(scope => {
     let actor = scope.spawn(_ => @actors.receive())
-    @aio.with_task_group(group => {
+    with_group(group => {
       let cancelled = group.spawn(() => actor.join())
       let kept = group.spawn(() => actor.join())
       @aio.pause()

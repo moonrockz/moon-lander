@@ -251,7 +251,7 @@ async test "NAME-1: of two concurrent named creators only one initializer runs" 
   let counter = name("counter")
   let initializers = Ref(0)
   @actors.scope(scope => {
-    let outcomes = @aio.with_task_group(group => {
+    let outcomes = with_group(group => {
       let create = async fn() -> String {
         try {
           ignore(
@@ -377,7 +377,7 @@ async test "NAME-1: a cancelled named startup releases the name for a retry in t
   let initializing : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let never : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   @actors.scope(scope => {
-    @aio.with_task_group(group => {
+    with_group(group => {
       let creator = group.spawn(() => {
         ignore(
           scope.start_with(

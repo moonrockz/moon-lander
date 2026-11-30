@@ -1,6 +1,6 @@
 import {
   "moonbitlang/core/debug",
-  "moonbitlang/async/js_async",
+  "moonbitlang/core/async/js_async",
   "moonrockz/moon-lander-config" @config,
   "moonrockz/moon-lander-config/conventions",
 }

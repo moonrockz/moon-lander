@@ -80,10 +80,10 @@ fn workspace_version(manifest : String) -> String? {
 }
 
 ///|
-/// The `moon.mod` of the consumer module. It depends on the copied framework module and on the
-/// pinned `moonbitlang/async`, as an application does.
+/// The `moon.mod` of the consumer module. It depends on the copied framework modules, as an
+/// application does. The async runtime comes from `moonbitlang/core/async`, so it needs no import.
 fn consumer_manifest(version : String) -> String {
-  "name = \"console-consumer\"\nprivate = true\nversion = \"0.0.1\"\nimport {\n  \"moonrockz/moon-lander-core@\{version}\",\n  \"moonrockz/moon-lander-hosting@\{version}\",\n  \"moonbitlang/async@0.22.5\",\n}\n"
+  "name = \"console-consumer\"\nprivate = true\nversion = \"0.0.1\"\nimport {\n  \"moonrockz/moon-lander-core@\{version}\",\n  \"moonrockz/moon-lander-hosting@\{version}\",\n}\n"
 }
 
 ///|
@@ -249,10 +249,10 @@ test "workspace_version reads the root version" {
 }
 
 ///|
-test "the consumer depends on the framework version and the pinned async" {
+test "the consumer depends on the framework version and not on the standalone async module" {
   let manifest = consumer_manifest("0.3.0")
   assert_true(manifest.contains("\"moonrockz/moon-lander-hosting@0.3.0\""))
-  assert_true(manifest.contains("\"moonbitlang/async@0.22.5\""))
+  assert_false(manifest.contains("moonbitlang/async"))
   assert_true(manifest.contains("\"moonrockz/moon-lander-core@0.3.0\""))
 }
 

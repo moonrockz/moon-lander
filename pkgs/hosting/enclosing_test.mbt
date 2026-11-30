@@ -28,7 +28,7 @@ async test "a public embedder request cancels an active command and preserves cl
         )
     }
     let host = builder |> @hosting.build(_ => ())
-    let outcome = @async.with_task_group(group => {
+    let outcome = with_group(group => {
       let run = group.spawn(() => {
         @hosting.run(host, ctx => {
           defer log.push("command.defer")
@@ -81,4 +81,13 @@ async test "an embedder request in shutdown preserves an earlier command failure
   assert_true(seen[0] is Some(Failed(Broken)))
   assert_eq(outcome.failures().length(), 1)
   assert_eq(outcome.exit_code(), @hosting.ExitCode::failure())
+}
+
+///|
+/// Run `body` in a new task group and return its result. The task group of
+/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
+async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
+  let result : Ref[X?] = { val: None, }
+  @async.with_task_group(group => result.val = Some(body(group)))
+  result.val.unwrap()
 }

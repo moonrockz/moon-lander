@@ -126,7 +126,7 @@ pub async fn load(
     entries: limits.entries,
     bytes: limits.bytes,
     requests: limits.requests,
-    signal: signal.unwrap_or(@js_async.AbortController::new().signal()),
+    signal: signal.unwrap_or(@js_async.AbortController().signal()),
   }
   for i, mount in mounts {
     for j = 0; j < i; j = j + 1 {

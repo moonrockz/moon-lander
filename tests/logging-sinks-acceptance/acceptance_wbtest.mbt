@@ -105,7 +105,7 @@ async fn run_child(
   let output = StringBuilder()
   let phase = Ref(ChildPhase::Starting)
   @async.with_timeout(30000, () => {
-    @async.with_task_group(group => {
+    with_group(group => {
       let (reader, writer) = @process.read_from_process()
       let (err_reader, err_writer) = @process.read_from_process()
       let process = @process.spawn(
@@ -113,15 +113,15 @@ async fn run_child(
         command,
         args,
         extra_env=Map::from_array([(scenario_var, scenario), (dir_var, dir)]),
-        stdout=writer,
-        stderr=err_writer,
+        stdout=Shared(writer),
+        stderr=Shared(err_writer),
       )
       writer.close()
       err_writer.close()
-      let err_task = group.spawn(() => err_reader.read_all().text())
+      let err_task = group.spawn(() => err_reader.text.read_all())
       let received : @async.Queue[String?] = @async.Queue(kind=Unbounded)
       let stdout = group.spawn(() => {
-        while reader.read_until("\n") is Some(line) {
+        while reader.text.read_until("\n") is Some(line) {
           let line = line.trim_end(chars="\r").to_owned()
           output.write_string(line + "\n")
           received.put(Some(line))
@@ -261,7 +261,7 @@ async fn read_files(dir : String, prefix : String, suffix : String) -> String {
   let text = StringBuilder()
   for name in names(dir) {
     if name.has_prefix(prefix) && name.has_suffix(suffix) {
-      text.write_string(@fs.read_file(dir + "/" + name).text())
+      text.write_string(@fs.read_text(dir + "/" + name))
     }
   }
   text.to_string().replace_all(old="\r\n", new="\n")
@@ -287,7 +287,7 @@ async test "hosted session close drains before telemetry and remains idempotent"
   for child in children() {
     for (scenario, code) in [("session-ordered", 0), ("session-signal", 143)] {
       let dir = temp_dir(scenario)
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, scenario, dir, [])
       let label = child.label() + " " + scenario
       assert_eq(ran.code, code, msg=label + "\n" + ran.out + ran.err)
@@ -330,7 +330,7 @@ async test "session-aware finalization drains after startup failure and skipped 
         "session-start-failure", "session-skipped", "session-timed-stop",
       ] {
       let dir = temp_dir(scenario)
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, scenario, dir, [])
       let label = child.label() + " " + scenario
       assert_eq(ran.code, 1, msg=label + "\n" + ran.out + ran.err)
@@ -353,7 +353,7 @@ async test "session-aware finalization drains after startup failure and skipped 
 async test "the logger-only bridge forwards a consuming probe through its final drain" {
   for child in children() {
     let dir = temp_dir("probe-legacy")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "probe-legacy", dir, [])
     assert_eq(ran.code, 130, msg=ran.out + ran.err)
     let text = read_files(dir, "legacy-", ".log")
@@ -370,7 +370,7 @@ async test "the logger-only bridge forwards a consuming probe through its final 
 async test "post-close failure reports bypass the logger and signal codes survive sink failures" {
   for child in children() {
     let dir = temp_dir("late-failure")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "session-late-failure", dir, [])
     assert_eq(ran.code, 1, msg=ran.out + ran.err)
     assert_suffixes_in_order(
@@ -383,7 +383,7 @@ async test "post-close failure reports bypass the logger and signal codes surviv
     assert_true(text.contains("diagnostic.last"), msg=text)
     assert_false(text.contains("telemetry flush failed"), msg=text)
     assert_no_marker(names(dir), child.label())
-    @fs.write_file(dir + "/blocker", "regular file")
+    @fs.write_text(dir + "/blocker", "regular file")
     let signal = run_child(child, "probe-failure", dir, [])
     assert_eq(signal.code, 130, msg=signal.out + signal.err)
     assert_true(
@@ -405,7 +405,7 @@ async test "real parent signals stop a non-yielding logging worker and drain bef
   }
   for (kind, name, code) in [(1, "Interrupt", 130), (2, "Terminate", 143)] {
     let dir = temp_dir("logging-worker")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(Worker(launcher~, program~), "session-poll", dir, [
       Await("ready"),
       Send(kind),
@@ -442,7 +442,7 @@ async test "a standalone session writes the console and both files, then drains 
   for child in children() {
     let label = child.label()
     let dir = temp_dir("standalone")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "standalone", dir, [])
     assert_eq(ran.code, 0, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_suffixes_in_order(
@@ -496,7 +496,7 @@ async test "public rolling files retain approved object properties and the array
   for child in children() {
     let label = child.label()
     let dir = temp_dir("object-properties")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "object-properties", dir, [])
     assert_eq(ran.code, 0, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_true(
@@ -512,7 +512,7 @@ async test "public rolling files retain approved object properties and the array
       })
       assert_eq(files.length(), 4, msg=files.join(","))
       for name in files {
-        assert_eq(lines(@fs.read_file(dir + "/" + name).text()).length(), 1)
+        assert_eq(lines(@fs.read_text(dir + "/" + name)).length(), 1)
       }
     }
     let named = lines(read_files(dir, "named", ".jsonl")).map(line => {
@@ -598,8 +598,8 @@ async test "an ownership marker left by a crash stops only its file set" {
   for child in children() {
     let label = child.label()
     let dir = temp_dir("marker")
-    defer @fs.rmdir(dir, recursive=true)
-    @fs.write_file(dir + "/acme.log.lock", "")
+    defer @fs.remove(dir, recursive=true)
+    @fs.write_text(dir + "/acme.log.lock", "")
     let ran = run_child(child, "standalone", dir, [])
     assert_eq(ran.code, 0, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_suffixes_in_order(
@@ -623,7 +623,7 @@ async test "a session with no file event creates no directory, marker or file" {
   for child in children() {
     let label = child.label()
     let dir = temp_dir("quiet")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "quiet", dir, [])
     assert_eq(ran.code, 0, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_suffixes_in_order(
@@ -644,7 +644,7 @@ async test "a log directory without write permission is a visible ownership fail
   for child in children() {
     let label = child.label()
     let dir = temp_dir("denied")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     @fs.chmod(dir, 0o555)
     defer @async.protect_from_cancel(() => @fs.chmod(dir, 0o755))
     let ran = run_child(child, "standalone", dir, [])
@@ -666,7 +666,7 @@ async test "a large volume reaches the pipe and the file completely and in order
   for child in children() {
     let label = child.label()
     let dir = temp_dir("volume")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "volume", dir, [])
     assert_eq(ran.code, 0, msg="\{label}\n\{ran.err}")
     let summary = "closed accepted=\{@scenarios.volume_events} queue_full=0 failed=false"
@@ -683,7 +683,7 @@ async test "a configuration failure before any hook still reaches the final drai
   for child in children() {
     let label = child.label()
     let dir = temp_dir("config")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "host-config-failure", dir, [])
     assert_eq(ran.code, 2, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_no_suffix(ran.out, "INF] hook=a.starting", label)
@@ -714,7 +714,7 @@ async test "a hosted run logs every hook and drains before the driver ends the p
   for child in children() {
     let label = child.label()
     let dir = temp_dir("host")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "host-clean", dir, [])
     assert_eq(ran.code, 0, msg="\{label}\n\{ran.out}\n\{ran.err}")
     let expected = start_hooks + ["INF] command"] + stop_hooks
@@ -729,7 +729,7 @@ async test "the default report goes through the logger before the final drain" {
   for child in children() {
     let label = child.label()
     let dir = temp_dir("usage")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "host-usage", dir, [])
     assert_eq(ran.code, 2, msg="\{label}\n\{ran.out}\n\{ran.err}")
     let expected = start_hooks + stop_hooks + ["ERR] logging-host: bad option"]
@@ -746,7 +746,7 @@ async test "a start failure still reaches the final drain" {
   for child in children() {
     let label = child.label()
     let dir = temp_dir("start")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "host-start-failure", dir, [])
     assert_eq(ran.code, 1, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_suffixes_in_order(
@@ -771,7 +771,7 @@ async test "a shutdown timeout skips hooks but not the final drain" {
   for child in children() {
     let label = child.label()
     let dir = temp_dir("timeout")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "host-timeout", dir, [])
     assert_eq(ran.code, 1, msg="\{label}\n\{ran.out}\n\{ran.err}")
     let expected = [
@@ -791,7 +791,7 @@ async test "a first signal stops gracefully and the stop hook logs reach the out
     for case in sendable_kinds() {
       let (kind, exit_code) = case
       let dir = temp_dir("signal")
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, "host-wait", dir, [
         Await("INF] ready"),
         Send(kind),
@@ -821,7 +821,7 @@ async test "a second signal still ends the process at once" {
     for case in sendable_kinds() {
       let (kind, exit_code) = case
       let dir = temp_dir("second")
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, "host-slow-stop", dir, [
         Await("INF] ready"),
         Send(kind),
@@ -844,8 +844,8 @@ async test "a failed file destination keeps the console and gives exit code 1" {
   for child in children() {
     let label = child.label()
     let dir = temp_dir("failure")
-    defer @fs.rmdir(dir, recursive=true)
-    @fs.write_file(dir + "/blocker", "a file, not a directory\n")
+    defer @fs.remove(dir, recursive=true)
+    @fs.write_text(dir + "/blocker", "a file, not a directory\n")
     let ran = run_child(child, "file-failure", dir, [])
     assert_eq(ran.code, 1, msg="\{label}\n\{ran.out}\n\{ran.err}")
     assert_suffixes_in_order(
@@ -916,16 +916,16 @@ async test "fan-out, filtering, burst drops, rolling, retention and restart thro
   for child in children() {
     let label = child.label()
     let dir = temp_dir("fanout")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     for name in unrelated {
-      @fs.write_file(dir + "/" + name, "unrelated\n")
+      @fs.write_text(dir + "/" + name, "unrelated\n")
     }
     @fs.mkdir(dir + "/acme-20261001.jsonl")
     // A link with an owned name is never written or deleted. Windows needs a
     // privilege for links, so only Linux and macOS add one.
     let outside = temp_dir("outside")
-    defer @fs.rmdir(outside, recursive=true)
-    @fs.write_file(outside + "/target.txt", "outside\n")
+    defer @fs.remove(outside, recursive=true)
+    @fs.write_text(outside + "/target.txt", "outside\n")
     let link = !(@async.platform is Windows)
     if link {
       @fs.symlink(target=outside + "/target.txt", dir + "/acme.log")
@@ -959,15 +959,15 @@ async test "fan-out, filtering, burst drops, rolling, retention and restart thro
     let entries = names(dir)
     assert_no_marker(entries, label)
     for name in unrelated {
-      assert_eq(@fs.read_file(dir + "/" + name).text(), "unrelated\n")
+      assert_eq(@fs.read_text(dir + "/" + name), "unrelated\n")
     }
     assert_true(@fs.kind(dir + "/acme-20261001.jsonl") is Directory)
     if link {
       assert_true(@fs.kind(dir + "/acme.log", follow_symlink=false) is SymLink)
-      assert_eq(@fs.read_file(outside + "/target.txt").text(), "outside\n")
+      assert_eq(@fs.read_text(outside + "/target.txt"), "outside\n")
     }
     // The daily JSON Lines files keep the captured times of both days.
-    let day_one = @fs.read_file(dir + "/acme-20261027.jsonl").text()
+    let day_one = @fs.read_text(dir + "/acme-20261027.jsonl")
     assert_eq(lines(day_one).length(), 1, msg=day_one)
     guard @json.parse(lines(day_one)[0])
       is {
@@ -977,7 +977,7 @@ async test "fan-out, filtering, burst drops, rolling, retention and restart thro
       } else {
       fail("\{label}: \{day_one}")
     }
-    let day_two = lines(@fs.read_file(dir + "/acme-20261028.jsonl").text())
+    let day_two = lines(@fs.read_text(dir + "/acme-20261028.jsonl"))
     assert_eq(day_two.length(), 1 + @scenarios.burst_limit)
     guard @json.parse(day_two[0])
       is {
@@ -1006,12 +1006,9 @@ async test "fan-out, filtering, burst drops, rolling, retention and restart thro
     assert_no_marker(restarted, label)
     if link {
       assert_true(@fs.kind(dir + "/acme.log", follow_symlink=false) is SymLink)
-      assert_eq(@fs.read_file(outside + "/target.txt").text(), "outside\n")
+      assert_eq(@fs.read_text(outside + "/target.txt"), "outside\n")
     }
-    assert_eq(
-      lines(@fs.read_file(dir + "/acme-20261027.jsonl").text()).length(),
-      2,
-    )
+    assert_eq(lines(@fs.read_text(dir + "/acme-20261027.jsonl")).length(), 2)
     let after = size_rolls(dir)
     assert_eq(after.length(), 3, msg="\{label}: \{restarted.join(", ")}")
     guard after.last() is Some(newest) && rolls.last() is Some(older) else {
@@ -1031,7 +1028,7 @@ async test "completion reports a pending signal before any hook or command" {
         ("completion-early-term", 143),
       ] {
       let dir = temp_dir(scenario)
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, scenario, dir, [])
       assert_eq(ran.code, code, msg=ran.out + ran.err)
       assert_eq(
@@ -1078,7 +1075,7 @@ async test "completion retains real lifecycle outcomes and closes before reporti
         ("completion-throws-term", 143, "signal", 0, 0, 143),
       ] {
       let dir = temp_dir(scenario)
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, scenario, dir, [])
       let label = child.label() + " " + scenario + "\n" + ran.out + ran.err
       assert_eq(ran.code, exit_code, msg=label)
@@ -1108,7 +1105,7 @@ async test "logger-only completion reports an early signal exactly once" {
         ("completion-legacy-term", 143),
       ] {
       let dir = temp_dir(scenario)
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, scenario, dir, [])
       assert_eq(ran.code, code, msg=ran.out + ran.err)
       assert_eq(
@@ -1133,7 +1130,7 @@ async test "omitting completion preserves empty stdout and final drain on early 
         ("completion-default-term", 143),
       ] {
       let dir = temp_dir(scenario)
-      defer @fs.rmdir(dir, recursive=true)
+      defer @fs.remove(dir, recursive=true)
       let ran = run_child(child, scenario, dir, [])
       assert_eq(ran.code, code, msg=ran.out + ran.err)
       assert_eq(ran.out, "", msg=child.label())
@@ -1143,4 +1140,13 @@ async test "omitting completion preserves empty stdout and final drain on early 
       assert_no_marker(names(dir), child.label())
     }
   }
+}
+
+///|
+/// Run `body` in a new task group and return its result. The task group of
+/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
+async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
+  let result : Ref[X?] = { val: None, }
+  @async.with_task_group(group => result.val = Some(body(group)))
+  result.val.unwrap()
 }

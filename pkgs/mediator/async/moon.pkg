@@ -1,7 +1,7 @@
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-mediator" @mediator,
-  "moonbitlang/async" @aio,
+  "moonbitlang/core/async" @aio,
 }
 
 import {
@@ -15,7 +15,7 @@ import {
 warnings = "-29"
 
 // Only sender and basic middleware composition are event-loop independent.
-// The runtime operations and their async-test harness need moonbitlang/async.
+// The runtime operations and their async-test harness need moonbitlang/core/async.
 
 options(
   targets: {

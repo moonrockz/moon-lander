@@ -426,12 +426,6 @@ async fn main {
         // embedded host or a real native/JS runtime, outside this workspace.
         ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
-        ignore(run(["add", "moonbitlang/async@0.22.5"]))
-      }
-      if candidate.library is Actors {
-        // The runtime consumer runs a counter in `async fn main`, which needs
-        // a direct import of the event loop.
-        ignore(run(["add", "moonbitlang/async@0.22.5"]))
       }
       if candidate.library is Hosting {
         // The public stop probe consumer runs embedded or runtime hosts.
@@ -442,7 +436,6 @@ async fn main {
           run(["add", "moonrockz/moon-lander-logging-hosting-async@\{version}"]),
         )
         ignore(run(["add", "moonrockz/moon-lander-logging@\{version}"]))
-        ignore(run(["add", "moonbitlang/async@0.22.5"]))
       }
       let graph = run(["tree"])
       if candidate.library is Moonx {

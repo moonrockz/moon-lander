@@ -2,7 +2,7 @@
 package "moonrockz/moon-lander-actors/runtime"
 
 import {
-  "moonbitlang/async/aqueue",
+  "moonbitlang/core/async/aqueue",
   "moonbitlang/core/debug",
   "moonrockz/ion/ion",
   "moonrockz/moon-lander-actors",

@@ -2,7 +2,7 @@ import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-mediator" @mediator,
   "moonrockz/moon-lander-mediator/async" @mediator_async,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "wbtest"
 
 supported_targets = "wasm+js+native"

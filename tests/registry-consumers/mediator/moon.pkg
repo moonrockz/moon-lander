@@ -3,7 +3,7 @@ import {
   "moonrockz/moon-lander-mediator/async" @composition,
   "moonrockz/moon-lander-hosting" @hosting,
   "moonrockz/moon-lander-core" @core,
-  "moonbitlang/async" @aio,
+  "moonbitlang/core/async" @aio,
 }
 
 // The build system cannot condition imports. The embedded entry does not use

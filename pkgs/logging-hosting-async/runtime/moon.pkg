@@ -5,10 +5,10 @@ import {
   "moonrockz/moon-lander-logging/rolling",
   "moonbitlang/core/deque",
   "moonbitlang/core/env",
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
-  "moonbitlang/async/stdio",
-  "moonbitlang/async/js_async",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/async/js_async",
 }
 
 import {
@@ -22,7 +22,7 @@ import {
   "moonbitlang/core/cmp",
 } for "wbtest"
 
-// The runtime writes to process streams and files. The pinned moonbitlang/async
+// The runtime writes to process streams and files. moonbitlang/core/async
 // has these on native only, and the Node.js adapter gives them on js. There is
 // no process console or file system on wasm and wasm-gc, so this package does
 // not build there instead of giving a sink that drops records.

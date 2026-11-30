@@ -172,6 +172,9 @@ priv struct Cleanup {
 async fn Cleanup::run(self : Cleanup, primary : Error?) -> Error? {
   guard !self.steps.is_empty() else { return None }
   let errors : Array[Error] = []
+  // A step can absorb the cancellation of the time limit and return. Then
+  // `with_timeout_opt` gives the result of the body, so the body gives `false`
+  // when the time limit cancelled it.
   let finished = @aio.protect_from_cancel(() => {
     @aio.with_timeout_opt(self.limit.to_millis(), () => {
       for index = self.steps.length() - 1; index >= 0; index = index - 1 {
@@ -179,10 +182,11 @@ async fn Cleanup::run(self : Cleanup, primary : Error?) -> Error? {
           error => errors.push(error)
         }
       }
+      !@aio.is_being_cancelled()
     })
   })
   match (finished, errors) {
-    (None, _) => Some(CleanupTimedOut(primary~, limit=self.limit))
+    (None | Some(false), _) => Some(CleanupTimedOut(primary~, limit=self.limit))
     (Some(_), [cleanup, ..]) => Some(CleanupFailed(primary~, cleanup~))
     (Some(_), []) => None
   }

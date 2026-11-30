@@ -7,7 +7,7 @@ import {
   "moonrockz/moon-lander-logging/rolling",
   "moonrockz/moon-lander-logging-hosting-async" @sinks,
   "moonrockz/moon-lander-logging-hosting-async/runtime" @sink_runtime,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 }
 
 supported_targets = "native+js"

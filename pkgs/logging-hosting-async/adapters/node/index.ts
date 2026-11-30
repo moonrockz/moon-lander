@@ -1,6 +1,6 @@
 // Console streams and log files of the js logging runtime
 // (openspec add-console-and-rolling-file-logging, D2). The pinned
-// moonbitlang/async has no js implementation of fs or stdio, so this adapter
+// moonbitlang/core/async has no js implementation of fs or stdio, so this adapter
 // does the I/O over node:* modules only. scripts/build-node-adapter.mbtx
 // bundles it into pkgs/logging-hosting-async/runtime/node.generated.js.mbt.
 //

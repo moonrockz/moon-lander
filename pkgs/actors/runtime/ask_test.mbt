@@ -90,7 +90,7 @@ async test "ASK-1: two callers each get their own reply when the actor answers i
   let log = []
   let (first, second) = @actors.scope(scope => {
     let desk = start_desk(scope, gate, started, log)
-    @aio.with_task_group(group => {
+    with_group(group => {
       let first = group.spawn(() => desk.ask(reply => Hold(reply)))
       started.get()
       let second = desk.ask(reply => Release(reply))
@@ -169,7 +169,7 @@ async test "ASK-1: admission uses the same deadline as the reply" {
   let one = @actors.MailboxCapacity::from_int(1)
   let outcome = @actors.scope(scope => {
     let desk = start_desk(scope, gate, started, log, mailbox=Bounded(one))
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => ignore(desk.ask(reply => Slow(reply))))
       started.get()
       group.spawn_bg(() => ignore(desk.ask(reply => Slow(reply))))
@@ -223,7 +223,7 @@ async test "ASK-1: close wakes a discarded ask at once and keeps the in-flight a
   let events = []
   @actors.scope(scope => {
     let desk = start_desk(scope, gate, started, log)
-    @aio.with_task_group(group => {
+    with_group(group => {
       let in_flight = group.spawn(() => desk.ask(reply => Slow(reply)))
       started.get()
       let queued = group.spawn(() => {
@@ -263,7 +263,7 @@ async test "ASK-1: a failure wakes in-flight and queued asks with the cause" {
   let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let ready : @aio.Queue[@actors.ActorRef[Desk]] = @aio.Queue(kind=Unbounded)
-  let outcomes = @aio.with_task_group(group => {
+  let outcomes = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let desk = scope.start((), (_, message : Desk) => {
@@ -320,7 +320,7 @@ async test "ASK-1: a cancelled caller leaves its admitted request intact" {
   let log = []
   @actors.scope(scope => {
     let desk = start_desk(scope, gate, started, log)
-    @aio.with_task_group(group => {
+    with_group(group => {
       let caller = group.spawn(() => desk.ask(reply => Slow(reply)))
       started.get()
       caller.cancel()
@@ -353,7 +353,7 @@ async test "ASK-1: subjects of references, replies, queues and functions report 
       let Note(text) = note
       Noted(text)
     })
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => ignore(desk.ask(reply => Slow(reply))))
       started.get()
       assert_eq(mapped.try_send(Note("a")), Accepted)

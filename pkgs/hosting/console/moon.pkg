@@ -1,24 +1,24 @@
 import {
   "moonrockz/moon-lander-hosting" @hosting,
-  "moonbitlang/async",
-  "moonbitlang/async/signal",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/signal",
 }
 
 import {
   "moonrockz/moon-lander-core" @lander_core,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "wbtest"
 
 import {
   "moonrockz/moon-lander-hosting" @hosting,
   "moonrockz/moon-lander-hosting/console",
   "moonrockz/moon-lander-core" @lander_core,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "test"
 
 supported_targets = "native+js"
 
-// `moonbitlang/async/signal` is used only on native. The pinned build system
+// `moonbitlang/core/async/signal` is used only on native. The pinned build system
 // cannot condition imports by target, so it is unused on js (29). Remove when
 // the imports can be conditional.
 

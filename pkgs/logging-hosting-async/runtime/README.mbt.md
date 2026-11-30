@@ -61,7 +61,7 @@ clock to select the rolling period, and it never moves back to an older period.
 
 ## Node.js and Bun
 
-The pinned `moonbitlang/async` has no `fs` or `stdio` on js. A small TypeScript
+`moonbitlang/core/async` has no `fs` or `stdio` on js. A small TypeScript
 adapter in `pkgs/logging-hosting-async/adapters/node/` uses only `node:*` modules:
 
 | Operation | Node.js API |

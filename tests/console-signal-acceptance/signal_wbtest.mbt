@@ -88,7 +88,7 @@ async fn run_child(
       }
       (args[0], ["\{file}:0-1"])
     }
-    // `moonbitlang/async` builds the environment of a child without the
+    // `moonbitlang/core/async` builds the environment of a child without the
     // Windows per-drive entries (`=D:`). Node.js then cannot find the real path
     // of a main script on that drive (`lstat 'D:'`), so it keeps the path as
     // given. The flag has no other effect on this one-file program.
@@ -101,19 +101,19 @@ async fn run_child(
   let output = StringBuilder()
   let phase = Ref(ChildPhase::Starting)
   @async.with_timeout(20000, () => {
-    @async.with_task_group(group => {
+    with_group(group => {
       let (reader, writer) = @process.read_from_process()
       let process = @process.spawn(
         group,
         command,
         args,
         extra_env=Map::from_array([(scenario_var, scenario)]),
-        stdout=writer,
+        stdout=Shared(writer),
       )
       writer.close()
       let received : @async.Queue[String?] = @async.Queue(kind=Unbounded)
       let stdout = group.spawn(() => {
-        while reader.read_until("\n") is Some(line) {
+        while reader.text.read_until("\n") is Some(line) {
           let line = line.trim_end(chars="\r").to_owned()
           output.write_string(line + "\n")
           received.put(Some(line))
@@ -424,4 +424,13 @@ async test "a timer left open does not keep the process running after a signal s
     assert_in_order(output, ["reason=Signal(\{name})", "hook=a.stopped"])
     assert_eq(code, exit_code, msg="\{child.label()}\n\{output}")
   }
+}
+
+///|
+/// Run `body` in a new task group and return its result. The task group of
+/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
+async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
+  let result : Ref[X?] = { val: None, }
+  @async.with_task_group(group => result.val = Some(body(group)))
+  result.val.unwrap()
 }

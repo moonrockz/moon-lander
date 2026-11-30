@@ -1,8 +1,8 @@
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-actors" @policy,
-  "moonbitlang/async" @aio,
-  "moonbitlang/async/cond_var",
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/async/cond_var",
   "moonbitlang/core/debug",
   "moonbitlang/core/deque",
   "moonbitlang/core/immut/sorted_map",
@@ -12,15 +12,15 @@ import {
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
   "moonrockz/moon-lander-core" @lander_core,
-  "moonbitlang/async" @aio,
+  "moonbitlang/core/async" @aio,
   "moonrockz/ion/ion",
 } for "test"
 
 import {
-  "moonbitlang/async" @aio,
+  "moonbitlang/core/async" @aio,
 } for "wbtest"
 
-// No wasm-gc: `moonbitlang/async` has no event loop there. Add wasm-gc when
-// `moonbitlang/async` gives one.
+// No wasm-gc: `moonbitlang/core/async` has no event loop there. Add wasm-gc when
+// `moonbitlang/core/async` gives one.
 
 supported_targets = "wasm+js+native"

@@ -31,7 +31,12 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   tasks. Pin imports. Do not replace these tasks with shell or PowerShell scripts.
   Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`.
   Each task bootstraps with `moonx` from PATH, so the global toolchain must accept the frontmatter import syntax; the wrapper puts the pin first for every nested call.
-- Use `moonbitlang/async` for process and filesystem operations. Propagate failures
+- Library, test and fixture packages use `moonbitlang/core/async`, never the standalone
+  `moonbitlang/async` module: its versions after 0.22.5 do not validate on wasm-gc, and
+  0.22.5 has its own thread pool that does not link next to the core runtime (bead
+  `lander-8vs`). Only `apps/site` keeps the standalone module, at 0.22.11, because
+  Telescope needs it. Task scripts use 0.22.11, which shares the core runtime.
+- Use `moonbitlang/core/async` for process and filesystem operations. Propagate failures
   through nonzero exit codes. Exception: js file access in `moonrockz/moon-lander-config/host` uses the
   TypeScript adapter over `node:fs` in `pkgs/config/adapters/node/`, built with Bun
   through `scripts/build-node-adapter.mbtx`. Its test fixtures use a separate
@@ -44,13 +49,13 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   `node:process` and `node:fs/promises` in `pkgs/logging-hosting-async/adapters/node/`,
   with the same rules and the same script. It covers only stream writes and the
   terminal check, `mkdir`, exclusive create, append, write, close, `readdir`, `lstat`
-  and `unlink`, because the pinned `moonbitlang/async` has no js `fs` or `stdio`;
-  native uses `moonbitlang/async`. Do not use it for other Node.js I/O.
+  and `unlink`, because `moonbitlang/core/async` has no js `fs` or `stdio`;
+  native uses `moonbitlang/core/async`. Do not use it for other Node.js I/O.
 - Native signal handlers in `pkgs/hosting/console` use a C stub
-  (`signal_stub.c`, a `native-stub`), because `moonbitlang/async` gives no SIGQUIT,
+  (`signal_stub.c`, a `native-stub`), because `moonbitlang/core/async` gives no SIGQUIT,
   no signal identity and no handler that runs during code that never yields. The
   stub does only async-signal-safe work. All other process and filesystem work stays
-  with `moonbitlang/async`.
+  with `moonbitlang/core/async`.
 - The optional parent-only `moonrockz/moon-lander-moonx` driver uses the frozen,
   namespaced async 0.22.5 subset in `pkgs/moonx/runtime/`. This owner-approved
   compatibility boundary supplies original-signal observation on stock Moonx;
@@ -71,7 +76,7 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   `programs` in `scripts/cross-build.mbtx` or a cross-build CI job:
   `mise run doctor:zig-cross` (add `-- --json` for the `schema_version: 1` report), on
   each host OS that the change affects. Use the finding codes and `next_steps`, check
-  them against the real programs, and record them in the pull request. `moonbitlang/async`
+  them against the real programs, and record them in the pull request. `moonbitlang/core/async`
   does not cross-build to macOS or Windows, so hosting and the config host keep their
   native macOS and Windows CI legs. A cross-built Windows program is not proof of runtime behavior.
   See "Cross-builds with zig-cross" in `README.md`.
@@ -173,8 +178,8 @@ the optional `moonrockz/moon-lander-logging-hosting-async`, the optional
 parent-only `moonrockz/moon-lander-moonx`, and the umbrella
 `moonrockz/moon-lander`. Each imports only the modules below it
 (`mise run validate` checks this). The logging module imports only the MoonBit core
-library; `logging-hosting-async` imports core, logging and `moonbitlang/async`, never
-config, mediator or hosting; `actors` imports only core, `moonbitlang/async` and
+library; `logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
+config, mediator or hosting; `actors` imports only core, `moonbitlang/core/async` and
 `moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion.
 Moonx imports no framework module or canonical async, and no other framework
 module imports Moonx. Its `/launch` command is a process adapter, not an

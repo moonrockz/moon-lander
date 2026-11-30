@@ -9,7 +9,7 @@ import {
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander" @lander,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "test"
 
 // The pinned build system cannot condition imports by target. The async test

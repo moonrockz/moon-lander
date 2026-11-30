@@ -89,7 +89,7 @@ async test "ACT-1: with concurrent producers, a handler ends before the next one
         Describe(_) | Halt => Continue(state)
       }
     })
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => counter.send(Increment))
       group.spawn_bg(() => counter.send(Increment))
     })
@@ -168,7 +168,7 @@ async test "RECV-1: an actor does async work between two receives" {
 async test "LIFE-1: two joiners get the result after one of them is cancelled" {
   @actors.scope(scope => {
     let actor = scope.spawn(_ => @actors.receive())
-    let outcomes = @aio.with_task_group(group => {
+    let outcomes = with_group(group => {
       let cancelled = group.spawn(() => actor.join())
       let kept = group.spawn(() => actor.join())
       @aio.pause()

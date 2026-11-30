@@ -7,7 +7,7 @@
 
 #include <windows.h>
 
-// The child starts in its own process group (moonbitlang/async spawns it with
+// The child starts in its own process group (moonbitlang/core/async spawns it with
 // CREATE_NEW_PROCESS_GROUP), so the group id is its pid. Windows sends only
 // CTRL_BREAK_EVENT to one process group: CTRL_C_EVENT goes to every process on
 // the console, and CTRL_CLOSE_EVENT cannot be sent by a program.

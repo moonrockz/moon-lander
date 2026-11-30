@@ -6,8 +6,8 @@ import {
   "moonrockz/moon-lander-hosting" @hosting,
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-mediator" @mediator,
-  "moonbitlang/async" @aio,
-  "moonbitlang/async/js_async",
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/async/js_async",
 } for "wbtest"
 
 // The pinned build system cannot condition test imports by target. Embedded

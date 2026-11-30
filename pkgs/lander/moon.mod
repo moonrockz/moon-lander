@@ -7,7 +7,6 @@ import {
   "moonrockz/moon-lander-config@0.11.0",
   "moonrockz/moon-lander-mediator@0.11.0",
   "moonrockz/moon-lander-hosting@0.11.0",
-  "moonbitlang/async@0.22.5",
 }
 
 description = "MoonBit application framework without a user interface"

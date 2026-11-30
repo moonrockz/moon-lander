@@ -265,7 +265,9 @@ async test "outside cancellation during a stop hook preserves the full stop phas
     @expect.expect(result.failures().length()).to_equal(0)
     log.push("outcome")
   })
-  @expect.expect(completed is None).to_be_true()
+  // The run is protected, so the body completes after the outside timeout. Then
+  // `with_timeout_opt` of `moonbitlang/core/async` gives the result of the body.
+  @expect.expect(completed is Some(_)).to_be_true()
   @expect.expect(log).to_equal(["b.stop.started", "b.stop", "a.stop", "outcome"])
 }
 

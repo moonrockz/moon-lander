@@ -2,7 +2,7 @@
 
 This private harness exercises the production `moonrockz/moon-lander-config/browser` package and the
 original feasibility proof. The fixture imports the configuration core, TOML,
-the public browser package, and `moonbitlang/async/js_async`. It does not import
+the public browser package, and `moonbitlang/core/async/js_async`. It does not import
 `moonrockz/moon-lander-config/host`. `tests/browser-consumer` is the runnable headless guide example.
 
 From the workspace root:

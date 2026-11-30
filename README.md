@@ -159,8 +159,8 @@ this workspace, such as `tests/formats-default`.
 `mise run build:cross` runs doctor, stops on status `error`, and then builds
 the full plan: the full runtime for `linux-arm64`, with the programs in
 `programs` of `scripts/cross-build.mbtx` (`tests/console-host-program`, with
-hosting, the console signal stub and `moonbitlang/async`, and programs without
-`moonbitlang/async`). It checks the header of each executable. It does not run
+hosting, the console signal stub and `moonbitlang/core/async`, and programs without
+`moonbitlang/core/async`). It checks the header of each executable. It does not run
 them. The arguments `full` and `linux-arm64` select that plan. CI runs
 `mise run build:cross -- linux-arm64`: the target that no CI machine builds.
 The macOS and Windows jobs build `darwin-arm64` and `windows-x64` natively, and
@@ -171,13 +171,13 @@ and MoonBit `1.0.0-rc1+3c0520448`. zig-cross `0.5.0` assesses this toolchain:
 
 | Code | What doctor reports | Result for Moon-Lander |
 | --- | --- | --- |
-| `ZC_LINUX_NAME_MAX` | Linux targets get `-DNAME_MAX=255` for the MoonBit runtime and `moonbitlang/async` C sources | Linux x64 and arm64 build with the full runtime, also `moonbitlang/async` and the hosting signal stub. The plan builds only arm64, because the Linux x64 jobs already build and run x64 with gcc and with zig |
+| `ZC_LINUX_NAME_MAX` | Linux targets get `-DNAME_MAX=255` for the MoonBit runtime and `moonbitlang/core/async` C sources | Linux x64 and arm64 build with the full runtime, also `moonbitlang/core/async` and the hosting signal stub. The plan builds only arm64, because the Linux x64 jobs already build and run x64 with gcc and with zig |
 | `ZC_DARWIN_VNODE_HEADER` | The full runtime needs the macOS SDK; on Linux this is an error | Build on macOS |
 | `ZC_WINDOWS_MSVC_RUNTIME` | The full runtime needs MSVC | Build on Windows |
 | `ZC_SYNC_UNAVAILABLE` | The sync runtime needs stock MoonBit `0.10.17+d971670cd` | No sync plan until zig-cross assesses the sync runtime on the primary pin |
 | `ZC_WINDOWS_OSSTRING` | A cross-built Windows program can read arguments, environment variables and paths wrongly | Do not ship or trust a cross-built Windows program ([moon#2320](https://github.com/moonbitlang/moon/issues/2320)) |
 
-`moonbitlang/async` does not cross-build to Darwin or Windows.
+`moonbitlang/core/async` does not cross-build to Darwin or Windows.
 Its own C files need `sys/vnode.h` from the macOS SDK and MSVC. The hosting and
 configuration host packages use it, so CI runs them natively with the compiler
 of each OS: on macOS, the native legs of `check:console`, `check:config` and
@@ -219,12 +219,12 @@ script. Also update the assessed versions above.
   typed sink settings and reports at the root (all four targets), and bounded
   console and rolling file sessions in `runtime` (native, and js on Node.js and
   Bun). `adapters/node/` holds its TypeScript adapter. It imports core, logging
-  and `moonbitlang/async`, never config or hosting.
+  and `moonbitlang/core/async`, never config or hosting.
 - `pkgs/actors/` contains the optional
   [`moonrockz/moon-lander-actors`](pkgs/actors/README.mbt.md): local typed actors.
   The portable policy types are at the root, imported as `@policy` (all four
   targets). The actor runtime is in `runtime`, imported as `@actors` (wasm, js
-  and native). It imports only core, `moonbitlang/async` and `moonrockz/ion`,
+  and native). It imports only core, `moonbitlang/core/async` and `moonrockz/ion`,
   with only the `moonrockz/ion/ion` package from Ion. It never imports logging,
   config, mediator or hosting.
 - `pkgs/hosting/` contains

@@ -53,7 +53,7 @@ priv struct FileIo {
 }
 
 ///|
-/// The file system of the process: `moonbitlang/async` on native and the
+/// The file system of the process: `moonbitlang/core/async` on native and the
 /// Node.js adapter on js.
 fn system_io() -> FileIo {
   {

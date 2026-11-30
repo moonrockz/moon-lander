@@ -4,12 +4,11 @@ version = "0.11.0"
 
 import {
   "moonrockz/moon-lander-core@0.11.0",
-  "moonbitlang/async@0.22.5",
-  "moonbitlang/x@0.5.7",
+  "moonbitlang/x@0.5.9",
   "moonbit-community/toml@0.5.2",
   "moonbit-community/yaml@0.0.10",
   "moonrockz/ion@0.7.0",
-  "moonrockz/expect@0.7.0",
+  "moonrockz/expect@0.8.0",
 }
 
 description = "Layered, typed configuration for the Moon-Lander framework"

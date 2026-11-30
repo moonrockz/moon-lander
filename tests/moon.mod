@@ -7,7 +7,6 @@ private = true
 version = "0.11.0"
 
 import {
-  "moonbitlang/async@0.22.5",
   "moonrockz/notebooks@0.11.0",
   "moonrockz/moon-lander@0.11.0",
   "moonrockz/moon-lander-core@0.11.0",
@@ -21,8 +20,8 @@ import {
   "moonrockz/openrpc@0.11.0",
   "moonrockz/sigstore@0.11.0",
   "moonrockz/ion@0.7.0",
-  "moonrockz/moonspec@0.12.1",
-  "moonrockz/expect@0.7.0",
+  "moonrockz/moonspec@0.13.0",
+  "moonrockz/expect@0.8.0",
 }
 
 description = "Acceptance tests and domain laws for Moon-Lander, excluded from publication"

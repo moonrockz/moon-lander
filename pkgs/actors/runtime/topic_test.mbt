@@ -65,7 +65,7 @@ async test "TOPIC-1: a publication uses the snapshot taken when it starts" {
     )
     ignore(scope.subscribe(topic, blocking))
     let late_leaver = scope.subscribe(topic, recorder("leaver", log))
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => topic.publish(1))
       started.get()
       // A subscription made during the publication is not in its snapshot;
@@ -117,7 +117,7 @@ async test "TOPIC-1: a full subscriber applies backpressure, and a cancelled pub
     ignore(scope.subscribe(topic, recorder("first", log)))
     ignore(scope.subscribe(topic, full.to_ref().to_subject()))
     ignore(scope.subscribe(topic, recorder("third", log)))
-    @aio.with_task_group(group => {
+    with_group(group => {
       let publication = group.spawn(() => topic.publish(7))
       while log.length() < 2 {
         @aio.pause()

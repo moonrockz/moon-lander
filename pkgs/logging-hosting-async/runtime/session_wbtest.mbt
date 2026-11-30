@@ -13,7 +13,7 @@ priv struct Recorder {
   target : @sinks.SinkTarget
   written : Array[String]
   mut stalled : Bool
-  released : @async.CondVar
+  released : @async.Cond
   mut fail_from : Int32
   mut writes : Int32
   mut closes : Int32
@@ -25,7 +25,7 @@ fn Recorder::new(target : @sinks.SinkTarget) -> Recorder {
     target,
     written: [],
     stalled: false,
-    released: @async.CondVar::Cond(),
+    released: @async.Cond(),
     fail_from: -1,
     writes: 0,
     closes: 0,

@@ -62,7 +62,7 @@ states unrepresentable.
 ### Purity and boundaries
 
 - I/O outside host adapters and drivers. Process and filesystem work must use
-  `moonbitlang/async`. The exceptions are in `AGENTS.md`: the C signal stub in
+  `moonbitlang/core/async`. The exceptions are in `AGENTS.md`: the C signal stub in
   `hosting/console`, the TypeScript adapter in `adapters/node` and the browser
   adapter in `adapters/browser`.
 - Domain functions that read hidden state, such as the process environment, the

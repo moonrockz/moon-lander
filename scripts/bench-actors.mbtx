@@ -1,9 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -46,7 +45,7 @@ async fn main {
       println(
         "❌ Unknown target: \{unknown.join(", ")}. Use wasm, js or native.",
       )
-      @sys.exit(1)
+      @env.exit(1)
       return
     }
   }
@@ -57,7 +56,7 @@ async fn main {
     ])
     guard code == 0 else {
       println("❌ The actor benchmark failed on \{target}")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
   }
 }

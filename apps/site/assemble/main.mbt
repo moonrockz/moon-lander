@@ -112,12 +112,12 @@ async fn main {
         eprintln("error: \{p.render()}")
       }
       eprintln("assemble: \{problems.length()} problem(s)")
-      @sys.exit(1)
+      @env.exit(1)
       []
     }
     error => {
       eprintln("error: \{error}")
-      @sys.exit(1)
+      @env.exit(1)
       []
     }
   }

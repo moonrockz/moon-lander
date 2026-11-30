@@ -1,10 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -251,7 +251,7 @@ async fn main {
         println(
           "❌ The \{target} \{mode} module imports \{names}: the embedded driver can end the process.",
         )
-        @sys.exit(1)
+        @env.exit(1)
       }
       println(
         "✅ \{target} \{mode}: help and version return to the embedder; no exit import",

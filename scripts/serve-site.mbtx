@@ -1,13 +1,12 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -193,19 +192,19 @@ async fn main {
   let options = parse_options(@env.args()[1:].to_owned()) catch {
     Failure(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(2)
+      @env.exit(2)
       return
     }
   }
   let base = base_path(@fs.read_file("site/site.json").text()) catch {
     Failure(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(1)
+      @env.exit(1)
       return
     }
     error => {
       eprintln("❌ site/site.json: \{error}")
-      @sys.exit(1)
+      @env.exit(1)
       return
     }
   }
@@ -216,7 +215,7 @@ async fn main {
     stderr=@stdio.stderr,
   )
   if code != 0 {
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
   }
   println("🌐 Site: http://127.0.0.1:\{options.port}\{base}")
   @async.with_task_group() <| group => {
@@ -238,7 +237,7 @@ async fn main {
       stderr=@stdio.stderr,
     )
     if result != 0 {
-      @sys.exit(if result > 0 { result } else { 1 })
+      @env.exit(if result > 0 { result } else { 1 })
     }
   }
 }

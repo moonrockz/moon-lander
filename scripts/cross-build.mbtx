@@ -1,12 +1,11 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -271,7 +270,7 @@ async fn doctor(
     InvalidReport(message) => {
       eprintln(err.text())
       eprintln("❌ \{message} (exit code \{code})")
-      @sys.exit(1)
+      @env.exit(1)
       panic()
     }
   }
@@ -286,7 +285,7 @@ async fn doctor(
     eprintln(
       "❌ zig-cross doctor reports a blocker for the full plan. Read _build/cross/doctor-full.json before you change the plan.",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
 }
 
@@ -295,7 +294,7 @@ async fn main {
   let targets = select(@env.args()[1:].to_owned()) catch {
     UnknownPlan(message) => {
       eprintln("❌ \{message}")
-      @sys.exit(2)
+      @env.exit(2)
       panic()
     }
   }
@@ -313,7 +312,7 @@ async fn main {
     eprintln(
       "❌ The full cross-build failed. Run mise run doctor:zig-cross -- \{names.join(" ")}.",
     )
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
   }
   println("✅ Cross-built \{names.join(" ")}")
 }

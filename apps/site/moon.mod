@@ -9,8 +9,7 @@ version = "0.11.0"
 import {
   "moonrockz/telescope@0.6.0",
   "moonbitlang/async@0.22.5",
-  "moonbitlang/x@0.5.6",
-  "bobzhang/beautiful_mermaid@0.2.0",
+  "bobzhang/beautiful_mermaid@0.2.1",
 }
 
 description = "Static docs site generator for Moon-Lander, excluded from publication"

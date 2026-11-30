@@ -8,8 +8,8 @@ import {
   "moonrockz/moon-lander-logging@0.11.0",
   "moonrockz/moon-lander-logging-hosting-async@0.11.0",
   "moonbitlang/async@0.22.5",
-  "moonbit-community/unicode-data@0.6.0",
-  "moonrockz/expect@0.6.1",
+  "moonbit-community/unicode-data@0.8.1",
+  "moonrockz/expect@0.7.0",
 }
 
 description = "Host lifecycle for Moon-Lander applications: services, stop requests and exit codes"

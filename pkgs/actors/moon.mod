@@ -5,7 +5,7 @@ version = "0.11.0"
 import {
   "moonrockz/moon-lander-core@0.11.0",
   "moonbitlang/async@0.22.5",
-  "moonrockz/ion@0.6.0",
+  "moonrockz/ion@0.7.0",
 }
 
 description = "Local typed actors with bounded mailboxes for the Moon-Lander framework"

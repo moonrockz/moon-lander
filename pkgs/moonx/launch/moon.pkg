@@ -2,7 +2,6 @@ import {
   "moonrockz/moon-lander-moonx" @moonx,
   "moonrockz/moon-lander-moonx/driver",
   "moonbitlang/core/env",
-  "moonbitlang/x/sys",
 }
 
 import {

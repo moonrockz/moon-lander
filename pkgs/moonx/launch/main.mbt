@@ -10,7 +10,7 @@ fn main {
             "Moonx launcher: " + problem.document().stringify() + "\n" + usage,
           )
       }
-      return @sys.exit(2)
+      return @env.exit(2)
     }
   }
   match options.request {

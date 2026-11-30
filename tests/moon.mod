@@ -20,9 +20,9 @@ import {
   "moonrockz/moon-lander-actors@0.11.0",
   "moonrockz/openrpc@0.11.0",
   "moonrockz/sigstore@0.11.0",
-  "moonrockz/ion@0.6.0",
-  "moonrockz/moonspec@0.12.0",
-  "moonrockz/expect@0.6.1",
+  "moonrockz/ion@0.7.0",
+  "moonrockz/moonspec@0.12.1",
+  "moonrockz/expect@0.7.0",
 }
 
 description = "Acceptance tests and domain laws for Moon-Lander, excluded from publication"

@@ -1,12 +1,11 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -23,12 +22,12 @@ async fn main {
   ])
   if code != 0 {
     eprintln(out.text() + err.text())
-    @sys.exit(1)
+    @env.exit(1)
   }
   let metadata = @json.parse(out.text())
   guard metadata is { "artifacts_path": [String(path)], .. } else {
     eprintln("Expected one ESM build artifact, got " + out.text())
-    @sys.exit(1)
+    @env.exit(1)
   }
   let dir = @fs.tmpdir(prefix="lander-esm")
   defer @fs.rmdir(dir, recursive=true)
@@ -38,7 +37,7 @@ async fn main {
   for runtime in runtimes {
     if runtime != "node" && runtime != "bun" {
       eprintln("Expected node or bun, got \{runtime}")
-      @sys.exit(1)
+      @env.exit(1)
     }
     for
       pkg in [
@@ -54,7 +53,7 @@ async fn main {
         stderr=@stdio.stderr,
       )
       if code != 0 {
-        @sys.exit(if code > 0 { code } else { 1 })
+        @env.exit(if code > 0 { code } else { 1 })
       }
     }
     let code = @process.run(
@@ -64,7 +63,7 @@ async fn main {
       stderr=@stdio.stderr,
     )
     if code != 0 {
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
   }
 }

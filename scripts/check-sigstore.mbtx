@@ -1,11 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
   "moonbitlang/core/env",
   "moonbitlang/core/string",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -75,7 +74,7 @@ async fn main {
     println(
       "❌ Unknown target: \{unknown.join(", ")}. Use wasm, wasm-gc, js or native.",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
   for leg in legs(targets) {
     let (path, target) = leg
@@ -86,7 +85,7 @@ async fn main {
     guard code == 0 else {
       println(output)
       println("❌ The sigstore tests failed: \{path} on \{target}")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
     match test_count(output) {
       Some(count) if count > 0 =>
@@ -94,7 +93,7 @@ async fn main {
       Some(_) | None => {
         println(output)
         println("❌ \{path} on \{target} ran zero tests")
-        @sys.exit(1)
+        @env.exit(1)
       }
     }
   }

@@ -7,7 +7,7 @@ import {
   "moonrockz/moon-lander-moonx/runtime/fs",
   "moonrockz/moon-lander-moonx/runtime/io",
   "moonrockz/moon-lander-moonx/runtime/os_error",
-  "moonbitlang/x/sys",
+  "moonbitlang/core/env",
 }
 
 // The stock process/filesystem host ABI is available on Wasm and native.

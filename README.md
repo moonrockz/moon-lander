@@ -124,7 +124,7 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:browser-fixture` | Reject a stale generated spike FFI without rewriting it |
 | `mise run build:browser-adapter` | Generate the production browser Web API adapter |
 | `mise run check:browser-adapter` | Reject stale production browser FFI without rewriting it |
-| `mise run test:native-zig` | Test native code using external `moonrockz/zig-cross@0.4.1` |
+| `mise run test:native-zig` | Test native code using external `moonrockz/zig-cross@0.5.0` |
 | `mise run doctor:zig-cross` | Diagnose zig-cross targets without building (args: targets, `--json`) |
 | `mise run build:cross` | Run doctor, then cross-build Linux arm64, macOS and Windows programs (args: plans `full`, `sync` or target names) |
 | `mise run clean` | Remove build artifacts |
@@ -149,13 +149,6 @@ With the primary pin, `ZIG_CROSS_RUNTIME=sync` doctor reports
 of the framework code, so `build:cross` has no sync plan for Darwin and Windows
 until zig-cross assesses the sync runtime on the primary pin.
 
-zig-cross `0.4.1` has not assessed MoonBit `1.0.0-rc1+3c0520448`. Doctor
-reports `ZC_TOOLCHAIN_UNVERIFIED` with status `warning`, so `build:cross`
-continues. The wrapper still applies its header fixes (`-DNAME_MAX=255` on
-Linux, a `sys/vnode.h` shim on macOS) to the MoonBit runtime and
-`moonbitlang/async` C sources. A successful build proves compilation and
-linking only.
-
 The JSON report (`schema_version: 1`) has a status, and findings with stable
 codes and next steps. Status `error` exits with 1. In a next step, replace
 `zig-cross` with `mise exec -- moonx scripts/toolchain.mbtx moonrockz/zig-cross@<version>`
@@ -173,10 +166,8 @@ them. The arguments `full` and `linux-arm64` select that plan. CI runs
 The macOS and Windows jobs build `darwin-arm64` and `windows-x64` natively, and
 run the programs.
 
-What a Linux machine can and cannot do, with zig-cross `0.4.1` and Zig `0.17.0`.
-The rows are from the assessment with MoonBit `0.10.20+65efd5b93`. With
-`1.0.0-rc1+3c0520448`, macOS doctor reports `ZC_TOOLCHAIN_UNVERIFIED` and
-`ZC_WINDOWS_OSSTRING`, and `ZC_SYNC_UNAVAILABLE` with the sync runtime:
+What a Linux machine can and cannot do, with zig-cross `0.5.0`, Zig `0.17.1`
+and MoonBit `1.0.0-rc1+3c0520448`. zig-cross `0.5.0` assesses this toolchain:
 
 | Code | What doctor reports | Result for Moon-Lander |
 | --- | --- | --- |
@@ -184,7 +175,6 @@ The rows are from the assessment with MoonBit `0.10.20+65efd5b93`. With
 | `ZC_DARWIN_VNODE_HEADER` | The full runtime needs the macOS SDK; on Linux this is an error | Build on macOS |
 | `ZC_WINDOWS_MSVC_RUNTIME` | The full runtime needs MSVC | Build on Windows |
 | `ZC_SYNC_UNAVAILABLE` | The sync runtime needs stock MoonBit `0.10.17+d971670cd` | No sync plan until zig-cross assesses the sync runtime on the primary pin |
-| `ZC_TOOLCHAIN_UNVERIFIED` | zig-cross has not assessed this MoonBit version, host or runtime fingerprint. It still applies its header fixes | The full plan builds `linux-arm64`. The build checks compilation and linking only. The sync runtime is not available |
 | `ZC_WINDOWS_OSSTRING` | A cross-built Windows program can read arguments, environment variables and paths wrongly | Do not ship or trust a cross-built Windows program ([moon#2320](https://github.com/moonbitlang/moon/issues/2320)) |
 
 `moonbitlang/async` does not cross-build to Darwin or Windows.

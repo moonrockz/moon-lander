@@ -26,7 +26,7 @@ lefthook = "2.2.4"
 "npm:@fission-ai/openspec" = "2.2.0"
 
 # C compiler used through the external moonrockz/zig-cross tool
-zig = "0.17.0"
+zig = "0.17.1"
 
 # MoonBit toolchain, pinned. mise cannot resolve "latest" for an http: tool, and a pinned version
 # keeps CI and every machine on the same compiler. To move to a newer release, change the version
@@ -175,11 +175,11 @@ run = "moonx scripts/toolchain.mbtx scripts/versions.mbtx check"
 # runtime mode (ZIG_CROSS_RUNTIME) or a cross-build CI step; the pin is checked by scripts/cross-build.mbtx.
 [tasks."test:native-zig"]
 description = "Run native tests with zig as the C compiler"
-run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/test.mbtx native"
+run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx scripts/test.mbtx native"
 
 [tasks."doctor:zig-cross"]
 description = "Diagnose zig-cross targets without building (args: targets, --json)"
-run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.4.1 doctor"
+run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 doctor"
 
 [tasks."build:cross"]
 description = "Run doctor, then cross-build the Linux arm64 programs with the full runtime (args: full or linux-arm64)"
@@ -219,7 +219,7 @@ run = "moonx scripts/toolchain.mbtx scripts/browser.mbtx test"
 
 [tasks."test:browser-zig"]
 description = "Test the browser fixture with zig as the C compiler of the native parity reference (args: --verify-failures, --engines chromium,firefox,webkit)"
-run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.4.1 exec host -- moonx scripts/browser.mbtx test"
+run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx scripts/browser.mbtx test"
 
 [tasks."test:browser-failures"]
 description = "Prove browser assertion and missing-engine failures propagate"

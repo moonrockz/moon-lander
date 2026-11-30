@@ -35,7 +35,7 @@ import {
 ///|
 /// The zig-cross release. Change it here, in `.config/mise/config.toml` and in `README.md`; a
 /// test of this script fails when they differ.
-let zig_cross : String = "moonrockz/zig-cross@0.4.1"
+let zig_cross : String = "moonrockz/zig-cross@0.5.0"
 
 ///|
 /// The executables of the plan: the console host program, which links hosting, the console signal

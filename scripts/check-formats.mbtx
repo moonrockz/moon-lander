@@ -50,7 +50,10 @@ fn has_marker(data : Bytes, marker : String) -> Bool {
 fn check_trimmed(default : Bytes, trimmed : Bytes) -> Unit raise {
   for marker in markers {
     guard has_marker(default, marker) else {
-      fail("Default output lacks parser marker: \{marker}")
+      let found = markers.filter(other => has_marker(default, other))
+      fail(
+        "Default output lacks parser marker: \{marker} (\{default.length()} bytes; markers found: \{found})",
+      )
     }
     guard !has_marker(trimmed, marker) else {
       fail("Trimmed output links parser marker: \{marker}")
@@ -120,12 +123,14 @@ async fn main {
   for target in ["wasm", "wasm-gc", "js", "native"] {
     let default = build(target, "default")
     let trimmed = build(target, "toml")
-    check_trimmed(default, trimmed)
+    // Check the behavior first, so a failure shows whether each parser runs
+    // before the scan of the linked output for its diagnostics.
     verify_output(target, "default", [
       "TOML:toml", "YAML:yaml,yml", "JSON5:json,json5", "Ion:ion",
     ])
     verify_output(target, "toml", ["TOML:toml"])
     verify_output(target, "custom", ["TOML:toml", "YAML:yaml,yml"])
+    check_trimmed(default, trimmed)
     println(
       "\{target}: default \{default.length()} bytes; TOML \{trimmed.length()} bytes",
     )

@@ -219,8 +219,8 @@ async fn main {
             let cached = "\{home}/registry/cache/" + path[6:].to_owned()
             guard @fs.exists(cached) else {
               // The isolated consumer graph can choose an older transitive pin
-              // than the workspace: moonrockz/ion asks for moonbitlang/async
-              // 0.22.4, which the workspace never downloads. Fetch it from the
+              // than the workspace, which the workspace never downloads (Ion
+              // 0.7.0 asked for moonbitlang/async 0.22.4). Fetch it from the
               // public registry without writing the shared cache.
               println("Public dependency fallback \{request.path}")
               conn.send_response(

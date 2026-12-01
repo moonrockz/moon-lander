@@ -12,7 +12,7 @@ The module has two packages:
 | `moonrockz/moon-lander-actors/runtime` | `@actors` | `wasm`, `js`, `native` | Scopes, actors, references, replies and `Receive` values. See [the runtime guide](runtime/README.mbt.md) |
 
 The module imports `moonrockz/moon-lander-core`, `moonbitlang/core/async` and
-`moonrockz/ion@0.6.0`. Its packages use only the Ion data model,
+`moonrockz/ion@0.8.0`. Its packages use only the Ion data model,
 `moonrockz/ion/ion`, with no text, binary, schema or JSON codec package.
 It does not depend on hosting, configuration, mediator or logging, and the
 umbrella module does not import it.

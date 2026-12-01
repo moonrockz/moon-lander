@@ -183,7 +183,7 @@ remain available. Explicit cursor annotations now use
 
 ## Shared metadata
 
-`Metadata` stores an Ion struct using `moonrockz/ion@0.6.0`. Construct native
+`Metadata` stores an Ion struct using `moonrockz/ion@0.8.0`. Construct native
 metadata with `Metadata::from_ion(value)`, or import an existing JSON object
 with `Metadata(json)`. `Metadata::empty()` creates an empty struct. Top-level
 field names must have known text and be unique. Other shapes raise

@@ -514,6 +514,19 @@ async fn retained_tests(stage : String, target : String) -> Unit {
         "  match @test_util.expect_error_async(() => (@async.any([]) : Unit)) {\n    Failure(message) => assert_true(message.has_suffix(\"no tasks provided to any()\"))\n    _ => fail(\"Expected the upstream Failure case\")\n  }",
       )
     }
+    if file == "all_any_test.mbt" {
+      // MoonBit 1.0 shows `Failure("Err")` as `Failure: Err`. Keep the same
+      // error case and message in the two upstream snapshots.
+      text = patch_exactly(text, "#|Failure(Err)", "#|Failure: Err", 2)
+    }
+    if file == "io/memory_reader_test.mbt" {
+      // The same MoonBit 1.0 text for the upstream `Failure("failure")`.
+      text = patch_once(text, "#|Failure(failure)", "#|Failure: failure")
+    }
+    if file == "io/writer_test.mbt" {
+      // MoonBit 1.0 interpolates a `Byte` as its decimal value: `b'\x61'` is 97.
+      text = patch_once(text, "#|writing byte b'\\x61'", "#|writing byte 97")
+    }
     if file.has_suffix(".mbt") || file.has_suffix(".mbt.md") {
       text = explicit_test_entry(text)
     }

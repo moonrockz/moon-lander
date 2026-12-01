@@ -61,7 +61,7 @@ wasm and wasm-gc" applies only to the embedded driver, and "Signal identity" and
 
 ## Tracking
 
-No beads issue exists yet. Create the epic and its stories on approval. This
+Owner approved on 2026-12-01. Epic `lander-991`, stories `lander-991.1` to `.4`. This
 change must land before task 5.4 of `add-signalr-hubs` (the hosted hub service on
 wasm). The SignalR server itself runs on wasm without the host, so groups 1 to 4
 of `add-signalr-hubs` do not wait for this change.

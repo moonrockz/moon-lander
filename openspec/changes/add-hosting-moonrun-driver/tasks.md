@@ -1,13 +1,13 @@
 # Tasks: Add a Moonrun hosting driver
 
-Status: proposed on 2026-12-01, waiting for owner approval. On approval, create one
-beads epic and one story for each group, and write each story ID on the `Bead:`
-line of its group. Group 2 starts only after the spike results are in design.html.
-Task 4.2 waits for the archive of `add-host-lifecycle`.
+Status: approved by the owner on 2026-12-01. Epic `lander-991`. Each group lands its
+own tests and documentation. Group 2 starts only after the spike results are in
+design.html. Task 4.2 waits for the archive of `add-host-lifecycle` (epic
+`lander-4us.5`).
 
 ## 1. Spike
 
-Bead: (create on approval)
+Bead: lander-991.1
 
 - [ ] 1.1 Build `run.mbt` also for wasm, build the embedded example for wasm, and read its import section; record in design.html (DRV-2) if any import from `moonbitlang/async` stays, and the package plan that follows
 - [ ] 1.2 Under `moonx`, run a host with SIGINT and SIGTERM as global cancellation signals; record in design.html (DRV-3) that the stop phase completes protected from cancellation after the root cancellation, that the process then ends by the signal (shell status 130 and 143), and what a second signal does
@@ -16,7 +16,7 @@ Bead: (create on approval)
 
 ## 2. Moonrun driver
 
-Bead: (create on approval)
+Bead: lander-991.2
 
 - [ ] 2.1 Build `run` and its async tests on wasm; verify the existing `run` tests pass on wasm under Moonrun with `mise run test`
 - [ ] 2.2 Add the package `moonrockz/moon-lander-hosting/moonrun` with `supported_targets = "wasm"`, the driver entry, help and version, the exit through `@env.exit`, and the `finalize` and `completed` callbacks (DRV-1, DRV-4); verify the scenarios of "Moonrun driver on wasm" and "Explicit driver selection" as wasm tests
@@ -27,7 +27,7 @@ Bead: (create on approval)
 
 ## 3. Portability and acceptance
 
-Bead: (create on approval)
+Bead: lander-991.3
 
 - [ ] 3.1 Pin Wasmtime in `.config/mise/config.toml`, and add `scripts/check-moonrun-host.mbtx` with a MoonBit reader of the wasm import section (QUAL-1); verify the scenario of "Portable embedded modules", and that a test module with a `moonbitlang/async` import fails the check
 - [ ] 3.2 Add the unpublished acceptance program `tests/moonrun-host` and run it under `moonx` with a policy from the task script, which sends SIGINT and SIGTERM; verify the signal scenarios and that the stop hooks ran
@@ -35,7 +35,7 @@ Bead: (create on approval)
 
 ## 4. Documentation and specs
 
-Bead: (create on approval)
+Bead: lander-991.4
 
 - [ ] 4.1 Document the driver table, the explicit selection, the interim signal limits with their upstream issues, the minimal Moonrun policy and the `moonx` command in the hosting README and the docs site; verify the scenario of "Documented Moonrun policy" through `check:moonrun-host`, and `mise run build:site`
 - [ ] 4.2 After `add-host-lifecycle` is archived, add the `host-lifecycle` delta of SPEC-1 ("Driver selection by target", "Stop on wasm and wasm-gc", "Signal identity" and "Second signal stops at once"); verify `mise exec -- openspec validate --all --strict`

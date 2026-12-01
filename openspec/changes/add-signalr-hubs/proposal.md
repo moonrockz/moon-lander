@@ -85,8 +85,8 @@ invent its own protocol.
 
 ## Tracking
 
-No beads issue exists yet. Create the epic and one story for each task group when
-`tasks.md` exists. The change `add-hosting-moonrun-driver` must land before task
+Owner approved on 2026-12-01. Epic `lander-oyb`, stories `lander-oyb.1` to `.8`.
+The change `add-hosting-moonrun-driver` must land before task
 5.4, the hosted hub service on wasm.
 
 ## Impact

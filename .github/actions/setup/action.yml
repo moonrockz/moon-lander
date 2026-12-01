@@ -24,7 +24,19 @@ runs:
         export PATH="$HOME/.local/bin:$PATH"
         mise --version
         mise trust
-        mise install
+        # A GitHub release download sometimes returns other content with a success status.
+        # mise then reports a checksum mismatch, which its HTTP retries do not cover. Tools
+        # that installed stay installed, so a new attempt fetches only the failed ones.
+        for attempt in 1 2 3; do
+          if mise install; then
+            break
+          fi
+          if [ "$attempt" -eq 3 ]; then
+            exit 1
+          fi
+          echo "mise install failed (attempt $attempt of 3); trying again in $((attempt * 15)) s"
+          sleep $((attempt * 15))
+        done
 
     # mise.run has no Windows installer, so Windows uses the mise action.
     - name: Install mise and pinned tools (Windows)

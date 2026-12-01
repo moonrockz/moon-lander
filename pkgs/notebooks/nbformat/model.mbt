@@ -115,7 +115,7 @@ pub(all) enum OutputContent {
   ExecuteResult(
     data~ : MimeBundle,
     metadata~ : Metadata,
-    execution_count~ : ExecutionCount?
+    execution_count~ : ExecutionCount?,
   )
   /// A failed execution with an exception name, message and ordered frames.
   Error(ename~ : String, evalue~ : String, traceback~ : ReadOnlyArray[String])
@@ -204,7 +204,7 @@ pub(all) enum CellContent {
   Code(
     source~ : String,
     execution_count~ : ExecutionCount?,
-    outputs~ : ReadOnlyArray[Output]
+    outputs~ : ReadOnlyArray[Output],
   )
   /// An unrecognized type and fields excluding cell_type, id and metadata.
   Unknown(cell_type~ : String, fields~ : JsonObject)

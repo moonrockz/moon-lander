@@ -48,25 +48,29 @@ async test "help and version return 0 before services and usage errors write arg
       ("unknown", "--no-such-option"),
     ] {
     let (code, out, err) = @async.with_timeout(10000, () => {
-      @process.collect_output(
+      let result = @process.run(
         exe,
         args,
         extra_env=Map::from_array([("LANDER_ARGPARSE_HELPER", mode)]),
+        stdout=Collect,
+        stderr=Collect,
+        accepted_exit_code=_ => true,
       )
+      (result.exit_code, result.stdout_text(), result.stderr_text())
     })
-    assert_eq(code, 0, msg=out.text() + err.text())
-    let output = if mode == "unknown" { err.text() } else { out.text() }
+    assert_eq(code, 0, msg=out + err)
+    let output = if mode == "unknown" { err } else { out }
     assert_true(output.contains(text), msg=output)
     if mode == "unknown" {
       assert_true(output.contains("acme: error:"), msg=output)
-      assert_true(out.text().contains("code=2"), msg=out.text())
+      assert_true(out.contains("code=2"), msg=out)
     } else {
-      assert_eq(err.text(), "")
+      assert_eq(err, "")
       // The text occurs one time, and `run` returns after it.
-      assert_eq(out.text().split(text).count() - 1, 1, msg=out.text())
-      assert_true(out.text().contains("code=0"), msg=out.text())
+      assert_eq(out.split(text).count() - 1, 1, msg=out)
+      assert_true(out.contains("code=0"), msg=out)
     }
-    assert_false(out.text().contains("unexpected"), msg=out.text())
-    assert_false(err.text().contains("unexpected factory"), msg=err.text())
+    assert_false(out.contains("unexpected"), msg=out)
+    assert_false(err.contains("unexpected factory"), msg=err)
   }
 }

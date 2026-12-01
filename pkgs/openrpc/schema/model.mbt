@@ -55,7 +55,7 @@ pub fn TypeConstraint::many(
         ),
       )
     }
-    seen.add(name)
+    seen.insert(name)
   }
   Ok({ types: types.copy(), union: true, })
 }

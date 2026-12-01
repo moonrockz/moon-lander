@@ -1,7 +1,7 @@
 # Moon-Lander docs site
 
 `moonrockz/moon-lander-site` is a private native consumer of the published
-`moonrockz/telescope@0.6.0` package. Telescope supplies the shell, Smithy palette,
+`moonrockz/telescope@0.7.0` package. Telescope supplies the shell, Smithy palette,
 Markdown planner, API pages, search, browser controls, checks, serving and version
 assembly. The published framework has no site or UI dependency.
 
@@ -121,3 +121,8 @@ Telescope 0.6.0 needs MoonBit 0.10.20 or later. On the js target of 0.10.20, a
 MoonBit `Array` is no longer a raw JavaScript array, and 0.6.0 changes its search
 and version-switcher islands for that. Its public API does not change for this
 site.
+
+Telescope 0.7.0 needs MoonBit 1.0.0-rc1 or later. It uses Rabbita 0.17.2 and the
+standalone `moonbitlang/async` 0.22.11, so `apps/site` imports that module at the same
+version. It is the only workspace member that can import it; `mise run validate` fails
+for any other member. Its public API does not change for this site.

@@ -1,10 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -27,7 +26,7 @@ async fn bundle(
   ])
   if code != 0 {
     eprintln(out.text() + err.text())
-    @sys.exit(1)
+    @env.exit(1)
   }
   let bundle = @fs.read_file(output).text().replace_all(old="\r\n", new="\n")
   let source = StringBuilder()
@@ -100,7 +99,7 @@ async fn main {
     !hosting_fixture ||
     !console ||
     !logging {
-    @sys.exit(1)
+    @env.exit(1)
   }
 }
 

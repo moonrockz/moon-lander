@@ -3,7 +3,7 @@ name = "moonrockz/sigstore"
 version = "0.11.0"
 
 import {
-  "moonbitstack/mooncrypt@0.4.4",
+  "moonbitstack/mooncrypt@0.5.2",
 }
 
 description = "Pure, portable verification of Sigstore bundles and GitHub artifact attestations"

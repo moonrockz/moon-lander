@@ -1,11 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -93,15 +92,15 @@ async fn main {
       stdout=@stdio.stdout,
       stderr=@stdio.stderr,
     )
-    @sys.exit(if code >= 0 { code } else { 128 - code })
+    @env.exit(if code >= 0 { code } else { 128 - code })
   } catch {
     ResolutionFailed(message) => {
       eprintln(message)
-      @sys.exit(1)
+      @env.exit(1)
     }
     error => {
       eprintln("Cannot run the pinned MoonBit task: \{error}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
 }
@@ -149,7 +148,7 @@ async test "nested MoonBit commands ignore an earlier PATH toolchain" {
     #|    assert_eq(code, 0, msg=out.text() + err.text())
     #|    println(out.text())
     #|  }
-    #|  if @env.get_env_var("MOON_TOOLCHAIN_ROOT") != Some(@env.args()[1]) { @sys.exit(42) }
+    #|  if @env.get_env_var("MOON_TOOLCHAIN_ROOT") != Some(@env.args()[1]) { @env.exit(42) }
     #|}
   @fs.write_file(probe, source)
   let env = toolchain.environment()

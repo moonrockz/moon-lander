@@ -17,9 +17,9 @@ import {
 
 | Target | Supported | Note |
 | --- | --- | --- |
-| `native`, `js` | Yes | The actors use the application's `moonbitlang/async` event loop |
-| `wasm` | Yes | The embedder must supply the `moonbitlang/async` event-loop imports |
-| `wasm-gc` | No | `moonbitlang/async` has no event loop there. A build that imports this package for `wasm-gc` fails |
+| `native`, `js` | Yes | The actors use the application's `moonbitlang/core/async` event loop |
+| `wasm` | Yes | The embedder must supply the `moonbitlang/core/async` event-loop imports |
+| `wasm-gc` | No | `moonbitlang/core/async` has no event loop there. A build that imports this package for `wasm-gc` fails |
 
 Each `mbt check` block on this page runs as a test with `mise run test` on
 `wasm`, `js` and `native`.

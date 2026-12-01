@@ -1,9 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -16,8 +16,13 @@ import {
 /// - No module except the unpublished docs tool `apps/site` imports a UI library.
 /// - Each framework module imports only the framework modules below it, and core imports no
 ///   module (openspec split-framework-modules, design D8).
-/// - The actors module imports only async and Ion externally, and actors packages use only
-///   the Ion data model package (openspec add-actor-runtime-events).
+/// - The actors module imports only Ion externally, and actors packages use only the Ion data
+///   model package (openspec add-actor-runtime-events).
+/// - No module except the docs tool imports the standalone `moonbitlang/async` module; async
+///   code uses `moonbitlang/core/async` (openspec move-to-core-async, design ASYNC-3).
+/// - No Moonx package, the frozen runtime included, imports `moonbitlang/core/async`, so the
+///   frozen runtime never shares an executable with canonical async (framework-modules
+///   scenario "Canonical runtime enters the Moonx module").
 ///
 /// A member is active when its line starts, after whitespace, with a quoted path (`"pkgs/x"` or
 /// `"./pkgs/x"`). A commented-out entry starts with `#`, so it does not count.
@@ -90,7 +95,7 @@ let framework : Array[(String, String, Array[String])] = [
 /// modules that the module can import. A framework module that is not in this table, and is not
 /// core or logging, has no limit on its external imports.
 let external_limits : Array[(String, Array[String])] = [
-  ("pkgs/actors", ["moonbitlang/async", "moonrockz/ion"]),
+  ("pkgs/actors", ["moonrockz/ion"]),
   ("pkgs/moonx", ["moonbitlang/x"]),
 ]
 
@@ -198,6 +203,24 @@ fn ui_import_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The standalone async module. Its versions after 0.22.5 do not validate on wasm-gc, and 0.22.5
+/// has its own thread pool that does not link next to the core runtime.
+let standalone_async : String = "moonbitlang/async"
+
+///|
+/// One error when the `moon.mod` text `manifest` of the member at `path` imports the standalone
+/// async module, unless the member is the docs tool. Telescope needs that module in the docs tool.
+fn standalone_async_errors(path : String, manifest : String) -> Array[String] {
+  guard path != docs_tool &&
+    imported_modules(manifest).contains(standalone_async) else {
+    return []
+  }
+  [
+    "\{path} imports \{standalone_async}; use moonbitlang/core/async (only \{docs_tool} can import the standalone module)",
+  ]
+}
+
+///|
 /// One error for each import of the framework member at `path` that breaks the dependency
 /// direction: core or logging imports a module, a framework module imports a framework module that
 /// is not below it, or a module of `external_limits` imports an external module that is not in its
@@ -248,16 +271,35 @@ fn actors_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// Canonical async: the async packages of the MoonBit core library.
+let canonical_async : String = "moonbitlang/core/async"
+
+///|
+/// Report canonical async imports in a Moonx package manifest. The frozen async 0.22.5 subset has
+/// its own thread pool, so it cannot share an executable with canonical async. On native the link
+/// fails with a duplicate `_pool`; on wasm the two runtimes would mix with no error.
+fn moonx_package_errors(path : String, manifest : String) -> Array[String] {
+  guard path.has_prefix("pkgs/moonx/") else { return [] }
+  imported_modules(manifest).filter_map(name => {
+    if name == canonical_async || name.has_prefix(canonical_async + "/") {
+      Some(
+        "\{path} imports \{name}; Moonx packages must not import canonical async, because the frozen runtime has its own thread pool",
+      )
+    } else {
+      None
+    }
+  })
+}
+
+///|
 /// Check every package below a module, including nested packages and test imports.
 async fn package_import_errors(dir : String) -> Array[String] {
   let errors = []
   if @fs.exists("\{dir}/moon.pkg") {
-    errors.append(
-      actors_package_errors(
-        "\{dir}/moon.pkg",
-        @fs.read_file("\{dir}/moon.pkg").text(),
-      ),
-    )
+    let path = "\{dir}/moon.pkg"
+    let manifest = @fs.read_file(path).text()
+    errors.append(actors_package_errors(path, manifest))
+    errors.append(moonx_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
     guard entry != "_build" && entry != ".mooncakes" else { continue }
@@ -350,7 +392,10 @@ async fn main {
     for message in dependency_errors(path, manifest) {
       error(message)
     }
-    if path == "pkgs/actors" {
+    for message in standalone_async_errors(path, manifest) {
+      error(message)
+    }
+    if path == "pkgs/actors" || path == "pkgs/moonx" {
       for message in package_import_errors(path) {
         error(message)
       }
@@ -375,7 +420,7 @@ async fn main {
     println("✅ All package configurations valid")
   } else {
     println("❌ Found \{errors} configuration error(s)")
-    @sys.exit(1)
+    @env.exit(1)
   }
 }
 
@@ -669,13 +714,12 @@ test "the framework has nine modules in the dependency direction" {
 }
 
 ///|
-test "actors imports core, async and Ion, but no other framework or external module" {
+test "actors imports core and Ion, but no other framework or external module" {
   let manifest =
     #|name = "moonrockz/moon-lander-actors"
     #|
     #|import {
     #|  "moonrockz/moon-lander-core@0.7.3",
-    #|  "moonbitlang/async@0.22.5",
     #|  "moonrockz/ion@0.6.0",
     #|}
   assert_eq(dependency_errors("pkgs/actors", manifest), [])
@@ -698,14 +742,47 @@ test "actors imports core, async and Ion, but no other framework or external mod
       ],
     )
   }
-  for name in ["moonbitlang/x", "moonbit-community/toml"] {
+  for name in ["moonbitlang/async", "moonbitlang/x", "moonbit-community/toml"] {
     assert_eq(
       dependency_errors("pkgs/actors", "import {\n  \"\{name}@0.1.0\",\n}\n"),
       [
-        "pkgs/actors imports \{name}; moonrockz/moon-lander-actors imports no external module except moonbitlang/async, moonrockz/ion",
+        "pkgs/actors imports \{name}; moonrockz/moon-lander-actors imports no external module except moonrockz/ion",
       ],
     )
   }
+}
+
+///|
+test "only the docs tool can import the standalone async module" {
+  let manifest =
+    #|import {
+    #|  "moonrockz/telescope@0.7.0",
+    #|  "moonbitlang/async@0.22.11",
+    #|}
+  assert_eq(standalone_async_errors("apps/site", manifest), [])
+  for
+    path in [
+      "pkgs/actors", "pkgs/hosting", "pkgs/lander", "pkgs/notebooks", "tests",
+    ] {
+    assert_eq(standalone_async_errors(path, manifest), [
+      "\{path} imports moonbitlang/async; use moonbitlang/core/async (only apps/site can import the standalone module)",
+    ])
+  }
+}
+
+///|
+test "core async and a name that starts with the standalone name are not the standalone module" {
+  let manifest =
+    #|import {
+    #|  "moonrockz/moon-lander-core@0.11.0",
+    #|  "moonbitlang/async-extras@0.1.0",
+    #|}
+    #|// "moonbitlang/async@0.22.5",
+  assert_eq(standalone_async_errors("pkgs/hosting", manifest), [])
+  assert_eq(
+    standalone_async_errors("tests", "name = \"moonrockz/moon-lander-tests\"\n"),
+    [],
+  )
 }
 
 ///|
@@ -785,6 +862,55 @@ test "Moonx is an isolated optional leaf and never imports canonical async" {
     [
       "pkgs/moonx imports moonbitlang/async; moonrockz/moon-lander-moonx imports no external module except moonbitlang/x",
     ],
+  )
+}
+
+///|
+test "Moonx packages, the frozen runtime included, never import canonical async" {
+  let allowed =
+    #|import {
+    #|  "moonrockz/moon-lander-moonx/runtime" @async,
+    #|  "moonbitlang/core/env",
+    #|  "moonbitlang/core/json",
+    #|  "moonbitlang/core/asyncx",
+    #|}
+    #|// "moonbitlang/core/async",
+  for
+    path in [
+      "pkgs/moonx/moon.pkg", "pkgs/moonx/driver/moon.pkg", "pkgs/moonx/launch/moon.pkg",
+      "pkgs/moonx/runtime/process/moon.pkg",
+    ] {
+    assert_eq(moonx_package_errors(path, allowed), [], msg=path)
+  }
+  for
+    name in [
+      "moonbitlang/core/async", "moonbitlang/core/async/process", "moonbitlang/core/async/signal",
+    ] {
+    for
+      path in [
+        "pkgs/moonx/driver/moon.pkg", "pkgs/moonx/runtime/process/moon.pkg",
+      ] {
+      assert_eq(
+        moonx_package_errors(path, "import {\n  \"\{name}\" @async,\n}\n"),
+        [
+          "\{path} imports \{name}; Moonx packages must not import canonical async, because the frozen runtime has its own thread pool",
+        ],
+      )
+    }
+  }
+  let test_only =
+    #|import {
+    #|  "moonbitlang/core/async/process",
+    #|} for "test"
+  assert_eq(
+    moonx_package_errors("pkgs/moonx/driver/moon.pkg", test_only).length(),
+    1,
+  )
+  assert_eq(
+    moonx_package_errors(
+      "pkgs/hosting/moon.pkg", "import { \"moonbitlang/core/async\" }\n",
+    ),
+    [],
   )
 }
 

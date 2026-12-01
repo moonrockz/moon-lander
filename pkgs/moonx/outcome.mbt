@@ -109,7 +109,7 @@ pub(all) enum ChildCompletion {
   Stopped(
     cause~ : CancellationCause,
     status~ : ProcessStatus,
-    force_requested~ : Bool
+    force_requested~ : Bool,
   )
   Failed(Error)
 }

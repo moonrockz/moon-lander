@@ -1,12 +1,11 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -149,7 +148,7 @@ async fn moon_ok(label : String, cwd : String, args : Array[String]) -> String {
   guard code == 0 else {
     println(output)
     println("❌ \{label}")
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
     return output
   }
   output
@@ -205,7 +204,7 @@ async fn check_logging_consumer(root : String, version : String) -> Unit {
     println(
       "❌ The logging consumer resolved modules from the registry: \{fetched.join(", ")}",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
   println(
     "✅ A consumer of moonrockz/moon-lander-logging alone resolves no other module",
@@ -273,7 +272,7 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
   for fetched_name in fetched {
     guard !fetched_name.has_prefix("moonrockz/") else {
       println("❌ The logging runtime consumer resolved \{fetched_name}")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
   println(
@@ -300,7 +299,7 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
     println(
       "❌ An import of the logging runtime on wasm did not fail with a target diagnostic",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
   println(
     "✅ An import of the logging runtime on wasm fails with a target diagnostic",
@@ -308,10 +307,13 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
 }
 
 ///|
-/// Whether `output` of a failed `moon check` on wasm says that the dependency graph supports only
-/// js and native.
+/// Whether `output` of a failed `moon check` on wasm says that the dependency graph does not
+/// support wasm. The moon of MoonBit 1.0 does not name the supported targets in this diagnostic.
 fn unsupported_target_diagnostic(output : String) -> Bool {
-  output.contains("'wasm'") && output.contains("supports [js, native]")
+  output.contains(
+    "Selected backend 'wasm' is incompatible with the dependency graph",
+  ) &&
+  output.contains("does not support this backend")
 }
 
 ///|
@@ -340,7 +342,7 @@ async fn check_esm(program : String) -> Unit {
       println(
         "❌ The logging runtime does not run as an ES module under \{runtime}",
       )
-      @sys.exit(1)
+      @env.exit(1)
     }
     println("✅ The logging runtime runs as an ES module under \{runtime}")
   }
@@ -375,7 +377,7 @@ async fn main {
   guard code == 0 else {
     println(output)
     println("❌ The logging sink acceptance tests failed")
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
   }
   match test_count(output) {
     Some(count) if count > 0 =>
@@ -383,7 +385,7 @@ async fn main {
     _ => {
       println(output)
       println("❌ \{suite} ran zero tests")
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
   check_esm(program)
@@ -421,10 +423,15 @@ test "the isolated workspace lists the consumer and each folder" {
 }
 
 ///|
-test "a target diagnostic names wasm and the supported targets" {
+test "a target diagnostic names wasm and the unsupported backend" {
   assert_true(
     unsupported_target_diagnostic(
-      "Selected backend 'wasm' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph supports [js, native].",
+      "Selected backend 'wasm' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph does not support this backend. Dependency path: fixture/runtime-consumer/browser -> fixture/runtime-consumer/browser",
+    ),
+  )
+  assert_false(
+    unsupported_target_diagnostic(
+      "Selected backend 'js' is incompatible with the dependency graph. 'x' requires 'x' whose active dependency graph does not support this backend.",
     ),
   )
   assert_false(unsupported_target_diagnostic("error: something else"))

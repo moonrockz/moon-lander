@@ -81,7 +81,7 @@ async test "LIFE-1: drain processes the admitted work, rejects new messages and 
     worker.send(Gated("A"))
     started.get()
     worker.send(Quick("B"))
-    @aio.with_task_group(group => {
+    with_group(group => {
       let draining = group.spawn(() => worker.drain())
       @aio.pause()
       assert_eq(worker.try_send(Quick("late")), Closed)
@@ -104,7 +104,7 @@ async test "LIFE-1: a cancelled drain waiter does not open the mailbox again" {
     let worker = start_logger(scope, log, started, gate, cleanups)
     worker.send(Gated("A"))
     started.get()
-    @aio.with_task_group(group => {
+    with_group(group => {
       let draining = group.spawn(() => worker.drain())
       @aio.pause()
       draining.cancel()
@@ -134,7 +134,7 @@ async test "LIFE-1: cancel stops a waiting handler, drops queued work and wakes 
       },
       on_stop=() => cleanups.val += 1,
     )
-    @aio.with_task_group(group => {
+    with_group(group => {
       for _ in 0..<2 {
         group.spawn_bg(() => {
           let outcome = try {
@@ -426,7 +426,7 @@ async test "LIFE-1: close wakes a blocked producer with Closed" {
     worker.send(Gated("A"))
     started.get()
     worker.send(Quick("B"))
-    let outcome = @aio.with_task_group(group => {
+    let outcome = with_group(group => {
       let producer = group.spawn(() => {
         try {
           worker.send(Quick("C"))
@@ -486,7 +486,7 @@ async test "ASK-1: an ask that waits for space gets the failure cause also when 
   )
   let cleanup_gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let one = @actors.MailboxCapacity::from_int(1)
-  let outcome = @aio.with_task_group(group => {
+  let outcome = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let actor = scope.start(
@@ -540,7 +540,7 @@ async test "ASK-1: an in-flight ask wakes with the failure before a slow cleanup
     kind=Unbounded,
   )
   let limit : @actors.WaitPolicy = Within(@lander_core.TimeLimit::millis(150))
-  let outcome = @aio.with_task_group(group => {
+  let outcome = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let actor = scope.start(
@@ -575,7 +575,7 @@ async test "LIFE-1: start_with reports a cancelled initializer to its creator" {
   let initializing : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let never : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let release : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let outcome = @aio.with_task_group(group => {
+  let outcome = with_group(group => {
     group.spawn_bg(() => {
       @actors.scope(scope => {
         saved.put(scope)
@@ -613,7 +613,7 @@ async test "LIFE-1: a creator cancelled during start_with cancels the actor" {
   let never : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let cleanups = Ref(0)
   @actors.scope(scope => {
-    @aio.with_task_group(group => {
+    with_group(group => {
       let creator = group.spawn(() => {
         let _ : @actors.Actor[Int32, Unit] = scope.start_with(
           setup => {
@@ -764,7 +764,7 @@ async test "LIFE-1: a parent closes admission and wakes asks before its children
       // Take one request, drop its reply and complete.
       @actors.receive().map(reply => ignore(reply))
     })
-    @aio.with_task_group(group => {
+    with_group(group => {
       let asked = group.spawn(() => {
         try {
           ignore(parent.ask(reply => Some(reply)))

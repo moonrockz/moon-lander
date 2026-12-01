@@ -106,7 +106,7 @@ fn names_value(value : @json.Value) -> Array[String] raise SchemaRead {
         invalid("Property names must be unique", path=[i.to_string()]),
       )
     }
-    seen.add(name)
+    seen.insert(name)
     names.push(name)
   }
   names

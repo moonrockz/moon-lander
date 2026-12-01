@@ -448,7 +448,7 @@ test "scenario: workflow claim on a release policy" {
   )
   guard verdict
     is Rejected(
-      Invalid(Policy([ClaimMismatch(claim=SourceRef, actual=None, ..)]))
+      Invalid(Policy([ClaimMismatch(claim=SourceRef, actual=None, ..)])),
     ) else {
     fail(outcome(verdict))
   }

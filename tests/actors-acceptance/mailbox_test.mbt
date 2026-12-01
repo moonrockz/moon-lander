@@ -94,7 +94,7 @@ async test "Non-matches still occupy capacity, and a timed select keeps them" {
     })
     actor.send("skip")
     assert_eq(actor.try_send("match"), Full)
-    @aio.with_task_group(group => {
+    with_group(group => {
       // This send waits until the timed select ends and the actor takes "skip".
       group.spawn_bg(() => actor.send("match"))
       actor.join()
@@ -117,7 +117,7 @@ async test "Full mailbox: the producer waits until the actor takes the queued me
     actor.send(1)
     started.get()
     actor.send(2)
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => {
         actor.send(3)
         events.push("admitted")

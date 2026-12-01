@@ -357,7 +357,17 @@ fn resolve_scalar(
                 Some(mark.col),
               )
           }
-        "int" => integer_ion(value)
+        "int" =>
+          match integer_ion(value) {
+            Some(ion) => ion
+            None =>
+              raise parse_error(
+                origin,
+                "invalid !!int \{value}",
+                Some(mark.line),
+                Some(mark.col),
+              )
+          }
         "float" =>
           match parse_double(value[:]) {
             Some(number) => @ion.Ion::float(number)
@@ -409,8 +419,8 @@ fn from_plain(value : String) -> @ion.Ion {
   match try_int64(value) {
     Some(integer) => @ion.Ion::big_int(@bigint.BigInt::from_int64(integer))
     None =>
-      if is_decimal_integer(value) {
-        integer_ion(value)
+      if is_decimal_integer(value) && integer_ion(value) is Some(ion) {
+        ion
       } else {
         match parse_double(value[:]) {
           Some(number) => @ion.Ion::float(number)
@@ -452,7 +462,7 @@ fn parse_radix_integer(value : String) -> @ion.Ion? {
     digits.write_char(c)
     i += 1
   }
-  Some(integer_ion_base(digits.to_string(), radix))
+  integer_ion_base(digits.to_string(), radix)
 }
 
 ///|
@@ -484,19 +494,26 @@ fn try_int64(text : String) -> Int64? {
 
 ///|
 /// Integer text under an explicit `!!int` tag. Allows optional sign and
-/// radix forms; plain scalars use `from_plain` instead.
-fn integer_ion(text : String) -> @ion.Ion {
+/// radix forms; plain scalars use `from_plain` instead. `None` when the text
+/// is not an integer.
+fn integer_ion(text : String) -> @ion.Ion? {
   match parse_tagged_radix_integer(text) {
     Some(ion) =>
       match ion.kind() {
-        Int(_) => return ion
+        Int(_) => return Some(ion)
         _ => ()
       }
     None => ()
   }
   match try_int64(text) {
-    Some(integer) => @ion.Ion::big_int(@bigint.BigInt::from_int64(integer))
-    None => @ion.Ion::big_int(@bigint.BigInt::from_string(text))
+    Some(integer) =>
+      Some(@ion.Ion::big_int(@bigint.BigInt::from_int64(integer)))
+    None => {
+      let digits = if text is ['+', .. rest] { rest } else { text[:] }
+      Some(@ion.Ion::big_int(@string.parse_bigint(digits))) catch {
+        _ => None
+      }
+    }
   }
 }
 
@@ -540,7 +557,9 @@ fn parse_tagged_radix_integer(value : String) -> @ion.Ion? {
     digits.write_char(c)
     i += 1
   }
-  let ion = integer_ion_base(digits.to_string(), radix)
+  guard integer_ion_base(digits.to_string(), radix) is Some(ion) else {
+    return None
+  }
   if negative {
     match ion.kind() {
       Int(number) => Some(@ion.Ion::big_int(number.neg()))
@@ -552,11 +571,15 @@ fn parse_tagged_radix_integer(value : String) -> @ion.Ion? {
 }
 
 ///|
-fn integer_ion_base(digits : String, radix : Int32) -> @ion.Ion {
-  let parsed = Some(@string.parse_int64(digits, base=radix)) catch { _ => None }
+fn integer_ion_base(digits : String, radix : Int32) -> @ion.Ion? {
+  let parsed = Some(@string.parse_int64(digits, radix~)) catch { _ => None }
   match parsed {
-    Some(integer) => @ion.Ion::big_int(@bigint.BigInt::from_int64(integer))
-    None => @ion.Ion::big_int(@bigint.BigInt::from_string(digits, radix~))
+    Some(integer) =>
+      Some(@ion.Ion::big_int(@bigint.BigInt::from_int64(integer)))
+    None =>
+      Some(@ion.Ion::big_int(@string.parse_bigint(digits, radix~))) catch {
+        _ => None
+      }
   }
 }
 

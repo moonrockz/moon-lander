@@ -1,10 +1,9 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
-  "moonbitlang/x@0.5.6/sys",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
 }
 ----
@@ -53,7 +52,13 @@ async test "a script with legacy imports fails its tests" {
     test_arguments(path),
   )
   assert_true(rejected != 0)
-  assert_true((out.text() + err.text()).contains("unfenced_import"))
+  // MoonBit 1.0 rejects an import outside the frontmatter with error 3001; 0.10 gave the
+  // `unfenced_import` warning, which `--deny-warn` made an error.
+  assert_true(
+    (out.text() + err.text()).contains(
+      "Import declarations outside frontmatter are not allowed",
+    ),
+  )
 }
 
 ///|
@@ -86,7 +91,7 @@ async fn main {
     )
     if code != 0 {
       eprintln("❌ The tests of \{scripts_dir}/\{file} failed.")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
     tested += 1
   }

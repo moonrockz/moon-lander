@@ -120,7 +120,7 @@ test "morphir preset: Reject malformed configuration" {
   inspect(
     @preset.observe(@preset.case_named("Reject malformed configuration")),
     content=(
-      #|error: Failed to parse TOML configuration /case/morphir.toml: Failure(parser.mbt:219:20-219:70@moonbit-community/toml FAILED: Expected ']' at { start: { line: 1, column: 9 }, end: { line: 2, column: 1 } })
+      #|error: Failed to parse TOML configuration /case/morphir.toml: Failure: parser.mbt:219:20-219:70@moonbit-community/toml FAILED: Expected ']' at { start: { line: 1, column: 9 }, end: { line: 2, column: 1 } }
     ),
   )
 }

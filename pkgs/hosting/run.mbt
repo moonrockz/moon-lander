@@ -86,7 +86,7 @@ async fn[S] execute(
     return run_engine(host, configured, command)
   }
   lifetime.register_stop_probe(probe.request)
-  @async.with_task_group(group => {
+  with_group(group => {
     group.spawn_bg(no_wait=true, () => {
       while true {
         @async.sleep(signal_watch_interval)
@@ -131,6 +131,9 @@ async fn[S] run_engine(
   }
   @async.protect_from_cancel(() => {
     let mut interrupted = ActionResult::Interrupted
+    // The timeout cancels the hooks. A hook can absorb that cancellation and
+    // return, and then `with_timeout_opt` gives the result of the body. So the
+    // body gives `false` when it stops because of the cancellation.
     let completed = @async.with_timeout_opt(
       configured.shutdown_timeout.to_millis(),
       () => {
@@ -139,13 +142,14 @@ async fn[S] run_engine(
           // Keep the current token for timed_out, even if a hook absorbs cancellation.
           if @async.is_being_cancelled() {
             interrupted = result.unwrap_or(Interrupted)
-            break
+            return false
           }
           step = reply_step(ctx, pending, result)
         }
+        true
       },
     )
-    if completed is None && step is Run(pending, _) {
+    if !(completed is Some(true)) && step is Run(pending, _) {
       ignore(lifetime.probe_stop())
       step = pending.timed_out(
         limit=configured.shutdown_timeout,
@@ -235,7 +239,7 @@ fn[S] reply_step(
 ///|
 async fn[S] run_command(ctx : Context[S], command : Hook[S]) -> Unit {
   let lifetime = ctx.lifetime
-  @async.with_task_group(group => {
+  with_group(group => {
     let task = group.spawn(() => command(ctx), allow_failure=true)
     lifetime.cancel_command.val = Some(() => task.cancel())
     defer {
@@ -249,4 +253,13 @@ async fn[S] run_command(ctx : Context[S], command : Hook[S]) -> Unit {
       error => raise error
     }
   })
+}
+
+///|
+/// Run `body` in a new task group and return its result. The task group of
+/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
+async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
+  let result : Ref[X?] = { val: None, }
+  @async.with_task_group(group => result.val = Some(body(group)))
+  result.val.unwrap()
 }

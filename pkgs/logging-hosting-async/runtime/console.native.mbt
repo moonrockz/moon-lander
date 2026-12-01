@@ -18,8 +18,8 @@ async fn write_console(stream : @sinks.ConsoleStream, text : String) -> String? 
   defer lock.release()
   try {
     match stream {
-      StandardError => @stdio.stderr.write(text)
-      StandardOutput => @stdio.stdout.write(text)
+      StandardError => @stdio.stderr.text.write(text)
+      StandardOutput => @stdio.stdout.text.write(text)
     }
     None
   } catch {
@@ -28,7 +28,7 @@ async fn write_console(stream : @sinks.ConsoleStream, text : String) -> String? 
 }
 
 ///|
-/// The pinned `moonbitlang/async` gives no public terminal check, and this
+/// `moonbitlang/core/async` gives no public terminal check, and this
 /// package adds no C stub for it, so `Auto` colors stay off on native. Use
 /// `Always` to force the Literate theme.
 fn console_capability(

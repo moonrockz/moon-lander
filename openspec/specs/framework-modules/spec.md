@@ -70,10 +70,9 @@ Other packages of the module SHALL be below it, for example
 Config, mediator and logging-hosting-async SHALL import only core and logging;
 actors only core; hosting only core, logging, config and logging-hosting-async;
 the umbrella only those seven modules. Core and logging MUST import only core
-standard packages. Actors MUST use no external package except async and
-`moonrockz/ion/ion`. Moonx MUST import no framework module or canonical async.
-Other framework modules MUST NOT import moonx. Logging-hosting-async MAY import
-async.
+standard packages. Actors MUST use no external package except `moonrockz/ion/ion`.
+Moonx MUST import no framework module or canonical async. Other framework modules
+MUST NOT import moonx.
 
 #### Scenario: Mediator without configuration parsers
 
@@ -142,7 +141,7 @@ async.
 
 #### Scenario: Actors imports another external module
 
-- **WHEN** `pkgs/actors/moon.mod` imports an external module other than `moonbitlang/async` or `moonrockz/ion`
+- **WHEN** `pkgs/actors/moon.mod` imports an external module other than `moonrockz/ion`
 - **THEN** `mise run validate` fails and names the module
 
 #### Scenario: Actors imports against the direction
@@ -210,3 +209,19 @@ type without an import of hosting.
 
 - **WHEN** an application parses `9acme` as an application name
 - **THEN** the parse fails with a core error that holds the text `9acme` and the rule that the first character must be an ASCII letter, as an enum case and not only as message text
+
+### Requirement: One async runtime
+
+Library, test and fixture modules SHALL use `moonbitlang/core/async` for async work.
+No workspace member except the unpublished docs tool `apps/site` MAY import the
+standalone `moonbitlang/async` module.
+
+#### Scenario: A member imports the standalone async module
+
+- **WHEN** the `moon.mod` of `pkgs/actors`, `pkgs/hosting` or `tests` imports `moonbitlang/async`
+- **THEN** `mise run validate` fails, names the member and names `moonbitlang/core/async` as the replacement
+
+#### Scenario: The docs tool imports the standalone async module
+
+- **WHEN** the `moon.mod` of `apps/site` imports `moonbitlang/async`
+- **THEN** `mise run validate` accepts that import

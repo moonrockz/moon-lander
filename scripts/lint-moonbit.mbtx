@@ -1,11 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -57,7 +56,7 @@ async fn ignored_inputs() -> Array[String] {
   if code != 0 {
     println(err.text())
     println("❌ git could not list the ignored files.")
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
     return []
   }
   let paths = []
@@ -93,7 +92,7 @@ async fn changed_files(pathspecs : Array[String]) -> Array[String] {
     guard code == 0 else {
       println(err.text())
       println("❌ git could not list the changed files.")
-      @sys.exit(if code > 0 { code } else { 1 })
+      @env.exit(if code > 0 { code } else { 1 })
     }
     for line in out.text().split("\n") {
       let path = line.trim(chars=" \t\r")
@@ -120,7 +119,7 @@ async fn main {
       println(
         "❌ These MoonBit files are untracked, ignored, or have changes that are not staged, so lint cannot check what the commit holds. Stage them, or set them aside, and commit again.",
       )
-      @sys.exit(1)
+      @env.exit(1)
     }
   }
   println("🔍 Checking MoonBit formatting...")
@@ -136,20 +135,20 @@ async fn main {
     let fmt = moon(args)
     if fmt != 0 {
       println("❌ Formatting issues found. Run 'mise run format' to fix.")
-      @sys.exit(if fmt > 0 { fmt } else { 1 })
+      @env.exit(if fmt > 0 { fmt } else { 1 })
     }
   }
   println("🔍 Checking MoonBit code...")
   let check = moon(["check", "--deny-warn", "--target", "all"])
   if check != 0 {
     println("❌ moon check reported problems.")
-    @sys.exit(if check > 0 { check } else { 1 })
+    @env.exit(if check > 0 { check } else { 1 })
   }
   println("🔍 Generating canonical interfaces...")
   let info = moon(["info"])
   if info != 0 {
     println("❌ moon info reported problems.")
-    @sys.exit(if info > 0 { info } else { 1 })
+    @env.exit(if info > 0 { info } else { 1 })
   }
   println("🔍 Checking generated interfaces...")
   let stale = changed_interfaces()
@@ -160,7 +159,7 @@ async fn main {
     println(
       "❌ These pkg.generated.mbti files are new or changed. Review, stage and commit them.",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
   println("✅ MoonBit lint complete")
 }

@@ -6,7 +6,7 @@ import {
   "moonrockz/moon-lander-logging-hosting-async" @sinks,
   "moonrockz/moon-lander-logging-hosting-async/runtime",
   "moonbitlang/core/env",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 }
 
 // Console completion reporting uses the process driver on native and JS.

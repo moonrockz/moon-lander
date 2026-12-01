@@ -901,7 +901,7 @@ test "exact decoding keeps the decimal scale and the file" {
 its text form, such as `"30s"`, `"1.5s"` or `"1m 30s"`. A number fails, because
 it has no unit. Text that does not parse fails with a decode error that names the
 broken rule and the sources to blame. The bound value gives its milliseconds as
-an `Int`, which the timeouts of `moonbitlang/async` take:
+an `Int`, which the timeouts of `moonbitlang/core/async` take:
 
 ```mbt check
 ///|

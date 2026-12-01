@@ -220,7 +220,7 @@ pub fn Value::object(
         Diagnostic::new(DuplicateKey, "Duplicate object member", path=[name]),
       )
     }
-    names.add(name)
+    names.insert(name)
   }
   Ok({ kind: Object(fields.copy()), })
 }

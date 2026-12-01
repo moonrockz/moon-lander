@@ -4,7 +4,7 @@ import {
   "moonrockz/moon-lander-logging" @lander_logging,
   "moonrockz/moon-lander-logging-hosting-async" @sinks,
   "moonrockz/moon-lander-logging-hosting-async/runtime" @sink_runtime,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 }
 
 import {

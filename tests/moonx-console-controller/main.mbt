@@ -118,9 +118,9 @@ async fn main {
   let error = last_error()
   assert_true(pid != 0, msg="CreateProcessW: " + error.to_string())
   defer close_console()
-  @stdio.stdout.write(
+  @stdio.stdout.text.write(
     "CONTROL_ADDR=" +
-    server.addr.to_string() +
+    server.local_addr().to_string() +
     "\nCONSOLE_PID=" +
     pid.to_string() +
     "\n",
@@ -129,23 +129,25 @@ async fn main {
   @async.with_task_group(group => {
     let connected = Ref(false)
     let exchange = group.spawn(no_wait=true, () => {
-      let (control, _) = server.accept()
+      let control = server.accept()
       connected.val = true
       defer control.close()
-      let kind = ConsoleEvent::parse(control.read_until("\n").unwrap())
+      let reader = @io.Utf8Reader(control)
+      let writer = @io.Utf8Writer(control)
+      let kind = ConsoleEvent::parse(reader.read_until("\n").unwrap())
       assert_eq(send_event(if kind is Interrupt { 0 } else { 1 }), 0)
-      control.write("CTRL_SENT\n")
+      writer.write("CTRL_SENT\n")
       // The checker asks about the real Node PID after parent wait completes.
-      let input = control.read_until("\n").unwrap()
+      let input = reader.read_until("\n").unwrap()
       guard input.strip_prefix("CHECK_NODE=") is Some(text) else {
         raise InvalidControllerInput(input)
       }
       let pid = @string.parse_int(text)
-      control.write("NODE_RUNNING=" + process_running(pid).to_string() + "\n")
-      control.write("DONE\n")
+      writer.write("NODE_RUNNING=" + process_running(pid).to_string() + "\n")
+      writer.write("DONE\n")
     })
     let status = @process.wait_pid(pid)
-    @stdio.stdout.write("CONSOLE_STATUS=" + status.to_string() + "\n")
+    @stdio.stdout.text.write("CONSOLE_STATUS=" + status.to_string() + "\n")
     // A live exchange keeps this controller alive through process inspection.
     // A startup failure before the checker connects must still close the pipes.
     if connected.val {

@@ -59,13 +59,10 @@ fn Number::normalized(self : Number) -> (Bool, String, @bigint.BigInt) {
   let mantissa = parts[0].to_owned()
   let mut exponent = if parts.length() == 2 {
     let raw = parts[1].to_owned()
-    @bigint.BigInt::from_string(
-      if raw.has_prefix("+") {
-        raw[1:].to_owned()
-      } else {
-        raw
-      },
-    )
+    // The lexer accepts only an optional sign and digits after `e`.
+    @string.parse_bigint(if raw.has_prefix("+") { raw[1:] } else { raw[:] }) catch {
+      _ => abort("unreachable: the lexer checked the exponent digits")
+    }
   } else {
     @bigint.BigInt::from_int(0)
   }

@@ -48,7 +48,7 @@ test "parse an application name and match a failure by its rule" {
 
 A `TimeLimit` is a positive amount of time, from 1 millisecond to 2 147 483 647
 milliseconds (the largest `Int`, about 24.8 days). That is the range of the
-timeouts of `moonbitlang/async`, so `to_millis()` gives an `Int` that a timeout
+timeouts of `moonbitlang/core/async`, so `to_millis()` gives an `Int` that a timeout
 can take, and it cannot fail. Make one from a count with
 `TimeLimit::millis(count)` or `TimeLimit::seconds(count)`, or parse its text form
 with `TimeLimit::parse(text)`:

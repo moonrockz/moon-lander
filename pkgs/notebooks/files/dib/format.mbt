@@ -7,7 +7,7 @@ pub(all) suberror DeclarationError {
   ReservedKernel(@source_dib.KernelName)
   NonCanonicalKernel(
     name~ : @source_dib.KernelName,
-    canonical~ : @source_dib.KernelName
+    canonical~ : @source_dib.KernelName,
   )
 }
 

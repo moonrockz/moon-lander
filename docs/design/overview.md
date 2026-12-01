@@ -313,7 +313,7 @@ A host renders the native form only for its file calls.
 
 | Target | What answers a `Need` |
 | --- | --- |
-| native | `moonrockz/moon-lander-config/host` with the `moonbitlang/async` file system |
+| native | `moonrockz/moon-lander-config/host` with the `moonbitlang/core/async` file system |
 | js | `moonrockz/moon-lander-config/host` with a TypeScript adapter over `node:fs`, bundled with Bun |
 | wasm, wasm-gc | Nothing. The embedder gives a complete tree with the pipeline step `@hosting.files(tree)`. |
 
@@ -327,7 +327,7 @@ program that uses only the mediator gets no configuration parser. The optional
 logging runtime writes logs to the console and to rolling files without the host,
 so a program that only needs sinks gets no configuration or hosting module.
 The optional actors module gives local typed actors. It imports core and
-`moonbitlang/async` only, so a program that uses actors gets no logging,
+`moonbitlang/core/async` only, so a program that uses actors gets no logging,
 configuration, mediator or hosting module.
 
 ```text

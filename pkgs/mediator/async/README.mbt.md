@@ -2,30 +2,30 @@
 
 The `mediator/async` package (`@mediator_async`) is the async form of the
 [mediator](../README.mbt.md). A handler is an `async` function, so it can wait
-or do I/O through [`moonbitlang/async`](https://mooncakes.io/docs/moonbitlang/async).
+or do I/O through [`moonbitlang/core/async`](https://mooncakes.io/docs/moonbitlang/core/async).
 The shape is the same as the core: typed values, and the compiler is the
 registry. There is no text key and no runtime lookup.
 
 Import the package with an explicit alias, because its last path segment is
-`async`, the same as `moonbitlang/async`:
+`async`, the same as `moonbitlang/core/async`:
 
 ```text
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-mediator/async" @mediator_async,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 }
 ```
 
-In your package, `moonbitlang/async` keeps its default alias `@async`. The
+In your package, `moonbitlang/core/async` keeps its default alias `@async`. The
 examples on this page run as tests of the package itself, where `async` is the
-name of the package, so they import `moonbitlang/async` as `@aio`. Write
+name of the package, so they import `moonbitlang/core/async` as `@aio`. Write
 `@async.sleep` where an example has `@aio.sleep`.
 
 | Target | Supported | Note |
 | --- | --- | --- |
 | `native`, `js` | All operations | A suspending handler uses the application's async runtime |
-| `wasm` | All operations | Runtime operations require `moonbitlang/async` event-loop imports. Non-suspending composition also works under `hosting.run_embedded` |
+| `wasm` | All operations | Runtime operations require `moonbitlang/core/async` event-loop imports. Non-suspending composition also works under `hosting.run_embedded` |
 | `wasm-gc` | Sender and basic middleware | `sender`, `Sender::from_sync`, `use_`, `send`, `middleware`, `before`, `after` and `finally_` need no event loop. Timeout and Topic operations are unavailable |
 
 An import of this public package can now be planned on all four targets. The
@@ -156,7 +156,7 @@ end in another order. A topic middleware gets that one error from its `next`
 and can catch it.
 
 No publish returns before its handlers end. There is no fire-and-forget
-publish, because a handler error must not be lost and `moonbitlang/async`
+publish, because a handler error must not be lost and `moonbitlang/core/async`
 lets no task outlive its task group. An application that wants background
 work starts its own task group.
 
@@ -210,7 +210,7 @@ async test "a concurrent publish runs every handler and lists the failure" {
 
 ## Cancellation and timeouts
 
-A caller cancels a send or a publish through `moonbitlang/async`, for example
+A caller cancels a send or a publish through `moonbitlang/core/async`, for example
 with `with_timeout_opt` around the call, or when the task group of the caller
 ends. The mediator never catches, wraps, or counts a cancellation:
 
@@ -241,7 +241,7 @@ construct the limit once at the input boundary; zero and negative limits raise
 the middleware cancels it and raises `@mediator.TimedOut(after~)`, where `after`
 is the same valid limit. Its message is `Request timed out after <milliseconds> ms`
 and holds no request values. The shared limit is converted to milliseconds only
-at the call to `moonbitlang/async`.
+at the call to `moonbitlang/core/async`.
 
 ```mbt check
 ///|

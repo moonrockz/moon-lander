@@ -1,8 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/encoding/utf8",
@@ -13,10 +13,24 @@ import {
 /// Build real default/overridden applications and inspect their linked outputs.
 
 ///|
-// These are real parser diagnostics, not strings added to make this check pass.
-let markers : Array[String] = [
-  "unexpected mapping end", "Invalid escape sequence in identifier at line ", "unterminated S-expression",
+// These are real parser diagnostics, not strings added to make this check pass. Each parser
+// has one or more; the default output must contain at least one of them, and the trimmed
+// output none. A compiler can keep a string constant that has one use only as pieces in the
+// code that copies it: MSVC does this to the JSON5 identifier message, so JSON5 has a second
+// marker that is returned whole.
+let markers : Array[(String, Array[String])] = [
+  ("YAML", ["unexpected mapping end"]),
+  (
+    "JSON5",
+    ["Invalid escape sequence in identifier at line ", "Unexpected end of file"],
+  ),
+  ("Ion", ["unterminated S-expression"]),
 ]
+
+///|
+fn all_markers() -> Array[String] {
+  markers.map(entry => entry.1).flatten()
+}
 
 ///|
 fn contains_bytes(data : Bytes, needle : Bytes) -> Bool {
@@ -48,12 +62,17 @@ fn has_marker(data : Bytes, marker : String) -> Bool {
 
 ///|
 fn check_trimmed(default : Bytes, trimmed : Bytes) -> Unit raise {
-  for marker in markers {
-    guard has_marker(default, marker) else {
-      fail("Default output lacks parser marker: \{marker}")
+  for entry in markers {
+    let (parser, group) = entry
+    guard group.iter().any(marker => has_marker(default, marker)) else {
+      fail(
+        "Default output lacks every \{parser} parser marker: \{group.join(" | ")} (\{default.length()} bytes)",
+      )
     }
-    guard !has_marker(trimmed, marker) else {
-      fail("Trimmed output links parser marker: \{marker}")
+    for marker in group {
+      guard !has_marker(trimmed, marker) else {
+        fail("Trimmed output links parser marker: \{marker}")
+      }
     }
   }
   guard trimmed.length() < default.length() else {
@@ -120,12 +139,14 @@ async fn main {
   for target in ["wasm", "wasm-gc", "js", "native"] {
     let default = build(target, "default")
     let trimmed = build(target, "toml")
-    check_trimmed(default, trimmed)
+    // Check the behavior first, so a failure shows whether each parser runs
+    // before the scan of the linked output for its diagnostics.
     verify_output(target, "default", [
       "TOML:toml", "YAML:yaml,yml", "JSON5:json,json5", "Ion:ion",
     ])
     verify_output(target, "toml", ["TOML:toml"])
     verify_output(target, "custom", ["TOML:toml", "YAML:yaml,yml"])
+    check_trimmed(default, trimmed)
     println(
       "\{target}: default \{default.length()} bytes; TOML \{trimmed.length()} bytes",
     )
@@ -157,7 +178,7 @@ test "marker scan reads UTF-8 and UTF-16LE and rejects leaked parsers" {
   )
   assert_true(has_marker(b"I\x00o\x00n\x00", "Ion"))
   assert_false(has_marker(b"TOML", "Ion"))
-  let default = @utf8.encode(markers.join(" "))
+  let default = @utf8.encode(all_markers().join(" "))
   check_trimmed(default, b"TOML")
   let rejected = try {
     check_trimmed(default, default)
@@ -176,8 +197,45 @@ test "marker scan reads UTF-8 and UTF-16LE and rejects leaked parsers" {
 }
 
 ///|
+test "one marker of a parser is enough in the default output" {
+  let default = @utf8.encode(
+    "unexpected mapping end Unexpected end of file unterminated S-expression",
+  )
+  check_trimmed(default, b"TOML")
+  let rejected = try {
+    check_trimmed(
+      @utf8.encode("unexpected mapping end unterminated S-expression"),
+      b"TOML",
+    )
+    false
+  } catch {
+    error => {
+      assert_true(
+        error
+        .to_string()
+        .contains("Default output lacks every JSON5 parser marker"),
+      )
+      true
+    }
+  }
+  assert_true(rejected)
+  let rejected = try {
+    check_trimmed(default, @utf8.encode("Unexpected end of file"))
+    false
+  } catch {
+    error => {
+      assert_true(
+        error.to_string().contains("Trimmed output links parser marker"),
+      )
+      true
+    }
+  }
+  assert_true(rejected)
+}
+
+///|
 test "size comparison rejects an output with no parser markers that is not smaller" {
-  let default = @utf8.encode(markers.join(" "))
+  let default = @utf8.encode(all_markers().join(" "))
   let rejected = try {
     check_trimmed(default, @utf8.encode("x".repeat(default.length())))
     false

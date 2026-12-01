@@ -330,7 +330,7 @@ fn walk_schema(
   while !state.stopped &&
         stack.pop() is Some((current, path, scope, key, scoped, owner)) {
     state.owner = owner
-    if key is Some(key) && !visited.add_and_check(key) {
+    if key is Some(key) && !visited.insert_and_check(key) {
       continue
     }
     // An indexed location carries its scope, including its own `$id`;

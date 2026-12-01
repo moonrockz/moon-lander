@@ -41,7 +41,7 @@ async test "Concurrent producers: the second handler starts after the first ends
   let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let count = @actors.scope(scope => {
     let actor = scope.start(0, counter(gate~))
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => actor.send(Increment))
       group.spawn_bg(() => actor.send(Increment))
     })

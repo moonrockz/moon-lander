@@ -9,6 +9,12 @@ later owner decisions on host starting settings (D13), the `IntoEnvVars` input (
 the local override layer of `configuration-conventions`, and the batteries-included
 `@lander` entry (D15).
 
+Note (2026-12-01): the framework now uses `moonbitlang/core/async`, not the
+standalone `moonbitlang/async` module (change `move-to-core-async`, archived
+2026-11-30). The platform findings and the finished decisions below name
+`moonbitlang/async` 0.22.5 because they record what was true when they were
+written. The open work of groups 15 and 16 uses `moonbitlang/core/async`.
+
 ## Context
 
 See proposal.md (Why). This section gives only the facts that shape the design.
@@ -1018,9 +1024,10 @@ fn main raise {
   and js it builds the host and runs `@hosting_console.run`. On wasm and wasm-gc it runs
   `@hosting.run_embedded`. It is a synchronous function on all four targets, so one
   `fn main` source builds everywhere: wasm-gc has no `async fn main` (Platform
-  findings). On native and js, it starts the `moonbitlang/async` event loop through
-  the entry that `async fn main` uses (`run_async_main` in 0.22.5). That entry is
-  hidden and marked "do not call directly" (see Risks). `@hosting.run` stays for
+  findings). On native and js, it starts the `moonbitlang/core/async` event loop
+  through the entry that `async fn main` uses (`run_async_main`, also in the
+  standalone `moonbitlang/async` 0.22.5). That entry is hidden and marked "do not
+  call directly" (see Risks). `@hosting.run` stays for
   tests. It returns a `RunOutcome` and does not end the process.
 - Owner: the users of an application need no configuration file. Under `@lander`,
   a run with no file uses the defaults, and each discovered location reports
@@ -1211,7 +1218,7 @@ not check the rules again.
   are the tools. The stop hooks see the same state (D1).
 - [Solved: an argparse option with an environment source could read process
   variables] → The host supplies a map copy of the run snapshot to argparse.
-- [`@lander.run` calls the hidden `moonbitlang/async` entry `run_async_main`, which
+- [`@lander.run` calls the hidden `moonbitlang/core/async` entry `run_async_main`, which
   its source marks "do not call directly"] → Keep the call in the native and js file
   of `@lander.run`. A task verifies it. Fallback: on native and js, `@lander.run` is
   `async`, and the program uses `async fn main` there and a per-target main file for

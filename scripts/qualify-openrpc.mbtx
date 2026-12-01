@@ -1,8 +1,8 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }
@@ -121,7 +121,9 @@ fn parse_cases(text : String) -> Result[Array[Case], String] {
       .all(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') else {
       return Err("Invalid case id \{id}")
     }
-    guard ids.add_and_check(id) else { return Err("Duplicate case id \{id}") }
+    guard ids.insert_and_check(id) else {
+      return Err("Duplicate case id \{id}")
+    }
     cases.push({
       id,
       artifact: artifact is True,

@@ -83,7 +83,7 @@ async test "RECV-1: skipped messages fill a bounded mailbox, and a timed select 
     })
     actor.send(Plain("A"))
     assert_eq(actor.try_send(Wanted("B")), Full)
-    @aio.with_task_group(group => {
+    with_group(group => {
       group.spawn_bg(() => actor.send(Wanted("B")))
       actor.join()
     })

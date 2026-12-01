@@ -25,7 +25,7 @@ async fn answer_with(
       guard kind_of(native, inspect) is Some(Regular) else {
         return tree.with_missing(path)
       }
-      tree.with_file(path, @fs.read_file(native).text())
+      tree.with_file(path, @fs.read_text(native))
     }
     ListDir(dir) => {
       let native = dir.to_native(platform)
@@ -56,8 +56,7 @@ async fn kind_of(
   inspect : async (String) -> @fs.FileKind,
 ) -> @fs.FileKind? {
   Some(inspect(native)) catch {
-    @os_error.OSError(_) as error if error.is_ENOENT() || error.is_ENOTDIR() =>
-      None
+    @os_error.OsError(NotFound | NotDirectory, ..) => None
     error => raise error
   }
 }
@@ -72,7 +71,7 @@ async fn entry_kind(
   inspect : async (String) -> @fs.FileKind,
 ) -> @config.EntryKind? {
   let kind = kind_of(native, inspect) catch {
-    @os_error.OSError(_) => return Some(Inaccessible)
+    @os_error.OsError(_) => return Some(Inaccessible)
     error => raise error
   }
   match kind {
@@ -84,12 +83,13 @@ async fn entry_kind(
 }
 
 ///|
-/// The operating system that runs the program.
+/// The operating system that runs the program. A platform that the async
+/// runtime adds later is Unix-like, so it uses the POSIX path rules of Linux.
 fn running_platform() -> @config.Platform {
   match @async.platform {
-    Linux => Linux
     MacOS => MacOs
     Windows => Windows
+    _ => Linux
   }
 }
 

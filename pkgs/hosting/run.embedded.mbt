@@ -52,7 +52,7 @@ fn run_to_completion(work : async () -> Unit) -> Completion {
 /// `files` tree. Hooks and the command run in the same order and with the same
 /// failure and exit-code rules as `run`, but they must not suspend: a hook or
 /// command that waits fails with `SuspendError` and code 1. Do not call
-/// `moonbitlang/async` there, because it needs its own event loop.
+/// `moonbitlang/core/async` there, because it needs its own event loop.
 /// A help or version request of the arguments, such as `--help`, `--version`
 /// or `help <subcommand>`, writes the argparse text one time with `println` and
 /// returns code 0 with the reason `Requested`. The run then reads no file of the

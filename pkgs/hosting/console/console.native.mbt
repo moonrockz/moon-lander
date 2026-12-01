@@ -8,7 +8,7 @@ extern "C" fn stub_signal_kind() -> Int32 = "moonlander_console_signal_kind"
 extern "C" fn libc_exit(code : Int32) = "exit"
 
 ///|
-/// Turn off the signal handling of the `moonbitlang/async` runtime, then
+/// Turn off the signal handling of the `moonbitlang/core/async` runtime, then
 /// install the handlers of the C stub.
 fn install() -> Unit raise ConsoleError {
   @signal.set_global_cancellation_signals([])

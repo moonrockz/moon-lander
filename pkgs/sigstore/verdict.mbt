@@ -56,7 +56,7 @@ pub enum Failure {
   CertificateValidity(
     not_before~ : Instant,
     not_after~ : Instant,
-    time~ : Instant
+    time~ : Instant,
   )
   /// No trusted certificate authority issued the leaf at the integrated time.
   CertificateChain(String)

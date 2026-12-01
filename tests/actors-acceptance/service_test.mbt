@@ -62,7 +62,7 @@ async test "Close a service with queued calls: the queued caller wakes with clos
   let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let outcomes = @actors.scope(scope => {
     let store = scope.create({ items: 0, })
-    @aio.with_task_group(group => {
+    with_group(group => {
       let running = group.spawn(() => {
         store.ask(s => {
           started.put(())

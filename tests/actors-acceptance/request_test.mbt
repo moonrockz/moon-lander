@@ -70,7 +70,7 @@ async test "Concurrent requests: each caller receives only its own reply" {
   let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let replies = @actors.scope(scope => {
     let actor = clerk(scope, held, [])
-    @aio.with_task_group(group => {
+    with_group(group => {
       let first = group.spawn(() => actor.ask(reply => Hold(reply)))
       held.get()
       let second = actor.ask(reply => Answer(reply))
@@ -132,7 +132,7 @@ async test "Actor fails before replying: every caller wakes with the cause" {
   let ready : @aio.Queue[@actors.ActorRef[@actors.Reply[Int32]]] = @aio.Queue(
     kind=Unbounded,
   )
-  let outcomes = @aio.with_task_group(group => {
+  let outcomes = with_group(group => {
     group.spawn_bg(allow_failure=true, () => {
       @actors.scope(scope => {
         let actor = scope.start((), (_, reply : @actors.Reply[Int32]) => {
@@ -172,7 +172,7 @@ async test "Cancel a caller: the request changes the state and its reply expires
   let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   @actors.scope(scope => {
     let actor = clerk(scope, held, [])
-    @aio.with_task_group(group => {
+    with_group(group => {
       let caller = group.spawn(() => actor.ask(reply => Hold(reply)))
       held.get()
       caller.cancel()

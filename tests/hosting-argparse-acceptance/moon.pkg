@@ -8,8 +8,8 @@ import {
   // only this line.
   "moonrockz/moon-lander-hosting/vendor/argparse",
   "moonrockz/expect",
-  "moonbitlang/async",
-  "moonbitlang/async/process",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
 } for "wbtest"
 

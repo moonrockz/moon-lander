@@ -61,7 +61,7 @@ test "launcher usage errors retain format and typed input rule" {
   try parse_options([""]) catch {
     InvalidLaunchOptions(
       problem=Executable(
-        @moonx.ExecutableError::InvalidExecutable(input="", rule=Empty)
+        @moonx.ExecutableError::InvalidExecutable(input="", rule=Empty),
       ),
       ..
     ) => ()
@@ -72,7 +72,7 @@ test "launcher usage errors retain format and typed input rule" {
   try parse_options(["node", "a\u{0}b"]) catch {
     InvalidLaunchOptions(
       problem=Arguments(
-        @moonx.ArgumentsError::ArgumentContainsNul(input="a\u{0}b", index=0)
+        @moonx.ArgumentsError::ArgumentContainsNul(input="a\u{0}b", index=0),
       ),
       ..
     ) => ()

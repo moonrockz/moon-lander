@@ -9,7 +9,7 @@ import {
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander" @lander,
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "test"
 
 // The pinned build system cannot condition imports by target. The async test
@@ -18,7 +18,6 @@ import {
 warnings = "-29"
 
 options(
-  "is-main": false,
   // `@hosting.run` exists only on native and js. Its tests are async tests,
   // which wasm-gc cannot run.
   targets: { "cli_test.mbt": [ "native", "js" ] },

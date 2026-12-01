@@ -8,7 +8,7 @@ priv struct FileHandle {
 /// Create the directory and its missing parents. It gives the error text when
 /// this fails, else `None`.
 async fn make_directory(path : String) -> String? {
-  @fs.mkdir(path, recursive=true, allow_exist=true) catch {
+  @fs.mkdir(path, recursive=true, allow_existing=true) catch {
     error => return Some(failure_text(error))
   }
   None
@@ -58,7 +58,7 @@ async fn open_append(path : String) -> Result[(FileHandle, Int64), String] {
 ///|
 /// Write all of `text`. It gives the error text when the write fails.
 async fn write_handle(handle : FileHandle, text : String) -> String? {
-  handle.file.write(text) catch {
+  handle.file.text.write(text) catch {
     error => return Some(failure_text(error))
   }
   None
@@ -66,7 +66,7 @@ async fn write_handle(handle : FileHandle, text : String) -> String? {
 
 ///|
 /// Close the file. It gives the error text when this fails. The pinned
-/// `moonbitlang/async` closes a file without an error result.
+/// `moonbitlang/core/async` closes a file without an error result.
 // The js version waits for the close, so both versions are async (67).
 #warnings("-67")
 async fn close_handle(handle : FileHandle) -> String? {

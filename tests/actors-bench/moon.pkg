@@ -1,10 +1,10 @@
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
-  "moonbitlang/async" @aio,
+  "moonbitlang/core/async" @aio,
   "moonbitlang/core/bench",
 }
 
-// No wasm-gc: the actor runtime needs the `moonbitlang/async` event loop.
+// No wasm-gc: the actor runtime needs the `moonbitlang/core/async` event loop.
 
 supported_targets = "wasm+js+native"
 

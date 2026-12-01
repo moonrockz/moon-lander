@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>move-to-core-async: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>move-to-core-async: design</h1>
+<p class="meta">OpenSpec change | 2026-11-30 | lands with the MoonBit 1.0.0-rc1 upgrade</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the reason. MoonBit 1.0.0-rc1 has three async runtimes that a module can resolve:</p>
+<table>
+<thead><tr><th>Runtime</th><th>Thread pool</th><th>wasm-gc</th><th>Users after this change</th></tr></thead>
+<tbody>
+<tr><td><code>moonbitlang/core/async</code></td><td>Core runtime pool</td><td>Validates</td><td>Libraries, tests, fixtures</td></tr>
+<tr><td><code>moonbitlang/async</code> 0.22.11</td><td>Core runtime pool</td><td>Does not validate</td><td><code>apps/site</code> (through Telescope 0.7.0), task scripts</td></tr>
+<tr><td><code>moonbitlang/async</code> 0.22.5 (frozen subset)</td><td>Its own global <code>pool</code></td><td>Validates</td><td><code>pkgs/moonx/runtime</code> only</td></tr>
+</tbody>
+</table>
+<p>A workspace resolves one version of each module, so one stray import of the standalone module pulls it into every executable that the workspace builds. Before this change, <code>moonbitlang/x</code> 0.5.8 and later used the core runtime while the libraries used 0.22.5. The native link then failed with <code>duplicate symbol definition: _pool</code>.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> one async runtime in the framework, and a validation check that keeps it that way.</p>
+<p><strong>Non-goals:</strong> a change to the frozen Moonx runtime, or a move of <code>apps/site</code> off the standalone module while Telescope needs it.</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<h3 id="async-1">ASYNC-1. Use <code>moonbitlang/core/async</code> in all framework code (Owner)</h3>
+<p>The owner chose core async on 2026-11-30 (bead <code>lander-8vs</code>), as moonspec 0.13.0 and moonx-tools 0.5.0 did. Core has each async package that the framework imports. Alternative: stay on 0.22.5 and hold <code>moonbitlang/x</code> at 0.5.7. Rejected, because each later dependency that uses core async breaks the native link again.</p>
+
+<h3 id="async-2">ASYNC-2. Keep the result of a timed-out body (Call)</h3>
+<p>Core <code>with_timeout_opt</code> gives <code>Some(result)</code> when the body catches the cancellation of the timeout and returns. The standalone module gave <code>None</code>. The hosting shutdown and the actor cleanup run user hooks that can catch the cancellation. Their bodies now return a flag that is false when the body stopped because of the cancellation, and the caller treats <code>None</code> and a false flag as a timeout. Without this, a shutdown that runs out of time does not report <code>ShutdownTimedOut</code>, and a cleanup that runs out of time reports <code>CleanupFailed</code>. The public behavior in the hosting and actors specs does not change.</p>
+
+<h3 id="async-3">ASYNC-3. Check the standalone module in package validation (Call)</h3>
+<p><code>scripts/validate-packages.mbtx</code> already reads the <code>import</code> block of each member <code>moon.mod</code>. It now reports each member except <code>apps/site</code> that imports <code>moonbitlang/async</code>:</p>
+<pre><code class="language-console">&#x274c; ERROR: pkgs/hosting imports moonbitlang/async; use moonbitlang/core/async (only apps/site can import the standalone module)</code></pre>
+<p>The actors entry of the external-module limits drops <code>moonbitlang/async</code>, because core async is not an external module. Alternative: a lint rule over <code>moon.pkg</code> files. Rejected, because the <code>moon.mod</code> import is the one place that resolves the module.</p>
+
+<h3 id="async-4">ASYNC-4. Accept only the stock 1.0.0-rc1 toolchain in Moonx qualification (Call)</h3>
+<p>The Moonx qualification accepts only the stock toolchain of the primary pin. The pin is now <code>1.0.0-rc1+3c0520448</code>, so the qualification refuses <code>0.10.20+65efd5b93</code>. The spec scenarios name the new pin.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A consumer passes a standalone <code>aqueue.Queue</code> to <code>Subject::from_queue</code>.</td><td>The compiler rejects it. The release notes give the breaking change.</td></tr>
+<tr><td>Core async APIs can change before the final MoonBit 1.0.0.</td><td>The pinned toolchain fixes the API. Each toolchain upgrade runs the four-target tests.</td></tr>
+<tr><td><code>apps/site</code> and the task scripts still resolve the standalone module.</td><td>They are not published and do not build on wasm-gc. Validation stops other members from adding it.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>Consumers that call <code>Subject::from_queue</code> import <code>moonbitlang/core/async/aqueue</code> in place of <code>moonbitlang/async/aqueue</code>, and remove <code>moonbitlang/async</code> from their <code>moon.mod</code> when nothing else needs it. Rollback is a revert of the branch.</p>
+
+</main>
+</body>
+</html>

@@ -190,7 +190,7 @@ jobs:
     container:
       # A tag with a digest cannot be split.
       # yamllint disable-line rule:line-length
-      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       options: --user 1001
     env:
       # The image has no pipx, and this job does not lint YAML.
@@ -212,7 +212,7 @@ jobs:
 
   # Windows support is a project requirement, so PRs build and test native and js there. One job
   # runs both targets: the Windows setup takes 60 to 90 s, longer than the js work. The native
-  # steps run also when a js step fails. zig-cross cannot replace this job: moonbitlang/async needs
+  # steps run also when a js step fails. zig-cross cannot replace this job: moonbitlang/core/async needs
   # MSVC, and a cross-built Windows program can read OsString values wrongly (moon#2320).
   windows:
     name: Windows (js and native)
@@ -281,7 +281,7 @@ jobs:
   # The core observation must also agree on every target on macOS.
   # Reuse the existing macOS setup and retain its Node/Bun adapter coverage. zig-cross cannot
   # replace this job: it runs signals, configuration paths and the outside consumer on macOS, and
-  # moonbitlang/async needs the macOS SDK to compile.
+  # moonbitlang/core/async needs the macOS SDK to compile.
   node-adapter-macos:
     name: Node adapter (macOS)
     runs-on: macos-latest

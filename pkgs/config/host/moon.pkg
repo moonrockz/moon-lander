@@ -1,9 +1,9 @@
 import {
   "moonrockz/moon-lander-config" @config,
   "moonbitlang/core/env",
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
-  "moonbitlang/async/os_error",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/os_error",
 }
 
 import {

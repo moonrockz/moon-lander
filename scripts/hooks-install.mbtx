@@ -1,11 +1,10 @@
 ----
 import {
-  "moonbitlang/async@0.22.7",
-  "moonbitlang/async@0.22.7/fs",
-  "moonbitlang/async@0.22.7/process",
-  "moonbitlang/async@0.22.7/stdio",
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.6/sys",
 }
 ----
 
@@ -58,7 +57,7 @@ async fn main {
     println(
       "   git config --local --unset core.hooksPath && mise run hooks:install",
     )
-    @sys.exit(1)
+    @env.exit(1)
   }
   // Only now, with git on its default hooks directory, retire the old hook.
   let hook = "\{out.text().trim()}/pre-push"
@@ -76,7 +75,7 @@ async fn main {
   )
   if code != 0 {
     println("❌ lefthook install failed. Run 'mise install' to get lefthook.")
-    @sys.exit(if code > 0 { code } else { 1 })
+    @env.exit(if code > 0 { code } else { 1 })
   }
   println("✅ Git hooks installed. See lefthook.yml for what they run.")
 }

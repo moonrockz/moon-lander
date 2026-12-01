@@ -85,3 +85,10 @@ before starting its original 300ms hard-cancel deadline. The test-only spawn
 fixture writes that acknowledgement through async stdio, so pipe buffering does
 not delay it until process exit. These changes preserve the original stop,
 timing and orphan-survival assertions and do not change published source.
+
+MoonBit 1.0 changes two display texts that four retained snapshots compare. It
+shows `Failure("Err")` as `Failure: Err`, and it interpolates a `Byte` as its
+decimal value (`97`, not `b'\x61'`). The retained `all_any`, `MemoryReader`
+and `write cancel` tests get the 1.0 texts as declared test-only patches. The
+error cases, messages and written bytes stay the same, and the published source
+does not change.

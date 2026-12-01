@@ -12,4 +12,7 @@ import {
   "moonbitlang/core/bench",
 } for "test"
 
-warnings = "+unnecessary_annotation"
+// Moon-Lander: the 0.10.17 base uses `Set::add` and `#cfg(target="llvm")`, which MoonBit 1.0
+// deprecates, and the copy must not change. Remove this with the copy (bead lander-4us.5.18).
+
+warnings = "+unnecessary_annotation-deprecated-invalid_attribute"

@@ -7,5 +7,5 @@ let report_lock : @async.Mutex = @async.Mutex::Mutex()
 async fn write_report_line(text : String) -> Unit {
   report_lock.acquire()
   defer report_lock.release()
-  @stdio.stderr.write(text + "\n")
+  @stdio.stderr.text.write(text + "\n")
 }

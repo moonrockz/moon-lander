@@ -12,16 +12,16 @@ async fn write(path : String, text : String) -> Unit {
       @fs.mkdir(
         from_slash(path[:index].to_owned(), running_platform()),
         recursive=true,
-        allow_exist=true,
+        allow_existing=true,
       )
     None => ()
   }
-  @fs.write_file(native, text, create_mode=CreateOrTruncate)
+  @fs.write_text(native, text, create_mode=CreateOrTruncate)
 }
 
 ///|
 async fn remove_dir(path : String) -> Unit {
-  @fs.rmdir(path, recursive=true)
+  @fs.remove(path, recursive=true)
 }
 
 ///|
@@ -58,7 +58,10 @@ fn faulty_inspect(
   async fn(native) {
     let path = to_slash(native, running_platform())
     if locked.contains(path) {
-      raise @os_error.OSError(32, context="injected lock on \{path}")
+      raise @os_error.OsError::from_errno(
+        32,
+        context="injected lock on \{path}",
+      )
     }
     if broken.contains(path) {
       raise InjectedFault(path)
@@ -105,5 +108,5 @@ async fn faulty_load(
 ///|
 /// Whether `error` is the error of the native adapter for a file call.
 fn is_host_error(error : Error) -> Bool {
-  error is @os_error.OSError(_)
+  error is @os_error.OsError(_)
 }

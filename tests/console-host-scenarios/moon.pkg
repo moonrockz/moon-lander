@@ -3,9 +3,9 @@ import {
   "moonrockz/moon-lander-hosting/console" @hosting_console,
   "moonrockz/moon-lander-hosting/argparse" @hosting_argparse,
   "moonrockz/moon-lander-core" @lander_core,
-  "moonbitlang/async",
-  "moonbitlang/async/js_async",
-  "moonbitlang/async/stdio",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/async/stdio",
 }
 
 supported_targets = "native+js"

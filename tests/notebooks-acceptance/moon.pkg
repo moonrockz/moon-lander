@@ -1,5 +1,5 @@
 import {
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonrockz/notebooks",
   "moonrockz/notebooks/nbformat",
   "moonrockz/notebooks/dib",

@@ -69,7 +69,7 @@ pub fn TimeLimitError::message(self : TimeLimitError) -> String {
 ///|
 /// A positive amount of time, from 1 millisecond to 2 147 483 647 milliseconds
 /// (the largest `Int`, about 24.8 days). This is the range of the timeouts of
-/// `moonbitlang/async`, so `to_millis` can give the value to it.
+/// `moonbitlang/core/async`, so `to_millis` can give the value to it.
 #derive(Eq, Compare, Hash, Debug)
 pub struct TimeLimit {
   priv millis : Int32

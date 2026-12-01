@@ -18,7 +18,7 @@ async fn hosted(base : String) -> String {
     |> @config.format(@toml.format())
     |> @config.file("acme.toml")
     |> @config.overrides([("server.port", @config.int(9000))])
-  let controller = @browser.AbortController::new()
+  let controller = @browser.AbortController()
   let config = @browser.load(builder, [mount], signal=controller.signal())
   let server : Server = @config.bind(config, "server")
   "\{server.host}:\{server.port}"

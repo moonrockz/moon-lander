@@ -106,7 +106,7 @@ pub fn FormatGroup::new(
         rule=DuplicateExtension,
       )
     }
-    seen.add(extension)
+    seen.insert(extension)
   }
   if supplemental is Some(file) && !seen.contains(file.extension) {
     raise @config.ConventionPolicy(
@@ -147,7 +147,7 @@ pub fn FormatLayers::new(
           rule=DuplicateExtension,
         )
       }
-      seen.add(extension)
+      seen.insert(extension)
     }
   }
   { groups: groups.copy(), }

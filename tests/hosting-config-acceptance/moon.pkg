@@ -12,7 +12,7 @@ import {
   "moonrockz/moon-lander-hosting/vendor/argparse",
   "moonbitlang/core/env",
   "moonbitlang/core/debug",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "wbtest"
 
 // The disk driver needs the async runtime; injected-tree tests in hosting

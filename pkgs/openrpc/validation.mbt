@@ -396,7 +396,7 @@ fn Check::follow(
       }
       return None
     }
-    if !seen.add_and_check(target.identity()) {
+    if !seen.insert_and_check(target.identity()) {
       fail(
         @exact.ReferenceCycle,
         "OpenRPC reference-only cycle has no concrete target",
@@ -481,7 +481,7 @@ fn Check::schema(
 ) -> Unit {
   // Findings depend only on the schema location, so each is checked once no
   // matter how many reference sites reach it.
-  if !self.checked.add_and_check("schema " + site_key(owner, path)) {
+  if !self.checked.insert_and_check("schema " + site_key(owner, path)) {
     return
   }
   let report = @schema.validate_in(
@@ -565,7 +565,7 @@ fn Check::pairing(
     is Some(pairing) else {
     return
   }
-  if !self.checked.add_and_check(
+  if !self.checked.insert_and_check(
       "pairing " + site_key(pairing.owner, pairing.path),
     ) {
     return
@@ -734,7 +734,7 @@ fn document_index(
     let declared = resource.schema_roots()
     let known : Set[String] = Set(declared.map(p => p.to_string()))
     for root in roots {
-      if known.add_and_check(root.to_string()) {
+      if known.insert_and_check(root.to_string()) {
         declared.push(root)
       }
     }
@@ -928,7 +928,7 @@ fn finish(
       site_key(None, d.site.path) +
       "|" +
       d.diagnostic.message()
-    if !seen.add_and_check(key) {
+    if !seen.insert_and_check(key) {
       continue
     }
     let location = locate(d.site)

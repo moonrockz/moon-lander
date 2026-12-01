@@ -13,7 +13,7 @@ through the pure configuration core.
 | Variable set | `@config.env_vars` when given, else the process environment |
 | Working directory | `@config.working_dir` when given, else the process working directory |
 | Platform | `@config.platform` when given, else the running system |
-| Files on native | `moonbitlang/async` |
+| Files on native | `moonbitlang/core/async` |
 | Files on js | Synchronous `node:fs` calls through the TypeScript adapter |
 
 The js adapter runs on the pinned Node and Bun versions. Its generated MoonBit

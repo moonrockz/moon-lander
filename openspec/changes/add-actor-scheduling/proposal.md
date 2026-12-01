@@ -53,8 +53,8 @@ Implementation depends on `add-typed-actors` groups 4 (receives and `within`) an
 
 - `pkgs/actors` from `add-typed-actors`: the portable root gets `Schedule`; the
   runtime gets the clock boundary, the test clock, `send_after`, repeated sends
-  and keyed timers. No new module and no new dependency: timers use the existing
-  `moonbitlang/async` pin.
+  and keyed timers. No new module and no new dependency: timers use
+  `moonbitlang/core/async` of the pinned MoonBit toolchain.
 - No change to other framework modules, the umbrella, or publication rules.
 - Documentation: runnable examples for each send form and for tests with the test
   clock.

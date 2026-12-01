@@ -91,8 +91,8 @@ priv struct Core {
   clock : () -> @formatting.LogTimestamp
   observer : ((@sinks.SinkFailure) -> Unit)?
   queue : @deque.Deque[Pending]
-  wake : @async.CondVar
-  progress : @async.CondVar
+  wake : @async.Cond
+  progress : @async.Cond
   mut queued_bytes : Int64
   mut accepted : Int64
   mut completed : Int64
@@ -126,8 +126,8 @@ fn Core::new(
     clock,
     observer,
     queue: @deque.Deque([]),
-    wake: @async.CondVar::Cond(),
-    progress: @async.CondVar::Cond(),
+    wake: @async.Cond(),
+    progress: @async.Cond(),
     queued_bytes: 0L,
     accepted: 0L,
     completed: 0L,
@@ -502,7 +502,7 @@ async fn[X] run_session(
   let core = Core::new(settings, sinks, clock, observer)
   warnings.val = (index, failure) => core.warn(index, failure)
   let session : Session = { core, }
-  @async.with_task_group(group => {
+  with_group(group => {
     let writer = group.spawn(() => core.run_writer(), allow_failure=true)
     core.cancel_writer = () => writer.cancel()
     // Close drains the writer within the drain limit. Cancellation of the body must not cancel
@@ -553,4 +553,13 @@ fn listed_file(
     Some(count) => { name, size: count, regular, }
     None => { name, size: @rolling.ByteCount::zero(), regular: false, }
   }
+}
+
+///|
+/// Run `body` in a new task group and return its result. The task group of
+/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
+async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
+  let result : Ref[X?] = { val: None, }
+  @async.with_task_group(group => result.val = Some(body(group)))
+  result.val.unwrap()
 }

@@ -1,9 +1,9 @@
 import {
   "moonbitlang/core/debug",
   "moonrockz/moon-lander-tests/logging-sinks-scenarios" @scenarios,
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
-  "moonbitlang/async/process",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 } for "wbtest"

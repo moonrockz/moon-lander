@@ -2,7 +2,6 @@ import {
   "moonrockz/moon-lander-moonx" @moonx,
   "moonrockz/moon-lander-moonx/driver",
   "moonbitlang/core/env",
-  "moonbitlang/x/sys",
 }
 
 import {
@@ -14,3 +13,8 @@ import {
 supported_targets = "wasm+native"
 
 pkgtype(kind: "executable")
+
+// The module turns deprecation warnings off only for the frozen runtime/ subset (see moon.mod).
+// This package is not frozen, so it keeps them. Remove this with the moon.mod setting.
+
+warnings = "+deprecated"

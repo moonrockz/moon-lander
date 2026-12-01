@@ -81,7 +81,7 @@ pub fn run(
       }
     })
   })
-  @sys.exit(status.val.to_int())
+  @env.exit(status.val.to_int())
 }
 
 ///|

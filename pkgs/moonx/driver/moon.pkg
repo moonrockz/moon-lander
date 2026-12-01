@@ -7,10 +7,15 @@ import {
   "moonrockz/moon-lander-moonx/runtime/fs",
   "moonrockz/moon-lander-moonx/runtime/io",
   "moonrockz/moon-lander-moonx/runtime/os_error",
-  "moonbitlang/x/sys",
+  "moonbitlang/core/env",
 }
 
 // The stock process/filesystem host ABI is available on Wasm and native.
 // Portable plans and outcomes live in the separate four-target root package.
 
 supported_targets = "wasm+native"
+
+// The module turns deprecation warnings off only for the frozen runtime/ subset (see moon.mod).
+// This package is not frozen, so it keeps them. Remove this with the moon.mod setting.
+
+warnings = "+deprecated"

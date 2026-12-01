@@ -76,9 +76,10 @@ invent its own protocol.
 ### Modified Capabilities
 
 - `framework-modules`: a tenth framework module, `moonrockz/moon-lander-hubs`. It
-  imports `moonrockz/signalr`, core and actors, and hosting only from its
-  `hosting` package. No framework module imports it. "One async runtime" applies
-  to both new modules.
+  imports `moonrockz/signalr`, core, logging and actors, and hosting only from its
+  `hosting` package. No framework module imports it. `moonrockz/signalr` imports
+  no Moon-Lander module. Both share the version of the root `moon.mod`. "One async
+  runtime" applies to both new modules.
 - `framework-publication`: the release publishes `moonrockz/signalr` and
   `moonrockz/moon-lander-hubs`, and verifies their registry consumers.
 

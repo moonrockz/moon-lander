@@ -20,6 +20,9 @@ import {
 ///   model package (openspec add-actor-runtime-events).
 /// - No module except the docs tool imports the standalone `moonbitlang/async` module; async
 ///   code uses `moonbitlang/core/async` (openspec move-to-core-async, design ASYNC-3).
+/// - No Moonx package, the frozen runtime included, imports `moonbitlang/core/async`, so the
+///   frozen runtime never shares an executable with canonical async (framework-modules
+///   scenario "Canonical runtime enters the Moonx module").
 ///
 /// A member is active when its line starts, after whitespace, with a quoted path (`"pkgs/x"` or
 /// `"./pkgs/x"`). A commented-out entry starts with `#`, so it does not count.
@@ -268,16 +271,35 @@ fn actors_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// Canonical async: the async packages of the MoonBit core library.
+let canonical_async : String = "moonbitlang/core/async"
+
+///|
+/// Report canonical async imports in a Moonx package manifest. The frozen async 0.22.5 subset has
+/// its own thread pool, so it cannot share an executable with canonical async. On native the link
+/// fails with a duplicate `_pool`; on wasm the two runtimes would mix with no error.
+fn moonx_package_errors(path : String, manifest : String) -> Array[String] {
+  guard path.has_prefix("pkgs/moonx/") else { return [] }
+  imported_modules(manifest).filter_map(name => {
+    if name == canonical_async || name.has_prefix(canonical_async + "/") {
+      Some(
+        "\{path} imports \{name}; Moonx packages must not import canonical async, because the frozen runtime has its own thread pool",
+      )
+    } else {
+      None
+    }
+  })
+}
+
+///|
 /// Check every package below a module, including nested packages and test imports.
 async fn package_import_errors(dir : String) -> Array[String] {
   let errors = []
   if @fs.exists("\{dir}/moon.pkg") {
-    errors.append(
-      actors_package_errors(
-        "\{dir}/moon.pkg",
-        @fs.read_file("\{dir}/moon.pkg").text(),
-      ),
-    )
+    let path = "\{dir}/moon.pkg"
+    let manifest = @fs.read_file(path).text()
+    errors.append(actors_package_errors(path, manifest))
+    errors.append(moonx_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
     guard entry != "_build" && entry != ".mooncakes" else { continue }
@@ -373,7 +395,7 @@ async fn main {
     for message in standalone_async_errors(path, manifest) {
       error(message)
     }
-    if path == "pkgs/actors" {
+    if path == "pkgs/actors" || path == "pkgs/moonx" {
       for message in package_import_errors(path) {
         error(message)
       }
@@ -840,6 +862,55 @@ test "Moonx is an isolated optional leaf and never imports canonical async" {
     [
       "pkgs/moonx imports moonbitlang/async; moonrockz/moon-lander-moonx imports no external module except moonbitlang/x",
     ],
+  )
+}
+
+///|
+test "Moonx packages, the frozen runtime included, never import canonical async" {
+  let allowed =
+    #|import {
+    #|  "moonrockz/moon-lander-moonx/runtime" @async,
+    #|  "moonbitlang/core/env",
+    #|  "moonbitlang/core/json",
+    #|  "moonbitlang/core/asyncx",
+    #|}
+    #|// "moonbitlang/core/async",
+  for
+    path in [
+      "pkgs/moonx/moon.pkg", "pkgs/moonx/driver/moon.pkg", "pkgs/moonx/launch/moon.pkg",
+      "pkgs/moonx/runtime/process/moon.pkg",
+    ] {
+    assert_eq(moonx_package_errors(path, allowed), [], msg=path)
+  }
+  for
+    name in [
+      "moonbitlang/core/async", "moonbitlang/core/async/process", "moonbitlang/core/async/signal",
+    ] {
+    for
+      path in [
+        "pkgs/moonx/driver/moon.pkg", "pkgs/moonx/runtime/process/moon.pkg",
+      ] {
+      assert_eq(
+        moonx_package_errors(path, "import {\n  \"\{name}\" @async,\n}\n"),
+        [
+          "\{path} imports \{name}; Moonx packages must not import canonical async, because the frozen runtime has its own thread pool",
+        ],
+      )
+    }
+  }
+  let test_only =
+    #|import {
+    #|  "moonbitlang/core/async/process",
+    #|} for "test"
+  assert_eq(
+    moonx_package_errors("pkgs/moonx/driver/moon.pkg", test_only).length(),
+    1,
+  )
+  assert_eq(
+    moonx_package_errors(
+      "pkgs/hosting/moon.pkg", "import { \"moonbitlang/core/async\" }\n",
+    ),
+    [],
   )
 }
 

@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.12.0 - 2026-12-01
+
+All twelve libraries share this minor version. The libraries move to MoonBit
+1.0.0-rc1 and to `moonbitlang/core/async`, the async runtime of the MoonBit core
+library. This release is breaking for every consumer: it needs MoonBit 1.0.0-rc1
+or later; see "Changed (breaking)".
+
+### Changed (breaking)
+
+- The libraries need MoonBit `1.0.0-rc1+3c0520448` or later. They use core APIs
+  that exist only in MoonBit 1.0 (`Set::insert`, `SortedMap::empty`,
+  `@string.parse_bigint`). The toolchain moves from 0.10.17 through 0.10.18
+  (#154) and 0.10.20 (#155) to 1.0.0-rc1 (#156).
+- config, mediator, logging-hosting-async, actors, hosting and the umbrella use
+  `moonbitlang/core/async`. No library imports the standalone `moonbitlang/async`
+  module now. On native, an application that also links standalone
+  `moonbitlang/async` 0.22.5 or older does not link (`duplicate symbol
+  definition: _pool`), because that version has its own thread pool. Use
+  `moonbitlang/core/async` in the application too.
+- `moonrockz/moon-lander-actors/runtime`: `Subject::from_queue` takes a
+  `moonbitlang/core/async/aqueue` queue.
+- `moonrockz/moon-lander-moonx` qualifies only the stock toolchain of the primary
+  pin, now `1.0.0-rc1+3c0520448`. Stock 0.10.16 and 0.10.17 are no longer
+  qualified; `moonrockz/moon-lander-moonx@0.11.0` stays available for them.
+
+### Changed
+
+- Dependencies: `moonrockz/ion` 0.8.0, which uses `moonbitlang/core/async`, so a
+  consumer resolves no standalone async module; `moonbitlang/x` 0.5.9;
+  `moonbit-community/toml` 0.5.2, `yaml` 0.0.10 and `unicode-data` 0.8.1;
+  `moonbitstack/mooncrypt` 0.5.2 in `moonrockz/sigstore`.
+- A YAML `!!int` whose text is not an integer raises a configuration parse
+  error. Before, the program aborted.
+- The hosting shutdown and the actor cleanup report `ShutdownTimedOut` and
+  `CleanupTimedOut` also when a hook catches the cancellation of the time limit
+  and returns. Core async gives the hook's result in that case, where the
+  standalone module gave none.
+
 ## 0.11.0 - 2026-10-31
 
 All twelve libraries share this minor version. The actors module gets runtime

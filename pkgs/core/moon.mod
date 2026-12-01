@@ -1,6 +1,6 @@
 name = "moonrockz/moon-lander-core"
 
-version = "0.11.0"
+version = "0.12.0"
 
 description = "Shared domain types of the Moon-Lander framework"
 

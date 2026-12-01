@@ -49,7 +49,7 @@ svg { max-width: 100%; height: auto; }
 </nav>
 
 <h2 id="context">Context</h2>
-<p>See <a href="proposal.md">proposal.md</a> for the motivation. This change builds on <code>add-typed-actors</code>, which is not yet implemented. That change makes actor logic a <code>Receive</code> value that only the runtime or a test runner runs, and its TEST-1 decision gives every wait to the runtime. Its runtime uses <code>moonbitlang/async</code> 0.22.5 on wasm, js and native. That library gives <code>sleep</code>, <code>now</code>, <code>with_timeout_opt</code> and task groups; it has no scheduler, no virtual time and no way to run ready tasks until they are idle.</p>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation. This change builds on <code>add-typed-actors</code>, which is not yet implemented. That change makes actor logic a <code>Receive</code> value that only the runtime or a test runner runs, and its TEST-1 decision gives every wait to the runtime. Its runtime uses <code>moonbitlang/core/async</code> of the pinned MoonBit toolchain on wasm, js and native. When this change was written, it used the standalone <code>moonbitlang/async</code> 0.22.5; the change <code>move-to-core-async</code> replaced it. Core async gives <code>sleep</code>, <code>now</code>, <code>with_timeout_opt</code>, <code>Timer</code> and task groups; it has no scheduler, no virtual time and no way to run ready tasks until they are idle.</p>
 <p>Labels identify the source of a decision. <strong>Owner</strong> means the user requested it. <strong>Call</strong> means this proposal chooses it for review.</p>
 
 <h2 id="goals">Goals and non-goals</h2>
@@ -87,7 +87,7 @@ svg { max-width: 100%; height: auto; }
   assert_eq(result, Some("timed out"))
 }</code></pre>
 <p>The clock never advances on its own, also when every task waits. Alternative: jump to the next deadline when all tasks wait, which makes some tests shorter. Rejected by the owner on 2026-10-29, because a test could then pass through a time jump at a moment that the test did not choose.</p>
-<p>The pinned <code>moonbitlang/async</code> has no "run until idle" operation. "Let the woken tasks run" therefore needs a proof: group 1 starts with a spike that shows deterministic ordering on wasm, js and native, or revises this decision before the rest.</p>
+<p><code>moonbitlang/core/async</code> has no "run until idle" operation. "Let the woken tasks run" therefore needs a proof: group 1 starts with a spike that shows deterministic ordering on wasm, js and native, or revises this decision before the rest.</p>
 
 <h3 id="send-1">SEND-1. Scope-owned scheduled send (Call; Owner: admitted messages stay, 2026-10-29)</h3>
 <p><code>scope.send_after(target, delay, message)</code> sends one message to a <code>Subject[M]</code> or <code>ActorRef[M]</code> after a <code>TimeLimit</code> and returns a <code>Timer</code>. <code>Timer::cancel()</code> returns <code>Stopped</code> when the message was not sent, or <code>AlreadyFired</code> when it was admitted; an admitted message stays queued, as the admission rules of <code>add-typed-actors</code> require. The scope cancels its timers before it cancels its actors, and an escaped scope rejects new timers with the typed closed-scope error.</p>

@@ -52,7 +52,7 @@ fn check_trimmed(default : Bytes, trimmed : Bytes) -> Unit raise {
     guard has_marker(default, marker) else {
       let found = markers.filter(other => has_marker(default, other))
       fail(
-        "Default output lacks parser marker: \{marker} (\{default.length()} bytes; markers found: \{found})",
+        "Default output lacks parser marker: \{marker} (\{default.length()} bytes; markers found: \{found.join(", ")})",
       )
     }
     guard !has_marker(trimmed, marker) else {

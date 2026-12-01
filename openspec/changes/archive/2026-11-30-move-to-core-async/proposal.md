@@ -27,7 +27,10 @@ prevents a module from adding the standalone module again.
   `1.0.0-rc1+3c0520448`. The qualification refuses `0.10.20+65efd5b93`.
 - **BREAKING**: `Subject::from_queue` in `moonrockz/moon-lander-actors/runtime`
   takes a `moonbitlang/core/async/aqueue` queue. The framework modules no longer
-  resolve `moonbitlang/async` for a consumer.
+  import `moonbitlang/async`. A consumer of config or actors still resolves
+  `moonbitlang/async` 0.22.4 through `moonrockz/ion` 0.7.0, but links none of
+  its packages: the Ion packages that the framework imports (`ion`, `json`,
+  `text`) do not use async. An Ion release on `moonbitlang/core/async` removes it.
 
 ## Capabilities
 

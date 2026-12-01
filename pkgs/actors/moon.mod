@@ -1,9 +1,9 @@
 name = "moonrockz/moon-lander-actors"
 
-version = "0.11.0"
+version = "0.12.0"
 
 import {
-  "moonrockz/moon-lander-core@0.11.0",
+  "moonrockz/moon-lander-core@0.12.0",
   "moonrockz/ion@0.8.0",
 }
 

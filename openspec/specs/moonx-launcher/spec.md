@@ -277,12 +277,12 @@ checksum MUST match the actual approved release artifact.
 
 #### Scenario: Platform-specific signal evidence
 
-- **WHEN** host qualification runs on the pinned stock toolchain, `0.10.20+65efd5b93` at this change
+- **WHEN** host qualification runs on the pinned stock toolchain, `1.0.0-rc1+3c0520448` at this change
 - **THEN** POSIX proves original SIGINT/130 and SIGTERM/143, while Windows retains actual Ctrl-C-to-Ctrl-Break delivery, full parent status, graceful and forced cleanup, and opaque finite transport
 
 #### Scenario: Other stock toolchains
 
-- **WHEN** a stock toolchain other than the primary pin, such as `0.10.17+d971670cd`, is given to the qualification
+- **WHEN** a stock toolchain other than the primary pin, such as `0.10.20+65efd5b93`, is given to the qualification
 - **THEN** the qualification refuses it as an unsupported stock toolchain before it builds a consumer
 
 #### Scenario: Local candidate proof

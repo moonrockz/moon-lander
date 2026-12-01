@@ -42,7 +42,7 @@ change after construction.
 
 The system SHALL make a time limit from a count of milliseconds and from a count of
 seconds. It SHALL give the count of milliseconds back as an `Int` with no failure, so
-that a caller can pass it to `moonbitlang/async`.
+that a caller can pass it to `moonbitlang/core/async`.
 
 #### Scenario: From seconds
 

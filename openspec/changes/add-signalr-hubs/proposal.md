@@ -86,8 +86,8 @@ invent its own protocol.
 ## Tracking
 
 No beads issue exists yet. Create the epic and one story for each task group when
-`tasks.md` exists. The change `add-hosting-moonrun-driver` must land before the
-group for the server on wasm.
+`tasks.md` exists. The change `add-hosting-moonrun-driver` must land before task
+5.4, the hosted hub service on wasm.
 
 ## Impact
 

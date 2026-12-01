@@ -352,7 +352,7 @@ Windows runs the native unit tests only, because it adds no protocol behavior.</
 <table>
 <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
 <tbody>
-<tr><td>Core async <code>@websocket</code> on wasm under Moonrun is less used than on native.</td><td>The matrix has a wasm server column. Group 2 starts with a spike that runs one invocation under <code>moonx</code> with a policy.</td></tr>
+<tr><td>Core async <code>@websocket</code> on wasm under Moonrun is less used than on native.</td><td>The matrix has a wasm server column. Task 3.1 is a spike that runs one invocation under <code>moonx</code> with a policy.</td></tr>
 <tr><td>Moonrun policies are "experimental".</td><td>The server works with no policy. The docs mark the policy as experimental and the matrix tests one.</td></tr>
 <tr><td><code>@env.rand</code> returns <code>None</code> on a host with no entropy.</td><td>The server start fails with a typed error. It never falls back to a predictable source.</td></tr>
 <tr><td>ASP.NET behavior differs from its prose spec in a detail (error texts, Close hints, keep-alive).</td><td>The fixtures are the test oracle. A difference becomes a failed scenario, not an assumption.</td></tr>
@@ -371,7 +371,7 @@ remove the modules from <code>moon.work</code> and the publication allowlist.</p
 <h2 id="open-questions">Open questions</h2>
 <ul>
 <li>Does ASP.NET Core permit a reconnect in the Close message that it sends on a graceful server stop? The
-  group 4 fixtures record the answer, and <a href="#srv-4">SRV-4</a> follows it. The specs do not depend on it.</li>
+  group 7 fixtures record the answer, and <a href="#srv-4">SRV-4</a> follows it. The specs do not depend on it.</li>
 <li>Which Base64 form does ASP.NET use for connection IDs and tokens, and does any client depend on it? Clients
   treat them as opaque, so this is a detail of <a href="#srv-2">SRV-2</a>.</li>
 </ul>

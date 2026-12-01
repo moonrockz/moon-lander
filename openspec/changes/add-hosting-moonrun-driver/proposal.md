@@ -41,20 +41,24 @@ behavior.
 
 ### New Capabilities
 
-None.
+- `moonrun-host-driver`: the Moonrun driver on wasm, its explicit selection,
+  portable embedded modules, signals and the shutdown timeout under Moonrun, and
+  the documented Moonrun policy.
 
 ### Modified Capabilities
 
-- `host-lifecycle`: "Driver selection by target" adds the Moonrun driver on wasm.
-  "Stop on wasm and wasm-gc" changes: the Moonrun driver handles signals, and
-  the embedded driver still does not. This capability is in the open change
-  `add-host-lifecycle`. That change must be archived before this change writes
-  its delta spec.
+None at proposal time. The `host-lifecycle` capability exists only in the open
+change `add-host-lifecycle`, so this change cannot modify it yet. When
+`add-host-lifecycle` is archived, this change adds a `host-lifecycle` delta before
+its own archive: "Driver selection by target" names the Moonrun driver, and "Stop
+on wasm and wasm-gc" applies only to the embedded driver (task 4.2).
 
 ## Tracking
 
-No beads issue exists yet. Create the epic and its stories when `tasks.md` exists.
-This change must land before group 2 (server on wasm) of `add-signalr-hubs`.
+No beads issue exists yet. Create the epic and its stories on approval. This
+change must land before task 5.4 of `add-signalr-hubs` (the hosted hub service on
+wasm). The SignalR server itself runs on wasm without the host, so groups 1 to 4
+of `add-signalr-hubs` do not wait for this change.
 
 ## Impact
 

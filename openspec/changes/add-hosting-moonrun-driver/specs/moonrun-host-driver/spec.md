@@ -11,7 +11,7 @@ the default on wasm.
 target    default driver   Moonrun driver (explicit)
 native    console          not available
 js        console          not available
-wasm      embedded         available: event loop, signals, shutdown timeout
+wasm      embedded         available: event loop, signal stop, shutdown timeout
 wasm-gc   embedded         not available
 ```
 
@@ -69,31 +69,48 @@ it.
 
 ### Requirement: Signals under Moonrun
 
-The Moonrun driver SHALL handle SIGINT and SIGTERM that Moonrun delivers. The first
-signal MUST be a stop request with the reason `Signal(kind)`: the command task is
-cancelled and every started service gets its stop hooks. The exit code MUST be the
-code of the signal kind. A second signal MUST end the process at once with its own
-exit code.
+The Moonrun driver SHALL make SIGINT and SIGTERM cancellation signals of the
+`moonbitlang/core/async` event loop. The first signal MUST be a stop request with
+the reason `Signal(Unidentified)`: the command task is cancelled, and every started
+service gets its stop hooks within the shutdown timeout. After the run, the process
+MUST end by the signal that arrived. A later signal MUST NOT start a second stop or
+skip a stop hook. These limits are interim (see design DRV-3).
 
 #### Scenario: Interrupt during the command
 
 - **WHEN** a program under `moonx` waits in its command, and the process gets SIGINT
-- **THEN** every started service gets its stop hooks, the stop reason is `Signal(Interrupt)`, and the exit code is 130
+- **THEN** every started service gets its stop hooks, the stop reason is `Signal(Unidentified)`, and the process ends by SIGINT with the shell status 130
 
 #### Scenario: Terminate during the command
 
 - **WHEN** the same program gets SIGTERM
-- **THEN** the stop reason is `Signal(Terminate)`, and the exit code is 143
+- **THEN** the stop reason is `Signal(Unidentified)`, and the process ends by SIGTERM with the shell status 143
 
 #### Scenario: Second signal
 
-- **WHEN** a stop hook waits, and the process gets a second SIGINT
-- **THEN** the process ends at once with exit code 130, and no later hook runs
+- **WHEN** a stop hook waits for 50 ms, and the process gets a second SIGINT
+- **THEN** the remaining stop hooks run, and the process ends by SIGINT
+
+### Requirement: Unidentified signal kind
+
+`SignalKind` SHALL have the case `Unidentified` for a signal stop whose signal the
+driver cannot name. Only the Moonrun driver MUST give it. Its exit code in the run
+outcome MUST be 1, because the process ends by the real signal and not by that code.
+
+#### Scenario: Console driver names the signal
+
+- **WHEN** a native program under the console driver gets SIGTERM
+- **THEN** the stop reason is `Signal(Terminate)`, not `Signal(Unidentified)`
+
+#### Scenario: Outcome code
+
+- **WHEN** a run under the Moonrun driver stops because of a signal, and the `completed` callback reads the outcome
+- **THEN** the outcome has the stop reason `Signal(Unidentified)` and the exit code 1
 
 ### Requirement: Shutdown timeout under Moonrun
 
 The Moonrun driver SHALL apply the shutdown timeout of the host to the stop phase,
-with the same timeout report and exit code as `run`.
+with the same timeout report as `run`.
 
 #### Scenario: Stop hook that does not end
 
@@ -103,7 +120,7 @@ with the same timeout report and exit code as `run`.
 #### Scenario: Timeout after a signal
 
 - **WHEN** a SIGTERM starts the stop phase, and the shutdown timeout ends
-- **THEN** the process ends with exit code 143
+- **THEN** the process ends by SIGTERM with the shell status 143
 
 ### Requirement: Documented Moonrun policy
 
@@ -113,4 +130,4 @@ and the `moonx` command that uses it. The documented command MUST run as written
 #### Scenario: Example under a policy
 
 - **WHEN** a user runs the documented `moonx` command with the documented policy, and sends SIGINT after the start
-- **THEN** the program starts, stops gracefully and ends with exit code 130
+- **THEN** the program starts, runs its stop hooks and ends by SIGINT with the shell status 130

@@ -19,9 +19,14 @@ fails the run with `SuspendError`. Ctrl-C cannot stop the server gracefully.
 ## What Changes
 
 - Add a Moonrun driver for wasm. It runs the host on the `moonbitlang/core/async`
-  event loop, as the console driver does on native and js. It handles the signals
-  that Moonrun delivers, applies the shutdown timeout and gives the same stop
-  reasons and exit codes as the console driver.
+  event loop, as the console driver does on native and js. It applies the
+  shutdown timeout, and SIGINT and SIGTERM from Moonrun give a graceful stop.
+- Interim signal limits (owner decision, 2026-12-01). Core async on wasm gives a
+  signal only as a cancellation of the whole event loop, with no signal value. Until
+  a pinned MoonBit release has a public signal observer (`moonbitlang/async#706`,
+  `moonbitlang/core#5041`), the stop reason is the new `Signal(Unidentified)`, the
+  process ends by the signal itself (a shell shows 130 or 143), and a second signal
+  does not stop the process at once. These limits stay only until that fix lands.
 - The embedded driver stays the default on wasm and the only driver on wasm-gc. A
   program selects the Moonrun driver explicitly, because a wasm build cannot know
   its runtime. A wasm program that does not select it must still load in a
@@ -34,24 +39,25 @@ fails the run with `SuspendError`. Ctrl-C cannot stop the server gracefully.
   remove the `warnings = "-29"` override in `pkgs/hosting/moon.pkg`.
 - Document a minimal Moonrun policy (`--experimental-policy`) for a hosted program.
 
-No breaking change is planned: programs that use `run_embedded` keep their
-behavior.
+**BREAKING**: `SignalKind` gets the case `Unidentified`, so code that matches every
+case must add it. Programs that use `run_embedded` keep their behavior.
 
 ## Capabilities
 
 ### New Capabilities
 
 - `moonrun-host-driver`: the Moonrun driver on wasm, its explicit selection,
-  portable embedded modules, signals and the shutdown timeout under Moonrun, and
-  the documented Moonrun policy.
+  portable embedded modules, the interim signal stop, `SignalKind::Unidentified`,
+  the shutdown timeout under Moonrun, and the documented Moonrun policy.
 
 ### Modified Capabilities
 
 None at proposal time. The `host-lifecycle` capability exists only in the open
 change `add-host-lifecycle`, so this change cannot modify it yet. When
 `add-host-lifecycle` is archived, this change adds a `host-lifecycle` delta before
-its own archive: "Driver selection by target" names the Moonrun driver, and "Stop
-on wasm and wasm-gc" applies only to the embedded driver (task 4.2).
+its own archive: "Driver selection by target" names the Moonrun driver, "Stop on
+wasm and wasm-gc" applies only to the embedded driver, and "Signal identity" and
+"Second signal stops at once" name the interim Moonrun exception (task 4.2).
 
 ## Tracking
 
@@ -77,3 +83,6 @@ of `add-signalr-hubs` do not wait for this change.
 - The `moonrockz/moon-lander-moonx` driver module. It must never share an
   executable with canonical async, and this change does not touch it.
 - The SignalR hub server itself (`add-signalr-hubs`).
+- The proper signal fix. A follow-up change adopts the upstream observer when a
+  pinned MoonBit release has it, and removes the interim limits.
+- A parent process that relays signals, and a patched copy of async.

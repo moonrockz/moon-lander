@@ -45,7 +45,7 @@ svg { max-width: 100%; height: auto; }
   <ul>
   <li><a href="#drv-1">DRV-1</a>: explicit selection</li>
   <li><a href="#drv-2">DRV-2</a>: package placement</li>
-  <li><a href="#drv-3">DRV-3</a>: signals from Moonrun</li>
+  <li><a href="#drv-3">DRV-3</a>: interim signal stop</li>
   <li><a href="#drv-4">DRV-4</a>: exit and reports</li>
   <li><a href="#drv-5">DRV-5</a>: conditional imports</li>
   <li><a href="#qual-1">QUAL-1</a>, <a href="#qual-2">QUAL-2</a>: proof and CI</li>
@@ -82,7 +82,8 @@ svg { max-width: 100%; height: auto; }
 <p>Goals:</p>
 <ul>
 <li>A wasm program under Moonrun or <code>moonx</code> runs a host whose services and command can wait.</li>
-<li>SIGINT and SIGTERM from Moonrun give the same graceful stop, stop reasons and exit codes as the console driver.</li>
+<li>SIGINT and SIGTERM from Moonrun give a graceful stop with all stop hooks, and the shell sees 130 or 143.</li>
+<li>Until canonical async has a signal observer, accept the interim limits of <a href="#drv-3">DRV-3</a>, then remove them.</li>
 <li>A wasm module that uses only <code>run_embedded</code> still loads in other WebAssembly runtimes.</li>
 <li>One program source keeps building on all four targets.</li>
 </ul>
@@ -93,9 +94,11 @@ svg { max-width: 100%; height: auto; }
   main
     @hosting_moonrun.run(host, command)      explicit selection (DRV-1)
       core async event loop (Moonrun stubs)
-        @hosting.run(host, command, signals=probe)   same engine as native and js
+        @hosting.run(host, command)    same engine as native and js
+          SIGINT/SIGTERM -> root cancelled -> stop request Signal(Unidentified) (DRV-3, interim)
           start hooks -> command -> stop hooks within the shutdown timeout
-      exit code -> @env.exit (WASI proc_exit) (DRV-4)
+      no signal: @env.exit(code) (WASI proc_exit)
+      signal:    return; the runtime ends the process by the signal (DRV-4)
 </code></pre>
 
 <h2 id="decisions">Decisions</h2>
@@ -116,26 +119,40 @@ section. When dead-code removal drops every <code>moonbitlang/async</code> impor
 the engine on wasm moves into the driver package, and the root package keeps only the pure engine parts.
 The spike records the result here.</p>
 
-<h3 id="drv-3">DRV-3. Signals from Moonrun (Call, decided by the spike)</h3>
-<p>Core async on wasm gives no signal handler and no readable signal value. It gives only global
-cancellation signals. Two mechanisms are possible:</p>
-<table>
-<thead><tr><th>Mechanism</th><th>Effect</th></tr></thead>
-<tbody>
-<tr><td>A. Keep <code>SIGINT</code> and <code>SIGTERM</code> as global cancellation signals. The driver runs the engine in a task that the loop cancellation reaches. A cancellation that comes with <code>KilledBySignal(n)</code> becomes a stop request with <code>Signal(kind)</code>, and the engine runs the stop phase protected from cancellation.</td><td>Uses only the public core API. The spike must show that the driver gets the signal number before the stop phase, and that a second signal can end the process.</td></tr>
-<tr><td>B. Signal observation from core async, as upstream <code>moonbitlang/core#5041</code> asks for native.</td><td>The same <code>SignalProbe</code> as the console driver. It needs an upstream change and a pinned MoonBit release that has it.</td></tr>
-</tbody>
-</table>
-<p>The plan is A. When the spike shows that A cannot give the stop reason or the second-signal rule, the
-change stops at the spike, the owner decides between B and a smaller signal rule, and the
-<a href="specs/moonrun-host-driver/spec.md">spec</a> changes before task group 2 starts. The driver maps the
-signal number to <code>SignalKind</code> in one function, as <code>kind_of_code</code> does for the console driver.</p>
+<h3 id="drv-3">DRV-3. Interim signal stop through loop cancellation (Owner, 2026-12-01)</h3>
+<p>Core async on wasm gives no signal handler and no readable signal value. When a cancellation signal
+arrives, the event loop calls <code>main.cancel()</code> on the root task and keeps the signal number in an
+internal field. The number comes out only after <code>main</code> ends, as <code>KilledBySignal(n)</code>, and
+<code>run_async_main</code> then ends the process with <code>runtime/terminate_process_by_signal</code>. A second
+signal only cancels the root task again.</p>
+<p>The owner chose this interim behavior:</p>
+<ul>
+<li>The driver sets <code>SIGINT</code> and <code>SIGTERM</code> as global cancellation signals.</li>
+<li>The engine gets a driver option that turns a cancellation of the root task into a stop request with
+  the reason <code>Signal(Unidentified)</code>. The stop phase runs protected from cancellation, as it does
+  for <code>run</code>.</li>
+<li><code>SignalKind</code> gets the case <code>Unidentified</code>. Its exit code in the run outcome is 1. This is
+  a breaking change of a <code>pub(all)</code> enum.</li>
+<li>After the run, <code>main</code> returns and the runtime ends the process by the real signal, so a shell
+  shows 130 or 143. A parent that reads the wait status sees a signal end, not an exit code.</li>
+<li>A second signal does not stop the process at once. The shutdown timeout limits the stop phase.</li>
+</ul>
+<p><strong>These compromises stay only until a proper fix lands.</strong> The proper fix is a public signal
+observer in canonical async (<code>moonbitlang/async#706</code>, and <code>moonbitlang/core#5041</code> for core) in a
+pinned MoonBit release. When it lands, a follow-up change gives the driver the same <code>SignalProbe</code> as
+the console driver: the stop reason names the signal, a second signal ends the process at once, and the
+driver ends the process with <code>@env.exit</code> and the signal code. That change also decides whether
+<code>Unidentified</code> stays for other runtimes or goes, which is a second breaking change. Rejected
+alternatives: a parent process that relays the signal on a control channel (it needs a launcher for each
+program) and a frozen patched copy of async as in <code>pkgs/moonx/runtime</code> (the compiler always uses the
+canonical async for <code>async fn main</code>, and the two must not share an executable).</p>
 
 <h3 id="drv-4">DRV-4. Exit and reports (Call)</h3>
-<p>After the run and its failure reports, the driver calls <code>@env.exit</code> with the selected code, so a
-WASI runtime gets it through <code>proc_exit</code>. Reports go to standard error through the same writer as
-<code>run</code>. The driver takes the same optional <code>finalize</code> and <code>completed</code> callbacks as the console
-driver, so a program can move between the two with no other change.</p>
+<p>After a run with no signal, the driver calls <code>@env.exit</code> with the selected code, so a WASI runtime
+gets it through <code>proc_exit</code>. After a signal stop, the driver returns from <code>main</code>, and the
+runtime ends the process by the signal (<a href="#drv-3">DRV-3</a>). Reports go to standard error through the
+same writer as <code>run</code>. The driver takes the same optional <code>finalize</code> and <code>completed</code>
+callbacks as the console driver, so a program can move between the two with no other change.</p>
 
 <h3 id="drv-5">DRV-5. Conditional imports replace the warning overrides (Call)</h3>
 <p>Replace <code>warnings = "-29"</code> in <code>pkgs/hosting/moon.pkg</code>, <code>pkgs/hosting/console/moon.pkg</code> and
@@ -162,15 +179,18 @@ it. Windows runs the wasm unit tests only, because the signal scenario sends POS
 <h3 id="spec-1">SPEC-1. The host-lifecycle delta comes after add-host-lifecycle (Call)</h3>
 <p><code>host-lifecycle</code> is not a main spec yet, so a MODIFIED delta cannot validate. This change adds the
 capability <code>moonrun-host-driver</code> now. After <code>add-host-lifecycle</code> is archived, task 4.2 adds a
-<code>host-lifecycle</code> delta: "Driver selection by target" names the Moonrun driver, and "Stop on wasm and
-wasm-gc" applies only to the embedded driver. This change is archived only after that delta validates, so
+<code>host-lifecycle</code> delta: "Driver selection by target" names the Moonrun driver, "Stop on wasm and
+wasm-gc" applies only to the embedded driver, and "Signal identity" and "Second signal stops at once" name
+the interim Moonrun exception of <a href="#drv-3">DRV-3</a>. This change is archived only after that delta validates, so
 the main specs never disagree.</p>
 
 <h2 id="risks">Risks and trade-offs</h2>
 <table>
 <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
 <tbody>
-<tr><td>Core async gives signals on wasm only as a cancellation of the whole loop.</td><td>The spike tests mechanism A first. When it fails, the owner decides before the driver work starts (<a href="#drv-3">DRV-3</a>).</td></tr>
+<tr><td>Core async gives signals on wasm only as a cancellation of the whole loop.</td><td>The interim behavior of <a href="#drv-3">DRV-3</a>. The spike checks that the stop phase completes after the root cancellation. A beads issue tracks the upstream observer and the removal of the limits.</td></tr>
+<tr><td><code>SignalKind::Unidentified</code> breaks exhaustive matches in programs.</td><td>The release notes name the break. Only the Moonrun driver gives the case.</td></tr>
+<tr><td>A stop hook cannot see which signal stopped a Moonrun program, and a second Ctrl-C does not end it at once.</td><td>The documentation states both limits and the upstream issues. The shutdown timeout limits the wait.</td></tr>
 <tr><td>Building <code>run</code> for wasm adds Moonrun imports to modules that only use <code>run_embedded</code>.</td><td>The spike reads the import section, and <code>check:moonrun-host</code> keeps the rule in CI (<a href="#drv-2">DRV-2</a>, <a href="#qual-1">QUAL-1</a>).</td></tr>
 <tr><td>Moonrun policies are experimental, and their format can change.</td><td>The driver works with no policy. The documentation marks the policy as experimental, and the acceptance test runs the documented policy.</td></tr>
 <tr><td>The wasm tests of <code>run</code> use real time and can be slow or flaky, as <code>lander-155</code> is on js.</td><td>Use acknowledgements for order and a sleep only for real deadline tests, as AGENTS.md says.</td></tr>
@@ -179,7 +199,8 @@ the main specs never disagree.</p>
 </table>
 
 <h2 id="migration">Migration plan</h2>
-<p>The change is additive. Programs that call <code>run_embedded</code> keep their behavior. A program moves to the
+<p>The change adds <code>SignalKind::Unidentified</code>, a breaking change for code that matches every case;
+add a case for it. Programs that call <code>run_embedded</code> keep their behavior. A program moves to the
 Moonrun driver by calling it on wasm, and it can keep <code>run_embedded</code> on wasm-gc in the same source. To
 roll back before a release, remove the driver package. The package publishes with
 <code>moonrockz/moon-lander-hosting</code> at the next owner-approved release.</p>
@@ -188,7 +209,8 @@ roll back before a release, remove the driver package. The package publishes wit
 <ul>
 <li>Does Moonrun deliver Ctrl-C on Windows to the wasm program? The design does not depend on it; the
   documentation states the result.</li>
-<li>Can the driver read the signal number before the stop phase with mechanism A? Task 1.2 answers it.</li>
+<li>Does the engine complete the stop phase after a root cancellation, and does Moonrun end the process by the
+  signal afterwards? Task 1.2 answers it.</li>
 </ul>
 
 </main>

@@ -10,12 +10,15 @@ before a release is promoted.
 
 ### Requirement: Publish every framework library
 
-The release SHALL publish moonrockz/moon-lander-core, moonrockz/moon-lander-logging, moonrockz/moon-lander-config, moonrockz/moon-lander-mediator, moonrockz/moon-lander-logging-hosting-async, moonrockz/moon-lander-actors, moonrockz/moon-lander-hosting, moonrockz/moon-lander-moonx, moonrockz/moon-lander, moonrockz/notebooks, moonrockz/openrpc and moonrockz/sigstore at one shared version. Dependencies MUST publish first. Sibling imports MUST use that version without local paths.
+The release SHALL publish the ten framework modules, moonrockz/notebooks,
+moonrockz/openrpc, moonrockz/sigstore and moonrockz/signalr at one shared version.
+Dependencies MUST publish first. Sibling imports MUST use that version without
+local paths.
 
 #### Scenario: Prepare a release
 
 - **WHEN** GitHub Actions publishes an approved version change
-- **THEN** all twelve library modules publish in dependency order with exact sibling versions
+- **THEN** all fourteen library modules publish in dependency order with exact sibling versions
 
 #### Scenario: Actors candidate consumer
 
@@ -31,6 +34,16 @@ The release SHALL publish moonrockz/moon-lander-core, moonrockz/moon-lander-logg
 
 - **WHEN** the candidate archive gate checks sigstore outside the checkout with isolated caches
 - **THEN** a consumer that verifies one vendored bundle builds on wasm, wasm-gc, js and native without workspace overrides
+
+#### Scenario: SignalR candidate consumer
+
+- **WHEN** the candidate archive gate checks `moonrockz/signalr` outside the checkout with isolated caches
+- **THEN** its protocol consumer builds on wasm, wasm-gc, js and native, its server consumer builds on native and wasm, and its client consumer builds on native and js, without workspace overrides
+
+#### Scenario: Hubs candidate consumer
+
+- **WHEN** the candidate archive gate checks `moonrockz/moon-lander-hubs` outside the checkout with isolated caches
+- **THEN** a consumer that hosts one hub builds on native and wasm, and its resolved dependencies hold no Moonx module
 
 ### Requirement: Exclude tooling and test modules
 

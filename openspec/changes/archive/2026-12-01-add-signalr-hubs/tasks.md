@@ -73,7 +73,7 @@ Bead: lander-oyb.7
 - [x] 7.3 Add the scenario list as data in `tests/signalr-scenarios` with the lowest .NET version of each scenario, and the drivers for the MoonBit client, the .NET client and `@microsoft/signalr` 10.x and 11.x on Node.js and Bun; verify each driver runs every scenario ID that the list gives it
 - [x] 7.4 Add `scripts/check-signalr.mbtx` and `mise run check:signalr` with the full matrix of QUAL-1, including the server under `moonx`; verify that every supported pair passes, that a missing pair fails, and that a forced scenario failure exits nonzero and names the pair and the scenario
 - [x] 7.5 Record in design.html the answers to the open questions (Close on a graceful stop, ID form), and update SRV-2 and SRV-4 if ASP.NET differs; verify the matching scenarios pass
-- [ ] 7.6 Add the CI job for `check:signalr` on Linux and macOS (QUAL-3); verify it runs on the pull request and that `ci-ok` depends on it
+- [x] 7.6 Add the CI job for `check:signalr` on Linux and macOS (QUAL-3); verify it runs on the pull request and that `ci-ok` depends on it
 
 ## 8. Publication and integration
 
@@ -81,7 +81,7 @@ Bead: lander-oyb.8
 
 - [x] 8.1 Add both modules to the publication allowlist and the candidate consumers for `moonrockz/signalr` and `moonrockz/moon-lander-hubs` to the registry checks; verify the scenarios of the `framework-publication` delta with `mise run check:framework-registry`
 - [x] 8.2 Add the docs site pages for SignalR hubs; verify `mise run build:site` and `mise run check:site` pass
-- [ ] 8.3 Run `mise run format`, `mise run check`, `mise run check:signalr` and `mise exec -- openspec validate --all --strict`; verify all pass
+- [x] 8.3 Run `mise run format`, `mise run check`, `mise run check:signalr` and `mise exec -- openspec validate --all --strict`; verify all pass
 
 ## Workflow follow-up
 

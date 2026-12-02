@@ -31,7 +31,7 @@ Bead: lander-991.3
 
 - [x] 3.1 Pin Wasmtime in `.config/mise/config.toml`, and add `scripts/check-moonrun-host.mbtx` with a MoonBit reader of the wasm import section (QUAL-1); verify the scenario of "Portable embedded modules", and that a test module with a `moonbitlang/async` import fails the check
 - [x] 3.2 Add the unpublished acceptance program `tests/moonrun-host` and run it under `moonx` with a policy from the task script, which sends SIGINT and SIGTERM; verify the signal scenarios and that the stop hooks ran
-- [ ] 3.3 Add `mise run check:moonrun-host` and its CI job on Linux and macOS (QUAL-2); verify it runs on the pull request and that `ci-ok` depends on it
+- [x] 3.3 Add `mise run check:moonrun-host` and its CI job on Linux and macOS (QUAL-2); verify it runs on the pull request and that `ci-ok` depends on it
 
 ## 4. Documentation and specs
 

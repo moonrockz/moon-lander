@@ -28,7 +28,7 @@ Find the text that you see. Turn on the log of the JavaScript client first:
 
 | You see | Cause |
 | --- | --- |
-| `Unknown hub method 'SendMessage'` | Names are case-sensitive. The contract has `sendMessage` |
+| `Unknown hub method 'SendMessage'` | The hub compares the case too. The contract has `sendMessage` |
 | `arguments: expected 2 items, found 1` | The client sent another number of arguments |
 | `arguments[0]: expected a string, found an integer` | The first argument has the wrong type |
 | `arguments[0]: the value is not valid` | Your parser refused the value |
@@ -40,8 +40,9 @@ Find the text that you see. Turn on the log of the JavaScript client first:
 - **Is the client in the group?** A reconnect gives a new connection with no groups. Enter again in
   `onreconnected`.
 - **Did you send to `others`?** The caller does not get that message. Use `all()` or `group(room)`.
-- **Is the name the same?** `connection.on("ReceiveMessage", ...)` does not hear `receiveMessage`. The
-  JavaScript client writes a warning about a method with no handler.
+- **Is the name the same?** A handler for `messageReceived` does not hear `receiveMessage`. The JavaScript
+  client writes a warning about a method with no handler. It ignores upper and lower case in the names of
+  handlers, but the .NET client does not.
 - **Did you register in time?** Call `on` before `start()`.
 - **Do two servers run?** Each one knows only its own connections.
 
@@ -58,8 +59,8 @@ Find the text that you see. Turn on the log of the JavaScript client first:
 
 ## Calls wait for each other
 
-The hub runs the calls of one connection one at a time. A long handler or a stream holds the next call
-of that client. See [One call at a time](streams.md#one-call-at-a-time).
+The hub runs the calls of one connection one at a time. A long handler holds the next call of that
+client. A running stream to the client does not. See [One call at a time](streams.md#one-call-at-a-time).
 
 If a call never ends, look for a circle: the hub waits for the answer of a client, and the client handler
 waits for the hub.

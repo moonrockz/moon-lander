@@ -75,16 +75,29 @@ Each client calls its function again for a new connection, so return a fresh tok
 
 ## Use the user
 
+The codec `user` reads the receiver as a `UserId`, so a name that is not valid never reaches the
+handler:
+
+```moonbit notest
+pub let user : @signalr.Codec[@signalr.UserId] = @signalr.string().parse(
+  @signalr.UserId::parse,
+  user => user.to_string(),
+)
+
+pub let whisper : @signalr.HubMethod[(@signalr.UserId, String), Unit] = @signalr.HubMethod::call(
+  name("whisper"),
+  @signalr.args2(user, @signalr.string()),
+  @signalr.unit(),
+)
+```
+
 ```moonbit notest
   .on(whisper, (context, arguments) => {
     let (to, text) = arguments
     guard context.user_id() is Some(from) else {
       raise @signalr.HubError("sign in first")
     }
-    context
-    .clients()
-    .user(@signalr.UserId::parse(to))
-    .send(whispered, (from.to_string(), text))
+    context.clients().user(to).send(whispered, (from, text))
   })
 ```
 

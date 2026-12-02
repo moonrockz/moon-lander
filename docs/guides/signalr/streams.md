@@ -125,9 +125,16 @@ MoonBit:
 
 ## One call at a time
 
-The hub runs the calls of one connection in order, one at a time. While a stream handler
-runs, the next call of the same client waits. If a page must stream and call at the same time,
-set `parallel_calls` in [`ServerOptions`](production.md#limits), or open a second connection.
+The hub runs the calls of one connection in order, one at a time. A stream is different in one
+direction:
+
+| Running call | The next call of the same client |
+| --- | --- |
+| A normal call, or one that reads an upload, such as `average` | Waits until it ends |
+| A stream to the client, such as `countdown` | Starts at once |
+
+So a page can show a `countdown` and call other methods. If calls must also run while a long upload
+runs, set `parallel_calls` in [`ServerOptions`](production.md#limits), or open a second connection.
 
 ## Large data
 

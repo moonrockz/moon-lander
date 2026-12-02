@@ -50,7 +50,7 @@ fn chat_hub() -> @hubs.Hub raise {
 
 | Topic | ASP.NET Core | Moon-Lander |
 | --- | --- | --- |
-| Method names | Any case | Case-sensitive |
+| Hub method names in a call | Any case | The case of the contract |
 | Hub state | A new hub object for each call | One set of handlers. Keep state in your own values |
 | CORS and TLS | In the same server | In a proxy in front |
 | Close message when the server stops | No, the WebSocket ends | Yes, with permission to reconnect |

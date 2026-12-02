@@ -138,7 +138,8 @@ leaves its groups when it ends. A reconnect is a new connection with no groups.
 
 - The connect handler runs before the first hub method of a connection, and the
   disconnect handler runs one time after the connection ended, with the cause.
-- The calls of one connection run in the order of arrival, one at a time.
+- The calls of one connection run in the order of arrival, one at a time. A stream to the
+  client frees its place when it starts.
   `ServerOptions` sets a higher limit with `parallel_calls`.
 - Each connection has a bounded queue of outgoing calls. When it is full, the hub
   ends that connection with the cause `SlowClient` and goes on with the others.

@@ -18,9 +18,15 @@ pub fn secure_options(
 }
 
 ///|
-pub let whisper : @signalr.HubMethod[(String, String), Unit] = @signalr.HubMethod::call(
+pub let user : @signalr.Codec[@signalr.UserId] = @signalr.string().parse(
+  @signalr.UserId::parse,
+  user => user.to_string(),
+)
+
+///|
+pub let whisper : @signalr.HubMethod[(@signalr.UserId, String), Unit] = @signalr.HubMethod::call(
   name("whisper"),
-  @signalr.args2(@signalr.string(), @signalr.string()),
+  @signalr.args2(user, @signalr.string()),
   @signalr.unit(),
 )
 
@@ -32,9 +38,9 @@ pub let shut_room : @signalr.HubMethod[@signalr.GroupName, Unit] = @signalr.HubM
 )
 
 ///|
-pub let whispered : @signalr.ClientMethod[(String, String)] = @signalr.ClientMethod::new(
+pub let whispered : @signalr.ClientMethod[(@signalr.UserId, String)] = @signalr.ClientMethod::new(
   name("whispered"),
-  @signalr.args2(@signalr.string(), @signalr.string()),
+  @signalr.args2(user, @signalr.string()),
 )
 
 ///|
@@ -50,10 +56,7 @@ pub fn secure_hub() -> @hubs.Hub raise {
     guard context.user_id() is Some(from) else {
       raise @signalr.HubError("sign in first")
     }
-    context
-    .clients()
-    .user(@signalr.UserId::parse(to))
-    .send(whispered, (from.to_string(), text))
+    context.clients().user(to).send(whispered, (from, text))
   })
   .on(
     shut_room,

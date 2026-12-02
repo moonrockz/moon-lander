@@ -14,7 +14,8 @@ Each example connects to the hub of the [quickstart](quickstart.md) at
 | .NET 10 and 11 | `Microsoft.AspNetCore.SignalR.Client` | yes, with `WithAutomaticReconnect()` |
 | MoonBit on native and js | `moonrockz/signalr/client` | no, you write the loop |
 
-Method names are case-sensitive. `sendMessage` and `SendMessage` are two names.
+Write method names with the same case as the contract. For the hub, `sendMessage` and `SendMessage` are
+two names.
 
 ## A web page
 

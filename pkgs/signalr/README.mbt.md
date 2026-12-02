@@ -350,7 +350,7 @@ The program `tests/signalr-calc-server` is a full example with a stream.
 | `negotiate_timeout` | 15 s | Remove a negotiated connection that gets no WebSocket in this time |
 | `max_message_size` | 32768 bytes | Close a connection that sends a larger hub message |
 | `outgoing_messages` | 128 | End a connection with the cause `SlowClient` when this many calls to the client wait |
-| `parallel_calls` | 1 | The calls of one connection that run at the same time |
+| `parallel_calls` | 1 | The calls of one connection that run at the same time; a stream to the client frees its place when it starts |
 | `max_connections` | 1000 | The TCP connections at the same time; more wait |
 | `clock` | the platform | The time of each limit; a test gives its own clock |
 | `detailed_errors` | off | Put the error text in Completion errors |

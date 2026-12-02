@@ -182,7 +182,7 @@ run = "moonx scripts/toolchain.mbtx scripts/versions.mbtx check"
 # runtime mode (ZIG_CROSS_RUNTIME) or a cross-build CI step; the pin is checked by scripts/cross-build.mbtx.
 [tasks."test:native-zig"]
 description = "Run native tests with zig as the C compiler"
-run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx scripts/test.mbtx native"
+run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx scripts/test-native-zig.mbtx"
 
 [tasks."doctor:zig-cross"]
 description = "Diagnose zig-cross targets without building (args: targets, --json)"

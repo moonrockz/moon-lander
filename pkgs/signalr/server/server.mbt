@@ -27,6 +27,17 @@ pub struct Server {
   priv room : @async.Semaphore
   priv next_session : Ref[Int32]
   priv stopping : Ref[Bool]
+  priv listener : Listener
+}
+
+///|
+/// The end of the accept loop. On Windows, an accept that waits does not wake when
+/// another task closes the socket. So `stop` asks `run` to cancel its accept, and
+/// the side that uses the socket closes it.
+priv struct Listener {
+  mut running : Bool
+  stop : @aqueue.Queue[Unit]
+  closed : @aqueue.Queue[Unit]
 }
 
 ///|
@@ -55,6 +66,11 @@ pub async fn Server::bind(
     room: @async.Semaphore(options.max_connections.to_int()),
     next_session: Ref(0),
     stopping: Ref(false),
+    listener: {
+      running: false,
+      stop: @aqueue.Queue(kind=Unbounded),
+      closed: @aqueue.Queue(kind=Unbounded),
+    },
   }
 }
 
@@ -188,42 +204,59 @@ let accept_limit_milliseconds : Int64 = 60000L
 /// options, and the server tries again: the open connections stay. When each
 /// accept fails for a minute, `run` raises `AcceptFailed`.
 pub async fn Server::run(self : Server) -> Unit {
-  let clock = self.options.clock
+  if self.stopping.val {
+    return
+  }
+  self.listener.running = true
+  defer {
+    self.http.close()
+    self.listener.running = false
+    put_now(self.listener.closed, ())
+  }
   @async.with_task_group(group => {
-    let mut failing_since : Int64? = None
-    for ;; {
-      self.room.acquire()
-      let conn = self.http.accept() catch {
-        error => {
-          self.room.release()
-          if self.stopping.val {
-            break
-          }
-          if @async.is_being_cancelled() {
-            raise error
-          }
-          let now = clock.now()
-          let since = failing_since.unwrap_or(now)
-          if failing_since is None {
-            (self.options.on_event)(AcceptFailed(error.to_string()))
-          }
-          failing_since = Some(since)
-          guard now - since < accept_limit_milliseconds else {
-            raise ServerError::AcceptFailed(detail=error.to_string())
-          }
-          clock.sleep_until(now + accept_retry_milliseconds)
-          continue
-        }
-      }
-      failing_since = None
-      group.spawn_bg(no_wait=true, allow_failure=true, () => {
-        defer self.room.release()
-        defer conn.close()
-        self.serve_connection(conn)
-      })
+    let accepting = group.spawn(no_wait=true, () => self.accept_loop(group))
+    self.listener.stop.get()
+    accepting.cancel()
+    // The socket closes after the accept ended, and not during it.
+    accepting.wait() catch {
+      _ => ()
     }
     group.return_immediately()
   })
+}
+
+///|
+async fn Server::accept_loop(self : Server, group : @async.TaskGroup) -> Unit {
+  let clock = self.options.clock
+  let mut failing_since : Int64? = None
+  for ;; {
+    self.room.acquire()
+    let conn = self.http.accept() catch {
+      error => {
+        self.room.release()
+        if @async.is_being_cancelled() {
+          raise error
+        }
+        let now = clock.now()
+        let since = failing_since.unwrap_or(now)
+        if failing_since is None {
+          (self.options.on_event)(AcceptFailed(error.to_string()))
+        }
+        failing_since = Some(since)
+        guard now - since < accept_limit_milliseconds else {
+          raise ServerError::AcceptFailed(detail=error.to_string())
+        }
+        clock.sleep_until(now + accept_retry_milliseconds)
+        continue
+      }
+    }
+    failing_since = None
+    group.spawn_bg(no_wait=true, allow_failure=true, () => {
+      defer self.room.release()
+      defer conn.close()
+      self.serve_connection(conn)
+    })
+  }
 }
 
 ///|
@@ -369,8 +402,17 @@ pub async fn Server::stop(
   }
   let mut cancelled = 0
   for connection in open {
-    cancelled += connection.done.get().cancelled
+    let end = connection.done.get()
+    put_now(connection.done, end)
+    cancelled += end.cancelled
   }
-  self.http.close()
+  if self.listener.running {
+    put_now(self.listener.stop, ())
+    self.listener.closed.get()
+    // Another stop can wait for the same end.
+    put_now(self.listener.closed, ())
+  } else {
+    self.http.close()
+  }
   { connections: open.length(), cancelled, }
 }

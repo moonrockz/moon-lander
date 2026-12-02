@@ -236,3 +236,34 @@ test "a bind address is an IP address and a port" {
     )
   }
 }
+
+///|
+async test "stop ends run and frees the address" {
+  let options = @server.ServerOptions::new(
+    @signalr.EndpointPath::parse("/calc"),
+  )
+  let server = @server.Server::bind(
+    @server.BindAddress::parse("127.0.0.1:0"),
+    options,
+    calc_service(),
+  )
+  let address = server.address()
+  @async.with_task_group(group => {
+    let running = group.spawn(() => server.run())
+    // The accept waits for a client after this reply.
+    assert_eq(upgrade_status("ws://\{address}/calc"), 101)
+    let first = group.spawn(() => server.stop())
+    let second = group.spawn(() => server.stop())
+    ignore(first.wait())
+    ignore(second.wait())
+    running.wait()
+  })
+  let again = @server.Server::bind(
+    @server.BindAddress::parse(address),
+    options,
+    calc_service(),
+  )
+  // A stop with no run closes the socket too, and a later run ends at once.
+  ignore(again.stop())
+  again.run()
+}

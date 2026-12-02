@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-signalr-hubs: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-signalr-hubs: design</h1>
+<p class="meta">OpenSpec change add-signalr-hubs | 2026-12-01 | approved by the owner on 2026-12-01</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a>
+  <ul>
+  <li><a href="#wire-1">WIRE-1</a>, <a href="#wire-2">WIRE-2</a>: the wire</li>
+  <li><a href="#mod-1">MOD-1</a>: modules and packages</li>
+  <li><a href="#cdc-1">CDC-1</a>, <a href="#cdc-2">CDC-2</a>: payload values and codecs</li>
+  <li><a href="#con-1">CON-1</a>: the typed contract</li>
+  <li><a href="#proto-1">PROTO-1</a>, <a href="#proto-2">PROTO-2</a>: the protocol core</li>
+  <li><a href="#srv-1">SRV-1</a> to <a href="#srv-4">SRV-4</a>: the server</li>
+  <li><a href="#hub-1">HUB-1</a> to <a href="#hub-3">HUB-3</a>: the hub runtime</li>
+  <li><a href="#auth-1">AUTH-1</a>: authentication</li>
+  <li><a href="#cli-1">CLI-1</a>, <a href="#cli-2">CLI-2</a>: the client</li>
+  <li><a href="#qual-1">QUAL-1</a> to <a href="#qual-3">QUAL-3</a>: compatibility proof</li>
+  </ul>
+</li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the reason for this change. The
+requirements are in the change-local specs:
+<a href="specs/signalr-protocol/spec.md">signalr-protocol</a>,
+<a href="specs/signalr-payload-codecs/spec.md">signalr-payload-codecs</a>,
+<a href="specs/signalr-server/spec.md">signalr-server</a>,
+<a href="specs/signalr-client/spec.md">signalr-client</a>,
+<a href="specs/signalr-hubs/spec.md">signalr-hubs</a>,
+<a href="specs/signalr-authentication/spec.md">signalr-authentication</a>,
+<a href="specs/signalr-compatibility/spec.md">signalr-compatibility</a>,
+<a href="specs/framework-modules/spec.md">framework-modules</a> and
+<a href="specs/framework-publication/spec.md">framework-publication</a>.</p>
+
+<p>Observed state on <code>main</code> at <code>b64bde5</code>:</p>
+<table>
+<thead><tr><th>Fact</th><th>Effect on this design</th></tr></thead>
+<tbody>
+<tr><td>MoonBit <code>1.0.0-rc1+3c0520448</code>. The workspace uses <code>moonbitlang/core/async</code>, and "One async runtime" forbids the standalone module outside <code>apps/site</code>.</td><td>All new code uses core async.</td></tr>
+<tr><td>Core async <code>@http</code> has a server and a client on native and wasm. On js it has a client over <code>fetch</code>. Core async <code>@websocket</code> is native and wasm only. wasm-gc has no event loop.</td><td>The server is native and wasm. The js client needs a TypeScript adapter only for <code>WebSocket</code>.</td></tr>
+<tr><td><code>@env.rand(n) -&gt; Bytes?</code> gives platform entropy: the runtime source on native, WASI <code>random_get</code> on wasm, <code>crypto.getRandomValues</code> on js.</td><td>Connection IDs and tokens need no new adapter (<a href="#srv-2">SRV-2</a>).</td></tr>
+<tr><td>Hosting <code>run</code> is native and js only. On wasm only <code>run_embedded</code> exists, and it cannot wait.</td><td>The hosted hub server on wasm needs <code>add-hosting-moonrun-driver</code> (<a href="#hub-3">HUB-3</a>).</td></tr>
+<tr><td>Actors runtime: scopes, typed actors, bounded mailboxes (<code>MailboxPolicy</code>), <code>ask</code> with replies, on wasm, js and native.</td><td>The hub runtime uses one actor for each connection and one for the groups (<a href="#hub-1">HUB-1</a>).</td></tr>
+<tr><td>The SignalR specs on <code>dotnet/aspnetcore</code> <code>release/10.0</code> and <code>release/11.0</code> differ in two places: <code>CancelInvocation</code> for a non-streaming invocation, and <code>POST [endpoint]/refresh</code>.</td><td>.NET 10 is the baseline (<a href="#wire-2">WIRE-2</a>).</td></tr>
+</tbody>
+</table>
+<p>Labels show the source of a decision. <strong>Owner</strong> means the owner decided it in the
+explore session of 2026-11-29 to 2026-12-01. <strong>Call</strong> means this design chooses it for review.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> a protocol core that tests can drive with no socket and no event loop; one
+hub definition that runs on native and on wasm under <code>moonx</code>; compatibility proof against
+real .NET and JavaScript peers for every claim in the specs.</p>
+<p><strong>Non-goals:</strong> performance targets (a benchmark can come later as a manual task); a
+browser UI; a server on js; changes to the hosting drivers (they belong to
+<code>add-hosting-moonrun-driver</code>).</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>The decisions follow one journey. A chat program defines the hub <code>chat</code>. A browser with
+<code>@microsoft/signalr</code> and a .NET 11 client join the group <code>room1</code>. The browser calls
+<code>sendMessage("room1", "ana", "hi")</code>, the .NET client gets <code>receiveMessage</code>, and then the host stops.
+The same program runs native and under <code>moonx</code>.</p>
+
+<pre><code>                 +-------------------------------------------------------------+
+ browser         |  moonrockz/moon-lander-hubs                                 |
+ @microsoft/  ---+-&gt; /hosting   hosted service: start server, drain on stop     |
+ signalr         |   /runtime   ConnectionActor (1 for each connection)         |
+                 |              GroupsActor (groups, users)                     |
+ .NET 11 client -+-&gt; /          contract binding, addressing values            |
+                 +------------------------------|------------------------------+
+                                                v
+                 +-------------------------------------------------------------+
+                 |  moonrockz/signalr                                          |
+                 |   /server   negotiate + WebSocket on core async @http/@ws   |
+                 |   /client   native: core @ws/@http; js: @http + TS adapter  |
+                 |   /         pure: messages, JSON, framing, handshake,       |
+                 |             invocation state machine, HubValue, Codec[T],   |
+                 |             HubMethod / ClientMethod                        |
+                 +-------------------------------------------------------------+</code></pre>
+
+<h3 id="wire-1">WIRE-1. The SignalR hub protocol is the wire (Owner, 2026-12-01)</h3>
+<p>The browser in the journey uses the stock Microsoft client, so the server must speak SignalR exactly:
+negotiate, the JSON handshake, the seven message types and the <code>0x1E</code> separator. The owner
+rule is: where SignalR has a proven contract, follow it; do not invent one. JSON comes first because the
+handshake is always JSON and every client supports it.</p>
+<p><strong>Alternatives:</strong> JSON-RPC 2.0 over WebSocket with OpenRPC contracts and a SignalR adapter.
+Rejected, because JSON-RPC needs our own conventions for streams, upload streams, cancellation,
+keep-alive, the session start, close and reconnect, and SignalR already defines each of them.
+MessagePack first: rejected, because every client supports JSON and the handshake is JSON.</p>
+
+<h3 id="wire-2">WIRE-2. .NET 10 baseline with the .NET 11 additions (Owner, 2026-12-01; Call: peer profile)</h3>
+<p>The server accepts <code>CancelInvocation</code> for a regular invocation on every connection, because a
+.NET 10 client never sends one. The client sends it only when the program declares the peer. A
+<code>PeerProfile</code> enum (<code>MoonLander</code>, <code>DotNet10</code>, <code>DotNet11</code>) is part of the client options;
+the default is <code>DotNet10</code>, the safe choice. The <code>/refresh</code> endpoint stays out of scope; the
+negotiate reader ignores the properties it does not know, so a .NET 11 server does not break it.</p>
+<p><strong>Alternative:</strong> detect the version at run time. Rejected: the negotiate response has no server
+version, and a probe would be a protocol extension.</p>
+
+<h3 id="mod-1">MOD-1. A standalone protocol module and an optional framework module (Owner, 2026-12-01)</h3>
+<p><code>moonrockz/signalr</code> follows the pattern of <code>moonrockz/openrpc</code> and <code>moonrockz/sigstore</code>:
+it imports no Moon-Lander module, so a program can talk to an ASP.NET hub with no framework module.
+<code>moonrockz/moon-lander-hubs</code> adds the integration: actors, logging and hosting. Only its
+<code>hosting</code> package imports hosting, so a program can run the hub runtime under its own
+scope. Neither module may share an executable with the <code>moon-lander-moonx</code> driver, because the
+server uses canonical async (see <a href="specs/framework-modules/spec.md">framework-modules</a>).</p>
+<table>
+<thead><tr><th>Package</th><th>Targets</th><th>Contents</th></tr></thead>
+<tbody>
+<tr><td><code>moonrockz/signalr</code></td><td>wasm, wasm-gc, js, native</td><td>Domain types, <code>HubValue</code>, <code>Codec[T]</code>, messages, JSON reader and writer, framing, handshake, negotiate payloads, invocation state machine, <code>HubMethod</code>, <code>ClientMethod</code>, <code>HubContract</code></td></tr>
+<tr><td><code>moonrockz/signalr/server</code></td><td>native, wasm</td><td>Endpoint routing, negotiate, WebSocket transport, keep-alive, drain</td></tr>
+<tr><td><code>moonrockz/signalr/client</code></td><td>native, js</td><td>Connection start, invocations, client method dispatch</td></tr>
+<tr><td><code>moonrockz/moon-lander-hubs</code></td><td>wasm, wasm-gc, js, native</td><td>Handler binding, <code>Target</code> addressing values, recording context for tests</td></tr>
+<tr><td><code>moonrockz/moon-lander-hubs/runtime</code></td><td>native, wasm</td><td>Connection and group actors</td></tr>
+<tr><td><code>moonrockz/moon-lander-hubs/hosting</code></td><td>native, wasm</td><td>The hosted service</td></tr>
+</tbody>
+</table>
+<p>The README of <code>moonrockz/signalr</code> states that the library is not affiliated with Microsoft.</p>
+
+<h3 id="cdc-1">CDC-1. Our own neutral value tree, <code>HubValue</code> (Owner, 2026-12-01)</h3>
+<p>In the journey, <code>sendMessage</code> gets three arguments as JSON from the browser and could later get
+MessagePack from another client. The codecs therefore write to a tree that both encodings can write
+completely: null, bool, <code>Int64</code>, <code>UInt64</code>, double, string, bytes, timestamp, array and an
+ordered map with unique string keys. Every value that the tree can hold, both encoders can write.</p>
+<p><strong>Alternatives:</strong> the Ion data model (it has decimals, symbols, s-expressions, annotations, duplicate
+fields and big integers that no SignalR encoding can carry, and it adds <code>@bigint</code> to browser
+bundles); the core <code>Json</code> type (it has no bytes, no timestamps and no exact 64-bit integers).</p>
+
+<h3 id="cdc-2">CDC-2. <code>Codec[T]</code> combinators with System.Text.Json Web defaults (Owner, 2026-12-01; Call: API)</h3>
+<p>A codec is a pair of functions, <code>encode : (T) -&gt; HubValue</code> and
+<code>decode : (HubValue, Path) -&gt; T raise CodecError</code>. Combinators build the codecs for the journey:</p>
+<pre><code class="language-moonbit">let user_name : Codec[UserName] = @signalr.string().parse(UserName::parse, UserName::to_string)
+let text : Codec[Text] = @signalr.string().parse(Text::parse, Text::to_string)
+let send_args : Codec[(UserName, Text)] = @signalr.tuple2(user_name, text)
+let chat_message : Codec[ChatMessage] = @signalr.record3(
+  ChatMessage::new,
+  field("user_name", user_name, m =&gt; m.user_name()),   // writes "userName"
+  field("text", text, m =&gt; m.text()),
+  field("sent_at", @signalr.timestamp(), m =&gt; m.sent_at()),
+)</code></pre>
+<p><code>parse</code> runs the smart constructor, so the decode step is the one place where raw input becomes a
+domain value. The defaults match what ASP.NET Core SignalR writes: camelCase names, enums as numbers,
+bytes as Base64 text, timestamps as ISO 8601 text, and 64-bit integers only in the JavaScript safe range.
+A program changes a default only by an explicit codec choice.</p>
+<p><strong>Alternatives:</strong> <code>derive(ToJson, FromJson)</code>. Rejected: <code>FromJson</code> builds values field by field
+and skips the smart constructors, and it is tied to JSON, so MessagePack would need a second definition.</p>
+
+<h3 id="con-1">CON-1. A code-first contract with a binding check (Owner: code first, 2026-12-01; Call: check at bind)</h3>
+<pre><code class="language-moonbit">let send_message : HubMethod[(RoomName, UserName, Text), Unit] =
+  HubMethod::call(MethodName::parse("sendMessage"), @signalr.tuple3(room_name, user_name, text), @signalr.unit())
+let join_room : HubMethod[RoomName, Unit] =
+  HubMethod::call(MethodName::parse("joinRoom"), room_name, @signalr.unit())
+let receive_message : ClientMethod[(UserName, Text)] =
+  ClientMethod::new(MethodName::parse("receiveMessage"), send_args)
+let chat : HubContract = HubContract::new(HubName::parse("chat"))
+  .server(send_message).server(join_room).client(receive_message)
+
+let hub : Hub = chat.bind()
+  .on(send_message, (ctx, args) =&gt; {
+    let (room, user, text) = args
+    ctx.clients().others_in_group(room).send(receive_message, (user, text))
+  })
+  .on(join_room, (ctx, room) =&gt; ctx.groups().add(ctx.connection_id(), room))
+  .build()   // raises HubError::MissingHandlers([...]) when a hub method has no handler</code></pre>
+<p>Each <code>on</code> keeps the types of its method. Inside, the binding stores one closure that decodes the
+arguments, runs the handler and encodes the result. That gives one registry for methods of different
+types with no lookup by type. MoonBit cannot prove at compile time that every method has a handler, so
+<code>build</code> checks it one time, before the server starts.</p>
+<p><strong>Alternatives:</strong> a trait for each hub (needs reflection or code generation to map method names);
+a <code>bind</code> that takes all handlers as one record (the record type must be written by hand for each
+hub, and the check is the same).</p>
+
+<h3 id="proto-1">PROTO-1. A pure protocol state machine (Call)</h3>
+<p>The protocol core does no I/O. A <code>ProtocolState</code> value takes one input (text that arrived, a
+local call, a clock tick) and gives the next state and a list of outputs (text to write, a dispatch to the
+hub, a completion for a waiting caller, a close). The server, the client and the tests run the same state
+machine. An in-memory transport pair connects a client state machine to a server state machine, so the
+protocol scenarios run on all four targets with no socket and no event loop.</p>
+<pre><code>        text in              local invoke / cancel / tick
+           |                            |
+           v                            v
+   +--------------------------------------------+
+   |  ProtocolState  (framing buffer, handshake, |
+   |  open invocations, open streams, used IDs)  |
+   +--------------------------------------------+
+           |            |             |
+     text out    hub dispatch   completion / close</code></pre>
+<p>Protocol errors (<a href="specs/signalr-protocol/spec.md">signalr-protocol</a>, "Invocation state rules")
+are outputs of this machine, so each rule has a unit test with no transport.</p>
+
+<h3 id="proto-2">PROTO-2. Limits on received IDs and messages (Call)</h3>
+<p>The SignalR spec lets a callee limit the length of invocation IDs. This design uses 128 characters. The
+.NET and JavaScript clients use short decimal counters, so the limit does not affect them. The maximum
+message size is 32768 bytes by default, the same as ASP.NET Core. Both limits are parsed values.</p>
+
+<h3 id="srv-1">SRV-1. The server on core async HTTP and WebSocket (Call)</h3>
+<p>The server calls <code>@http.Server::run_forever</code>. The handler routes by path and method:
+<code>POST {endpoint}/negotiate</code> goes to negotiate; an upgrade at <code>{endpoint}</code> goes to
+<code>@websocket.Conn::from_http_server</code>; anything else gets <code>404</code>. Each WebSocket gets one task
+that reads messages into the protocol state machine and one writer that drains the outgoing queue of the
+connection. Reader and writer errors (<code>@io.ReaderError</code>, <code>WriterError</code>) end the connection
+with the disconnect cause "transport error".</p>
+<p>Under <code>moonx</code>, the same code runs on wasm. The documentation gives a minimal policy:</p>
+<pre><code class="language-json">{ "net": { "bind": ["127.0.0.1:5000"] },
+  "env": { "from_host": ["CHAT_*"] },
+  "fs":  { "read": ["./config"] } }</code></pre>
+
+<h3 id="srv-2">SRV-2. Connection IDs from platform entropy (Call)</h3>
+<p>The server takes an <code>Entropy</code> input: a function from a byte count to bytes. The default calls
+<code>@env.rand(16)</code> and encodes the bytes as Base64url, as ASP.NET Core does. When it returns
+<code>None</code>, the server start fails with a typed error, because predictable tokens are not acceptable. Tests
+give fixed bytes. The connection token is a separate opaque type whose <code>Show</code> and debug output print
+<code>[REDACTED]</code>.</p>
+
+<h3 id="srv-3">SRV-3. A clock input for every time limit (Call)</h3>
+<p>Keep-alive, client timeout, handshake timeout, negotiate expiry and drain use one <code>Clock</code> input
+with <code>now</code> and a sleep. The default uses core async. Tests use a manual clock and advance it, so the
+timeout scenarios need no real time. The actors <code>TestClock</code> of <code>add-actor-scheduling</code> is not on
+<code>main</code>; when it lands, the hub runtime can use it instead.</p>
+
+<h3 id="srv-4">SRV-4. Error text and drain (Call)</h3>
+<p>An unexpected handler failure gives the Completion error
+<code>An unexpected error occurred invoking 'sendMessage' on the server.</code>, the text that ASP.NET Core
+uses. Detailed errors are an explicit option. A <code>HubException</code>-like typed error from a handler is
+always sent as its message, as ASP.NET does. The drain order is in
+<a href="specs/signalr-server/spec.md">signalr-server</a>, "Graceful drain". The Close message at the drain
+holds no error. Whether it permits a reconnect is checked against ASP.NET in the fixtures (see
+<a href="#open-questions">Open questions</a>).</p>
+
+<h3 id="hub-1">HUB-1. One actor for each connection, one for the groups (Call)</h3>
+<p>In the journey, the browser and the .NET client each get a <code>ConnectionActor</code>. Its mailbox holds the
+hub method invocations of that connection, so they run in arrival order, one at a time
+(<a href="specs/signalr-hubs/spec.md">signalr-hubs</a>, "Order of messages for one connection"). The
+<code>GroupsActor</code> owns the maps group to connections and user to connections. A send to
+<code>others_in_group(room1)</code> asks the <code>GroupsActor</code> for the members, removes the caller and puts the
+encoded message into the outgoing queue of each member.</p>
+<pre><code>browser --sendMessage--&gt; ConnectionActor(A) --handler--&gt; Target::OthersInGroup(room1)
+                                                      |
+                              GroupsActor: room1 = {A, B}  --&gt; members minus A = {B}
+                                                      |
+                              outgoing queue of B --&gt; .NET client: receiveMessage("ana","hi")</code></pre>
+<p>The handler sends to a <code>Target</code> value. A recording hub context collects the targets and the
+messages, so a unit test runs a handler with no actor and no connection.</p>
+<p><strong>Alternative:</strong> one shared lock-protected registry. Rejected: the actor model gives ordering and
+testable receives, and the project already uses it.</p>
+
+<h3 id="hub-2">HUB-2. Bounded outgoing queues (Call)</h3>
+<p>Each connection has an outgoing queue with a <code>MailboxPolicy</code> bound, default 128 messages. A send uses
+<code>try_send</code>. When the queue of one connection is full, that connection closes with an error and the
+send continues to the other members. One slow browser never blocks the group.</p>
+
+<h3 id="hub-3">HUB-3. The hosted service (Call)</h3>
+<p><code>moon-lander-hubs/hosting</code> adds a service with the hosting builder. Its <code>start</code> hook binds the
+address and starts the server in the host scope; a bind failure fails the host start with the service
+name and the address. Its <code>stop</code> hook runs the drain inside the shutdown time limit of the host. On
+native this uses the console driver. On wasm it needs the Moonrun driver of
+<code>add-hosting-moonrun-driver</code>, so the wasm part of task group 5 waits for that change.</p>
+
+<h3 id="auth-1">AUTH-1. An injected authenticator (Owner, 2026-12-01; Call: details)</h3>
+<p>The program gives <code>(Credentials) -&gt; Identity raise AuthRejected</code>. <code>Credentials</code> holds the token
+from the bearer header, or from <code>access_token</code> when the header is absent. The server calls it on
+negotiate, and on a WebSocket with no negotiate. The <code>Identity</code> stays with the connection. Method
+policies are functions of the identity, set in the <code>on</code> binding. Request logging goes through the
+logging module and redacts <code>access_token</code> and <code>id</code> before the line is formatted.</p>
+<p><strong>Alternative:</strong> a built-in JWT validator. Rejected for this change: it is a separate product with its
+own key handling. A ready-made JWT authenticator can come later as one more value.</p>
+
+<h3 id="cli-1">CLI-1. One client, two transports (Owner: targets, 2026-12-01; Call: adapter)</h3>
+<p>The client runs the same protocol state machine as the server. On native it uses core async
+<code>@http</code> for negotiate and <code>@websocket.Conn::connect</code>. On js it uses core async <code>@http</code> (over
+<code>fetch</code>) for negotiate, and a TypeScript adapter in <code>pkgs/signalr/adapters/websocket/</code> over the
+global <code>WebSocket</code>. The adapter has four operations: open, send text, close, and a callback for
+messages and the close event. Bun bundles it through moonx, with the same rules as the other adapters.
+A browser cannot set headers on a WebSocket, so the adapter puts the token in <code>access_token</code> on js.
+AGENTS.md gets one paragraph for this adapter.</p>
+
+<h3 id="cli-2">CLI-2. Calls as tasks, cancellation as task cancellation (Call)</h3>
+<p><code>invoke</code> is an async function that waits for the Completion. <code>stream</code> gives an async reader of
+typed items. When the program cancels the calling task, the client sends <code>CancelInvocation</code>
+following <a href="#wire-2">WIRE-2</a>. Client method handlers are bound with the same <code>on</code> form as the
+hub, from the <code>ClientMethod</code> values of the contract.</p>
+
+<h3 id="qual-1">QUAL-1. A matrix of real peers with one scenario list (Owner, 2026-12-01; Call: layout)</h3>
+<table>
+<thead><tr><th>Folder</th><th>Contents</th></tr></thead>
+<tbody>
+<tr><td><code>tests/signalr-scenarios</code></td><td>The scenario list as MoonBit data: ID, roles, lowest .NET version. The runner writes it as JSON for the other drivers.</td></tr>
+<tr><td><code>tests/signalr-hub-program</code></td><td>The chat hub as a MoonBit program, built native and for <code>moonx</code>.</td></tr>
+<tr><td><code>tests/signalr-client-program</code></td><td>The MoonBit client driver, native and js.</td></tr>
+<tr><td><code>tests/signalr-dotnet/Hub</code>, <code>Client</code></td><td>C# fixtures, multi-target <code>net10.0;net11.0</code>, not published.</td></tr>
+<tr><td><code>tests/signalr-js</code></td><td><code>@microsoft/signalr</code> 10.x and 11.x drivers for Node.js and Bun.</td></tr>
+</tbody>
+</table>
+<p><code>scripts/check-signalr.mbtx</code> starts each server, runs each client driver with the scenario IDs for
+its pair, and fails when a pair runs no scenario or a scenario fails. Process lifecycle stays in the
+MoonBit task script, as AGENTS.md requires.</p>
+
+<h3 id="qual-2">QUAL-2. .NET through mise with no roll forward (Owner, 2026-12-01)</h3>
+<p><code>.config/mise/config.toml</code> pins <code>dotnet = ["11.0.100", "10.0.403"]</code> through <code>core:dotnet</code>,
+which installs the SDKs and their runtimes side by side. <code>global.json</code> pins SDK 11.0.100. The task
+runs each fixture with <code>DOTNET_ROLL_FORWARD=Disable</code>, so the <code>net10.0</code> build runs on a .NET 10
+runtime. dotnetup is in public preview with no pinned download; look at it again at general availability.</p>
+
+<h3 id="qual-3">QUAL-3. CI placement (Call)</h3>
+<p>A new CI job runs <code>mise run check:signalr</code> on Linux and macOS. The pure packages run in the existing
+<code>mise run check</code> on all four targets, and the server and client unit tests run on their targets.
+Windows runs the native unit tests only, because it adds no protocol behavior.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Core async <code>@websocket</code> on wasm under Moonrun is less used than on native.</td><td>The matrix has a wasm server column. Task 3.1 is a spike that runs one invocation under <code>moonx</code> with a policy.</td></tr>
+<tr><td>Moonrun policies are "experimental".</td><td>The server works with no policy. The docs mark the policy as experimental and the matrix tests one.</td></tr>
+<tr><td><code>@env.rand</code> returns <code>None</code> on a host with no entropy.</td><td>The server start fails with a typed error. It never falls back to a predictable source.</td></tr>
+<tr><td>ASP.NET behavior differs from its prose spec in a detail (error texts, Close hints, keep-alive).</td><td>The fixtures are the test oracle. A difference becomes a failed scenario, not an assumption.</td></tr>
+<tr><td>The C# fixtures and two SDKs make CI slower.</td><td><code>check:signalr</code> is its own job and caches the mise .NET install.</td></tr>
+<tr><td>Wasm-gc has no server or client.</td><td>The pure packages still build and test on wasm-gc. The specs state the server and client targets.</td></tr>
+<tr><td>"SignalR" is a Microsoft product name.</td><td>The README states that the library is not affiliated with Microsoft. The module name stays provisional, as the other module names are.</td></tr>
+<tr><td>A slow client closes when its queue is full; a program can see this as message loss.</td><td>The close has a clear cause, the bound is a policy value, and the disconnect handler reports it.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>The change adds two modules and changes no existing API. The modules publish at the next shared
+version through <code>release.yml</code>, after the owner approves the release. To roll back before a release,
+remove the modules from <code>moon.work</code> and the publication allowlist.</p>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Does ASP.NET Core permit a reconnect in the Close message that it sends on a graceful server stop? The
+  group 7 fixtures record the answer, and <a href="#srv-4">SRV-4</a> follows it. The specs do not depend on it.</li>
+<li>Which Base64 form does ASP.NET use for connection IDs and tokens, and does any client depend on it? Clients
+  treat them as opaque, so this is a detail of <a href="#srv-2">SRV-2</a>.</li>
+</ul>
+
+</main>
+</body>
+</html>

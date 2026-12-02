@@ -25,6 +25,8 @@ import {
 /// - No Moonx package, the frozen runtime included, imports `moonbitlang/core/async`, so the
 ///   frozen runtime never shares an executable with canonical async (framework-modules
 ///   scenario "Canonical runtime enters the Moonx module").
+/// - The Moonrun driver package `pkgs/hosting/moonrun` builds only for wasm, so a program that
+///   selects it fails to build for another target (openspec add-hosting-moonrun-driver).
 ///
 /// A member is active when its line starts, after whitespace, with a quoted path (`"pkgs/x"` or
 /// `"./pkgs/x"`). A commented-out entry starts with `#`, so it does not count.
@@ -318,6 +320,27 @@ fn moonx_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The manifest of the Moonrun driver package.
+let moonrun_driver_manifest : String = "pkgs/hosting/moonrun/moon.pkg"
+
+///|
+/// Report a Moonrun driver manifest that does not limit the package to wasm. The driver runs on
+/// the event loop of Moonrun, which exists only on wasm.
+fn moonrun_package_errors(path : String, manifest : String) -> Array[String] {
+  guard path == moonrun_driver_manifest else { return [] }
+  let limited = manifest
+    .split("\n")
+    .any(line => line.trim(chars=" \t\r") == "supported_targets = \"wasm\"")
+  if limited {
+    []
+  } else {
+    [
+      "\{path} must have supported_targets = \"wasm\"; the Moonrun driver exists only on wasm",
+    ]
+  }
+}
+
+///|
 /// Check every package below a module, including nested packages and test imports.
 async fn package_import_errors(dir : String) -> Array[String] {
   let errors = []
@@ -326,6 +349,7 @@ async fn package_import_errors(dir : String) -> Array[String] {
     let manifest = @fs.read_file(path).text()
     errors.append(actors_package_errors(path, manifest))
     errors.append(moonx_package_errors(path, manifest))
+    errors.append(moonrun_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
     guard entry != "_build" && entry != ".mooncakes" else { continue }
@@ -1034,5 +1058,31 @@ async test "validation checks nested actor packages and names a forbidden Ion im
       "pkgs/actors/nested/probe/moon.pkg imports moonrockz/ion/text",
     ),
     msg=output,
+  )
+}
+
+///|
+test "the Moonrun driver package builds only for wasm" {
+  let path = "pkgs/hosting/moonrun/moon.pkg"
+  assert_eq(
+    moonrun_package_errors(
+      path, "import {\n  \"moonbitlang/core/async\",\n}\n\nsupported_targets = \"wasm\"\n",
+    ),
+    [],
+  )
+  for
+    manifest in [
+      "import { \"moonbitlang/core/async\" }\n", "supported_targets = \"wasm+wasm-gc\"\n",
+      "// supported_targets = \"wasm\"\n",
+    ] {
+    assert_eq(moonrun_package_errors(path, manifest), [
+      "pkgs/hosting/moonrun/moon.pkg must have supported_targets = \"wasm\"; the Moonrun driver exists only on wasm",
+    ])
+  }
+  assert_eq(
+    moonrun_package_errors(
+      "pkgs/hosting/console/moon.pkg", "supported_targets = \"native+js\"\n",
+    ),
+    [],
   )
 }

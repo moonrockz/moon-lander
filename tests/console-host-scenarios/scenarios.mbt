@@ -61,6 +61,7 @@ fn reason_text(reason : @hosting.StopReason?) -> String {
     Some(Signal(Interrupt)) => "Signal(Interrupt)"
     Some(Signal(Terminate)) => "Signal(Terminate)"
     Some(Signal(Quit)) => "Signal(Quit)"
+    Some(Signal(Unidentified)) => "Signal(Unidentified)"
     Some(Completed) => "Completed"
     Some(Requested) => "Requested"
     Some(Embedder) => "Embedder"

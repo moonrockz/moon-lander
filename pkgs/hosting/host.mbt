@@ -164,8 +164,8 @@ fn default_shutdown_timeout() -> @lander_core.TimeLimit {
 ///|
 /// Set one time budget for the full stop phase, after the command task ends.
 /// The default is 30 seconds. A later step replaces an earlier value.
-/// Only the native and js drivers apply the limit. The wasm and wasm-gc
-/// drivers have no timers.
+/// `run` applies the limit, so the console driver on native and js and the
+/// Moonrun driver on wasm apply it. The embedded driver has no timer.
 /// The host cancels the current hook at the limit. A hook that protects itself
 /// from cancellation, or does not yield, runs until it returns, and `run` waits
 /// for it.
@@ -215,8 +215,8 @@ pub fn[S] service(
 ///|
 /// A host that is ready to run. `build` does no I/O, so the same host can run
 /// more than one time.
-// Only `run_embedded` (wasm, wasm-gc) reads `file_tree`; native and js read
-// disk. MoonBit has no override for one field, so this covers the struct.
+// Only `run_embedded` (wasm, wasm-gc) and `run` on wasm read `file_tree`;
+// native and js read disk. MoonBit has no override for one field, so this covers the struct.
 // Remove when the build system can limit a field read to targets.
 #warnings("-7")
 pub struct Host[S] {

@@ -28,6 +28,10 @@ lefthook = "2.2.4"
 # C compiler used through the external moonrockz/zig-cross tool
 zig = "0.17.1"
 
+# WASI runtime other than Moonrun. `check:moonrun-host` runs the embedded wasm example in it, to prove
+# that a module that calls only `run_embedded` loads outside Moonrun.
+"aqua:bytecodealliance/wasmtime" = "49.0.3"
+
 # MoonBit toolchain, pinned. mise cannot resolve "latest" for an http: tool, and a pinned version
 # keeps CI and every machine on the same compiler. To move to a newer release, change the version
 # here and in each URL (with "+" written as "%2B"), taken from
@@ -252,6 +256,10 @@ run = "moonx scripts/toolchain.mbtx scripts/check-signalr-smoke.mbtx"
 [tasks."check:embedded"]
 description = "Run the embedded driver on wasm and wasm-gc with --help and --version, and fail on an exit import in the built modules"
 run = "moonx scripts/toolchain.mbtx scripts/check-embedded.mbtx"
+
+[tasks."check:moonrun-host"]
+description = "Check the Moonrun driver: a portable embedded wasm module in Wasmtime, no wasm-gc build, and SIGINT and SIGTERM scenarios under Moonrun with the documented policy (Linux and macOS)"
+run = "moonx scripts/toolchain.mbtx scripts/check-moonrun-host.mbtx"
 
 [tasks."check:config"]
 description = "Compare core/profile observations on all four targets; require profile and native/js file coverage"

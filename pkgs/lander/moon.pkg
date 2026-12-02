@@ -9,16 +9,18 @@ import {
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander" @lander,
+} for "test"
+
+// `@hosting.run` needs the `moonbitlang/core/async` event loop, which wasm-gc does
+// not have.
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
   "moonbitlang/core/async",
 } for "test"
 
-// The pinned build system cannot condition imports by target. The async test
-// import is unused on wasm and wasm-gc; retain other warning checks.
-
-warnings = "-29"
-
 options(
-  // `@hosting.run` exists only on native and js. Its tests are async tests,
+  // `@hosting.run` exists on native, js and wasm. Its tests are async tests,
   // which wasm-gc cannot run.
-  targets: { "cli_test.mbt": [ "native", "js" ] },
+  targets: { "cli_test.mbt": [ "native", "js", "wasm" ] },
 )

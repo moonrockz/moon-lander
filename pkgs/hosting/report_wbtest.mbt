@@ -2,7 +2,7 @@
 test "every pair of exit causes respects precedence for every signal" {
   // signal, config, usage, unhandled failure, stop failure, timeout,
   // application code and clean completion, in precedence order.
-  for signal in [SignalKind::Interrupt, Terminate, Quit] {
+  for signal in [SignalKind::Interrupt, Terminate, Quit, Unidentified] {
     let expected = [
       signal.exit_code(),
       usage_exit_code(),
@@ -40,6 +40,7 @@ test "every pair of exit causes respects precedence for every signal" {
   @expect.expect(SignalKind::Interrupt.exit_code().to_int()).to_equal(130)
   @expect.expect(SignalKind::Terminate.exit_code().to_int()).to_equal(143)
   @expect.expect(SignalKind::Quit.exit_code().to_int()).to_equal(131)
+  @expect.expect(SignalKind::Unidentified.exit_code().to_int()).to_equal(1)
 }
 
 ///|

@@ -726,7 +726,7 @@ test "panic failed on Raise Stopped is a driver fault" {
 test "signal requests record identity after a reason without replacing reason or requested code" {
   let first = ExitCode::from_int(4)
   let second = ExitCode::from_int(9)
-  for signal in [SignalKind::Interrupt, Terminate, Quit] {
+  for signal in [SignalKind::Interrupt, Terminate, Quit, Unidentified] {
     for failed in [false, true] {
       let (_, result) = engine_trace([63], reply=(pending, action) => {
         match action {

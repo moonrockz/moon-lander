@@ -1,0 +1,579 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/core/json",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Check the Moonrun hosting driver (openspec add-hosting-moonrun-driver, task group 3).
+///
+/// 1. Portability: the check builds the embedded example `tests/embedded-host-program` for wasm in
+///    debug and release mode, and reads the import section of each module. An import from the
+///    Moonrun runtime module `moonbitlang/async` fails the check. It then runs the release module
+///    in Wasmtime, a WASI runtime other than Moonrun, and expects exit code 0.
+/// 2. Wrong target: a check of the driver package for wasm-gc must fail.
+/// 3. Signals: the check reads the minimal Moonrun policy from the hosting guide, builds the test
+///    program `tests/moonrun-host` for wasm, and runs it with `moonrun --policy`, the command that
+///    `moonx --experimental-policy` runs. It sends SIGINT and SIGTERM, and checks the hook lines,
+///    the stop reason, the selected code and the wait status of each scenario.
+///
+/// The signal scenarios send POSIX signals, so they run on Linux and macOS only.
+///
+/// Usage: `mise run check:moonrun-host`, or
+/// `moonx scripts/toolchain.mbtx scripts/check-moonrun-host.mbtx`.
+
+///|
+let embedded_program : String = "tests/embedded-host-program"
+
+///|
+let signal_program : String = "tests/moonrun-host"
+
+///|
+let driver_package : String = "pkgs/hosting/moonrun"
+
+///|
+/// The hosting guide that documents the Moonrun policy and command.
+let guide : String = "pkgs/hosting/README.mbt.md"
+
+///|
+/// The heading of the guide section with the policy.
+let policy_heading : String = "### Moonrun policy"
+
+///|
+/// The import module of the Moonrun runtime functions in a wasm module.
+let moonrun_module : String = "moonbitlang/async"
+
+///|
+/// The lines of the embedded example in another runtime, after the help text.
+let embedded_tail : Array[String] = [
+  "code=0", "1.2.3", "code=0", "hook=a.start", "command", "code=0",
+]
+
+///|
+suberror WasmError {
+  WasmError(String)
+}
+
+///|
+suberror PolicyError {
+  PolicyError(String)
+}
+
+///|
+/// A reader over the bytes of a wasm module.
+priv struct Reader {
+  bytes : Bytes
+  mut at : Int32
+}
+
+///|
+fn Reader::byte(self : Reader) -> Int32 raise WasmError {
+  guard self.at < self.bytes.length() else {
+    raise WasmError("unexpected end of the module at byte \{self.at}")
+  }
+  let value = self.bytes[self.at].to_int()
+  self.at += 1
+  value
+}
+
+///|
+/// Read an unsigned LEB128 number of at most 32 bits.
+fn Reader::u32(self : Reader) -> Int32 raise WasmError {
+  let mut result = 0
+  let mut shift = 0
+  while true {
+    let byte = self.byte()
+    result = result | ((byte & 0x7f) << shift)
+    if byte < 0x80 {
+      break
+    }
+    shift += 7
+    guard shift < 35 else { raise WasmError("a LEB128 number is too long") }
+  }
+  result
+}
+
+///|
+/// Skip a LEB128 number of any size and sign.
+fn Reader::skip_leb(self : Reader) -> Unit raise WasmError {
+  while self.byte() >= 0x80 {
+
+  }
+}
+
+///|
+/// Read a name. The import names of interest are ASCII, so each byte is one character.
+fn Reader::name(self : Reader) -> String raise WasmError {
+  let length = self.u32()
+  let name = StringBuilder()
+  for _ in 0..<length {
+    name.write_char(Int32::unsafe_to_char(self.byte()))
+  }
+  name.to_string()
+}
+
+///|
+/// Skip a value or reference type. `ref null ht` (0x63) and `ref ht` (0x64) carry a heap type.
+fn Reader::skip_type(self : Reader) -> Unit raise WasmError {
+  let code = self.byte()
+  if code == 0x63 || code == 0x64 {
+    self.skip_leb()
+  }
+}
+
+///|
+fn Reader::skip_limits(self : Reader) -> Unit raise WasmError {
+  let flags = self.byte()
+  self.skip_leb()
+  if (flags & 1) == 1 {
+    self.skip_leb()
+  }
+}
+
+///|
+/// The `(module, name)` pairs of the import section of a wasm module, in order.
+fn wasm_imports(bytes : Bytes) -> Array[(String, String)] raise WasmError {
+  let reader = Reader::{ bytes, at: 0, }
+  guard bytes.length() >= 8 &&
+    bytes[0] == b'\x00' &&
+    bytes[1] == b'a' &&
+    bytes[2] == b's' &&
+    bytes[3] == b'm' else {
+    raise WasmError("not a wasm module")
+  }
+  reader.at = 8
+  let imports = []
+  while reader.at < bytes.length() {
+    let id = reader.byte()
+    let size = reader.u32()
+    let end = reader.at + size
+    guard end <= bytes.length() else {
+      raise WasmError("section \{id} ends after the module")
+    }
+    if id == 2 {
+      for _ in 0..<reader.u32() {
+        let module_name = reader.name()
+        let name = reader.name()
+        match reader.byte() {
+          0 => reader.skip_leb()
+          1 => {
+            reader.skip_type()
+            reader.skip_limits()
+          }
+          2 => reader.skip_limits()
+          3 => {
+            reader.skip_type()
+            ignore(reader.byte())
+          }
+          4 => {
+            ignore(reader.byte())
+            reader.skip_leb()
+          }
+          kind =>
+            raise WasmError(
+              "unknown import kind \{kind} of \{module_name}.\{name}",
+            )
+        }
+        imports.push((module_name, name))
+      }
+      guard reader.at == end else {
+        raise WasmError("the import section has \{end - reader.at} extra bytes")
+      }
+    }
+    reader.at = end
+  }
+  imports
+}
+
+///|
+/// The imports in `imports` from the Moonrun runtime.
+fn moonrun_imports(
+  imports : Array[(String, String)],
+) -> Array[(String, String)] {
+  imports.filter(import_ => import_.0 == moonrun_module)
+}
+
+///|
+/// The JSON policy in the first `json` block of the policy section of `text`.
+fn documented_policy(text : String) -> String raise PolicyError {
+  let text = text.replace_all(old="\r\n", new="\n")
+  guard text.find(policy_heading + "\n") is Some(start) else {
+    raise PolicyError("the guide has no section \"\{policy_heading}\"")
+  }
+  let section = text[start + policy_heading.length():].to_owned()
+  let section = match section.find("\n#") {
+    Some(end) => section[:end].to_owned()
+    None => section
+  }
+  guard section.find("```json\n") is Some(open) else {
+    raise PolicyError("the policy section has no json block")
+  }
+  let body = section[open + 8:].to_owned()
+  guard body.find("```") is Some(close) else {
+    raise PolicyError("the json block of the policy section does not end")
+  }
+  let policy = body[:close].to_owned()
+  ignore(@json.parse(policy)) catch {
+    _ => raise PolicyError("the documented policy is not valid JSON")
+  }
+  policy
+}
+
+///|
+/// The lines of `output`, without a last empty line.
+fn output_lines(output : String) -> Array[String] {
+  let lines = output
+    .replace_all(old="\r\n", new="\n")
+    .split("\n")
+    .map(line => line.to_owned())
+    .collect()
+  while lines.last() is Some("") {
+    ignore(lines.pop())
+  }
+  lines
+}
+
+///|
+/// A signal that the check sends when the program writes a line.
+priv struct Trigger {
+  line : String
+  signal : String
+}
+
+///|
+/// One run of the signal program.
+priv struct Scenario {
+  name : String
+  args : Array[String]
+  triggers : Array[Trigger]
+  lines : Array[String]
+  /// The result of `Process::wait`: an exit code, or `-n` for signal `n`.
+  status : Int32
+  /// Text that standard error must contain, or `None` for empty standard error.
+  diagnostic : String?
+}
+
+///|
+/// The hook lines before the command of the signal program.
+let started : Array[String] = ["hook=a.start", "hook=b.start"]
+
+///|
+/// The lines of a signal stop with every stop hook.
+let signal_stop : Array[String] = [
+  ..started, "ready", "hook=b.stop.begin", "hook=b.stop.end", "hook=a.stop", "reason=Signal(Unidentified)",
+  "code=1",
+]
+
+///|
+let scenarios : Array[Scenario] = [
+  {
+    name: "interrupt during the command",
+    args: ["wait"],
+    triggers: [{ line: "ready", signal: "INT", }],
+    lines: signal_stop,
+    status: -2,
+    diagnostic: None,
+  },
+  {
+    name: "terminate during the command",
+    args: ["wait"],
+    triggers: [{ line: "ready", signal: "TERM", }],
+    lines: signal_stop,
+    status: -15,
+    diagnostic: None,
+  },
+  {
+    name: "second signal during a stop hook",
+    args: ["wait"],
+    triggers: [
+      { line: "ready", signal: "INT", },
+      { line: "hook=b.stop.begin", signal: "INT", },
+    ],
+    lines: signal_stop,
+    status: -2,
+    diagnostic: None,
+  },
+  {
+    name: "command completes",
+    args: ["complete"],
+    triggers: [],
+    lines: [
+      ..started, "command.end", "hook=b.stop.begin", "hook=b.stop.end", "hook=a.stop",
+      "reason=Completed", "code=0",
+    ],
+    status: 0,
+    diagnostic: None,
+  },
+  {
+    name: "help request",
+    args: ["wait", "--help"],
+    triggers: [],
+    lines: [
+      "Usage: moonrun-host", "", "Options:", "  -h, --help  Show help information.",
+      "reason=Requested", "code=0",
+    ],
+    status: 0,
+    diagnostic: None,
+  },
+  {
+    name: "stop hook that does not end",
+    args: ["timeout"],
+    triggers: [],
+    lines: [
+      ..started, "command.end", "hook=b.stop.begin", "reason=Completed", "code=1",
+    ],
+    status: 1,
+    diagnostic: Some("moonrun-host: Shutdown timed out after 100ms"),
+  },
+  {
+    name: "timeout after a signal",
+    args: ["timeout-wait"],
+    triggers: [{ line: "ready", signal: "TERM", }],
+    lines: [
+      ..started, "ready", "hook=b.stop.begin", "reason=Signal(Unidentified)", "code=1",
+    ],
+    status: -15,
+    diagnostic: Some("moonrun-host: Shutdown timed out after 100ms"),
+  },
+]
+
+///|
+async fn module_path(program : String, release : Bool) -> String {
+  let args = ["run", "--build-only", "--deny-warn", "--target", "wasm"]
+  if release {
+    args.push("--release")
+  }
+  args.push(program)
+  let (code, out, err) = @process.collect_output("moon", args)
+  guard code == 0 else {
+    println(out.text() + err.text())
+    fail("❌ \{program} does not build for wasm")
+  }
+  guard @json.parse(out.text()) is { "artifacts_path": [String(path)], .. } else {
+    fail("Expected one wasm build artifact, got " + out.text())
+  }
+  path
+}
+
+///|
+async fn check_portability() -> Unit {
+  let mut release_path = ""
+  for release in [false, true] {
+    let mode = if release { "release" } else { "debug" }
+    let path = module_path(embedded_program, release)
+    let found = moonrun_imports(wasm_imports(@fs.read_file(path).binary()))
+    guard found.is_empty() else {
+      let names = found.map(import_ => import_.0 + "." + import_.1).join(", ")
+      println(
+        "❌ The embedded \{mode} module imports \{names}: it loads only in Moonrun.",
+      )
+      @env.exit(1)
+    }
+    println("✅ embedded \{mode}: no import from \{moonrun_module}")
+    release_path = path
+  }
+  let (code, out, err) = @process.collect_output("wasmtime", [
+    "run", release_path,
+  ])
+  let lines = output_lines(out.text())
+  guard code == 0 &&
+    lines.get(0) == Some("Usage: embedded-host") &&
+    lines.length() >= embedded_tail.length() &&
+    lines[lines.length() - embedded_tail.length():].to_owned() == embedded_tail else {
+    println(out.text() + err.text())
+    fail(
+      "❌ Wasmtime does not run the embedded module to exit code 0 (got \{code})",
+    )
+  }
+  println("✅ Wasmtime runs the embedded module to exit code 0")
+}
+
+///|
+async fn check_wrong_target() -> Unit {
+  let (code, out, err) = @process.collect_output("moon", [
+    "check", "--target", "wasm-gc", driver_package,
+  ])
+  guard code != 0 else {
+    println(out.text() + err.text())
+    fail("❌ The Moonrun driver builds for wasm-gc")
+  }
+  println("✅ The Moonrun driver does not build for wasm-gc")
+}
+
+///|
+async fn run_scenario(
+  moonrun : String,
+  policy : String,
+  program : String,
+  scenario : Scenario,
+) -> Unit {
+  let (reader, stdout) = @process.read_from_process()
+  defer reader.close()
+  let (errors, stderr) = @process.read_from_process()
+  defer errors.close()
+  let lines = []
+  let mut status = 0
+  let mut diagnostics = ""
+  @async.with_timeout(30000, () => {
+    @async.with_task_group(group => {
+      let child = @process.spawn(
+        group,
+        moonrun,
+        ["--policy", policy, program, "--", ..scenario.args],
+        stdout~,
+        stderr~,
+        cancel_handler=@process.hard_cancel(),
+      )
+      let err = group.spawn(() => errors.read_all().text())
+      let mut next = 0
+      while reader.read_until("\n") is Some(line) {
+        let line = line
+          .strip_suffix("\r")
+          .map(s => s.to_owned())
+          .unwrap_or(line)
+        lines.push(line)
+        if next < scenario.triggers.length() &&
+          scenario.triggers[next].line == line {
+          let signal = scenario.triggers[next].signal
+          guard @process.run("kill", ["-" + signal, child.pid.to_string()]) == 0 else {
+            fail("kill -\{signal} failed")
+          }
+          next += 1
+        }
+      }
+      status = child.wait()
+      diagnostics = err.wait()
+    })
+  })
+  let problems = []
+  if lines != scenario.lines {
+    problems.push(
+      "the lines are [\{lines.join(", ")}], expected [\{scenario.lines.join(", ")}]",
+    )
+  }
+  if status != scenario.status {
+    problems.push("the wait status is \{status}, expected \{scenario.status}")
+  }
+  match scenario.diagnostic {
+    Some(text) =>
+      if !diagnostics.contains(text) {
+        problems.push("standard error does not contain \"\{text}\"")
+      }
+    None =>
+      if diagnostics != "" {
+        problems.push("standard error is not empty")
+      }
+  }
+  guard problems.is_empty() else {
+    println(lines.join("\n"))
+    println(diagnostics)
+    fail("❌ \{scenario.name}: " + problems.join("; "))
+  }
+  println("✅ \{scenario.name}: status \{status}")
+}
+
+///|
+async fn check_signals() -> Unit {
+  let policy_text = documented_policy(@fs.read_file(guide).text())
+  let dir = "_build/moonrun-host"
+  if !@fs.exists(dir) {
+    @fs.mkdir(dir, recursive=true)
+  }
+  let policy = dir + "/moonrun-policy.json"
+  @fs.write_file(policy, policy_text)
+  println("✅ The documented Moonrun policy is valid JSON")
+  let program = module_path(signal_program, false)
+  for scenario in scenarios {
+    run_scenario("moonrun", policy, program, scenario)
+  }
+}
+
+///|
+async fn main {
+  check_portability()
+  check_wrong_target()
+  check_signals()
+}
+
+///|
+test "the import reader finds Moonrun imports and raises on a bad module" {
+  // A module with a type section and an import section of function imports of type 0.
+  fn test_module(imports : Array[(String, String)]) -> Bytes {
+    let body : Array[Byte] = [imports.length().to_byte()]
+    fn push_name(text : String) {
+      body.push(text.length().to_byte())
+      for char in text {
+        body.push(char.to_int().to_byte())
+      }
+    }
+    for import_ in imports {
+      push_name(import_.0)
+      push_name(import_.1)
+      body.append([0x00, 0x00])
+    }
+    let header : Array[Byte] = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]
+    let types : Array[Byte] = [0x01, 0x04, 0x01, 0x60, 0x00, 0x00]
+    Bytes::from_array(
+      [..header, ..types, 0x02, body.length().to_byte(), ..body],
+    )
+  }
+
+  let portable = wasm_imports(
+    test_module([("wasi_snapshot_preview1", "fd_write")]),
+  )
+  assert_eq(portable, [("wasi_snapshot_preview1", "fd_write")])
+  assert_eq(moonrun_imports(portable), [])
+  // A module with an import from the Moonrun runtime fails the check.
+  let bound = wasm_imports(
+    test_module([
+      ("wasi_snapshot_preview1", "fd_write"),
+      ("moonbitlang/async", "signal/start_signal_handler"),
+    ]),
+  )
+  assert_eq(moonrun_imports(bound), [
+    ("moonbitlang/async", "signal/start_signal_handler"),
+  ])
+  // A module name that only starts with the runtime name is another module.
+  assert_eq(
+    moonrun_imports(
+      wasm_imports(test_module([("moonbitlang/async-extra", "x")])),
+    ),
+    [],
+  )
+  let bytes = test_module([("moonbitlang/async", "runtime/exit")])
+  let truncated = Bytes::from_array(
+    bytes.to_array()[:bytes.length() - 3].to_owned(),
+  )
+  for bad in [truncated, b"\x7fELF\x02\x01\x01\x00"] {
+    let imports = wasm_imports(bad) catch { WasmError(_) => continue }
+    fail("expected WasmError, got \{imports.length()} imports")
+  }
+}
+
+///|
+test "the documented policy is the first json block of its section" {
+  let guide_text = "# Guide\n\n### Moonrun policy\n\nText.\n\n```json\n{\n  \"fs\": {}\n}\n```\n\n```json\n{\"net\": {}}\n```\n\n## Next\n"
+  assert_eq(documented_policy(guide_text), "{\n  \"fs\": {}\n}\n")
+  assert_eq(
+    documented_policy(guide_text.replace_all(old="\n", new="\r\n")),
+    "{\n  \"fs\": {}\n}\n",
+  )
+  for
+    bad in [
+      "# Guide\n", "### Moonrun policy\n\nNo block.\n\n## Next\n```json\n{}\n```\n",
+      "### Moonrun policy\n\n```json\n{\n", "### Moonrun policy\n\n```json\n{ x }\n```\n",
+    ] {
+    let policy = documented_policy(bad) catch { PolicyError(_) => continue }
+    fail("expected PolicyError, got \{policy}")
+  }
+}
+
+///|
+test "output lines drop the last empty line and carriage returns" {
+  assert_eq(output_lines("a\r\nb\n\n"), ["a", "b"])
+  assert_eq(output_lines("Usage: x\n\nOptions:\n"), ["Usage: x", "", "Options:"])
+}

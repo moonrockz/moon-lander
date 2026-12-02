@@ -106,7 +106,8 @@ fn[S] configuration_inputs(
 }
 
 ///|
-/// Shared pure load path for an injected tree. `run_embedded` uses it.
+/// Shared pure load path for an injected tree. `run_embedded` and `run` on wasm
+/// use it.
 // Native and js read disk through `@host.load` and do not call this. Remove the
 // override when the build system can limit a function to targets.
 #warnings("-1")
@@ -121,8 +122,9 @@ fn configuration_from_tree(
 }
 
 ///|
-// Only `run` (native, js) applies the shutdown timeout; wasm and wasm-gc have no
-// timer. Remove when the build system can limit a field read to targets.
+// Only `run` (native, js, wasm) applies the shutdown timeout; on wasm-gc the
+// field is not read. Remove when the build system can limit a field read to
+// targets.
 #warnings("-7")
 priv struct ConfiguredRun[S] {
   context : Context[S]
@@ -193,4 +195,26 @@ fn outcome(error : Error) -> RunOutcome {
     requested_code: None,
     signal: None,
   }
+}
+
+///|
+/// Native and js read the configuration files from disk.
+#cfg(any(target="native", target="js"))
+async fn[S] load_configuration(
+  host : Host[S],
+  sources : @config.ConfigBuilder,
+) -> @config.Config {
+  ignore(host)
+  @host.load(sources)
+}
+
+///|
+/// Under Moonrun, `run` reads the injected file tree, as `run_embedded` does, so
+/// a program needs no file system policy.
+#cfg(target="wasm")
+fn[S] load_configuration(
+  host : Host[S],
+  sources : @config.ConfigBuilder,
+) -> @config.Config raise {
+  configuration_from_tree(sources, host.file_tree)
 }

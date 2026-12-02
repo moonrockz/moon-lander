@@ -15,8 +15,10 @@
     "mediator",
     "actors",
     "hosting",
+    "hubs",
     "notebooks",
-    "openrpc"
+    "openrpc",
+    "signalr"
   ],
   "api": [
     "pkgs/lander",
@@ -26,8 +28,10 @@
     "pkgs/mediator",
     "pkgs/actors",
     "pkgs/hosting",
+    "pkgs/hubs",
     "pkgs/notebooks",
-    "pkgs/openrpc"
+    "pkgs/openrpc",
+    "pkgs/signalr"
   ],
   "nav": [
     {

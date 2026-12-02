@@ -207,6 +207,12 @@ chooses are strict; IDs that a peer gives are liberal, with a length limit and n
 A <code>HubValue</code> double is a <code>FiniteDouble</code>, so that each encoding can write every tree.
 <code>Codec::parse</code> takes a constructor with any error type (<code>raise?</code>), so a smart constructor
 such as <code>UserId::parse</code> passes as it is.</p>
+<p><strong>Names and enums (review of the pull request):</strong> a name with no <code>_</code> gets the algorithm of
+<code>JsonNamingPolicy.CamelCase</code>, checked against .NET 11, so <code>URLValue</code> gives <code>urlValue</code>. Only
+ASCII letters change, because the core library has no Unicode case conversion and this module imports no other one; a
+record field that starts with another uppercase letter needs an explicit <code>property</code>. An
+<code>EnumMapping</code> holds the wire values of an enum and rejects a value of two different cases, so each case comes
+back from a round trip.</p>
 
 <h3 id="con-1">CON-1. A code-first contract with a binding check (Owner: code first, 2026-12-01; Call: check at bind)</h3>
 <pre><code class="language-moonbit">let send_message : HubMethod[(RoomName, UserName, Text), Unit] =

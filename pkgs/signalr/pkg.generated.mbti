@@ -29,9 +29,9 @@ pub fn camel_case(String) -> String
 
 pub fn double() -> Codec[Double]
 
-pub fn[T : Eq + Show] enum_names(Array[(T, String)]) -> Codec[T]
+pub fn[T : Eq + Show] enum_names(EnumMapping[T, String]) -> Codec[T]
 
-pub fn[T : Eq + Show] enum_numbers(Array[(T, Int32)]) -> Codec[T]
+pub fn[T : Eq + Show] enum_numbers(EnumMapping[T, Int32]) -> Codec[T]
 
 pub fn[T : Eq + Show] enumeration(Array[T]) -> Codec[T]
 
@@ -123,6 +123,15 @@ pub fn ContractError::equal(Self, Self) -> Bool
 pub fn ContractError::message(Self) -> String
 pub fn ContractError::not_equal(Self, Self) -> Bool
 pub fn ContractError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror EnumMappingError {
+  AmbiguousValue(value~ : String)
+}
+pub fn EnumMappingError::equal(Self, Self) -> Bool
+pub fn EnumMappingError::message(Self) -> String
+pub fn EnumMappingError::not_equal(Self, Self) -> Bool
+pub fn EnumMappingError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror HubError {
@@ -415,6 +424,11 @@ pub fn EndpointPath::parse(String) -> Self raise IdentifierError
 pub fn EndpointPath::to_repr(Self) -> @debug.Repr
 pub fn EndpointPath::to_string(Self) -> String
 pub impl Show for EndpointPath
+
+pub struct EnumMapping[T, W] {
+  // private fields
+}
+pub fn[T : Eq, W : Eq + Show] EnumMapping::new(ArrayView[(T, W)]) -> Self[T, W] raise EnumMappingError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Event {

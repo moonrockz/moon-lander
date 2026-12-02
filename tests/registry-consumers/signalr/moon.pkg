@@ -1,0 +1,5 @@
+import {
+  "moonrockz/signalr",
+}
+
+pkgtype(kind: "executable")

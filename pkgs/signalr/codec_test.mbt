@@ -193,6 +193,29 @@ test "the default property names are camelCase" {
   assert_eq(@signalr.camel_case("text"), "text")
   assert_eq(@signalr.camel_case("UserName"), "userName")
   assert_eq(@signalr.camel_case("a_b_c"), "aBC")
+  assert_eq(@signalr.camel_case("URL_value"), "urlValue")
+  // The results of JsonNamingPolicy.CamelCase of .NET 11 for the same names.
+  for
+    case in [
+      ("userName", "userName"),
+      ("URLValue", "urlValue"),
+      ("URL", "url"),
+      ("ID", "id"),
+      ("IDs", "iDs"),
+      ("XMLHttpRequest", "xmlHttpRequest"),
+      ("IPAddress", "ipAddress"),
+      ("A", "a"),
+      ("AB", "ab"),
+      ("ABc", "aBc"),
+      ("ABC", "abc"),
+      ("aBC", "aBC"),
+      ("A1", "a1"),
+      ("A1B", "a1B"),
+      ("URL2Go", "urL2Go"),
+      ("UserID", "userID"),
+    ] {
+    assert_eq(@signalr.camel_case(case.0), case.1)
+  }
   let field : @signalr.Field[ChatMessage, String] = @signalr.field(
     "user_name",
     @signalr.string(),
@@ -255,18 +278,18 @@ test "enums are numbers by default and names by an explicit choice" {
     codec_error(() => ignore(numbers.decode(Int(3L))))
     is Some(UnknownEnumValue(..)),
   )
-  let explicit = @signalr.enum_numbers([(Low, 10), (High, 20)])
+  let explicit = @signalr.enum_numbers(
+    @signalr.EnumMapping::new([(Low, 10), (High, 20)]),
+  )
   assert_eq(explicit.encode(High), Int(20L))
   assert_eq(explicit.decode(Int(10L)), Low)
   assert_true(
     codec_error(() => ignore(explicit.encode(Normal)))
     is Some(UnknownEnumValue(..)),
   )
-  let names = @signalr.enum_names([
-    (Low, "Low"),
-    (Normal, "Normal"),
-    (High, "High"),
-  ])
+  let names = @signalr.enum_names(
+    @signalr.EnumMapping::new([(Low, "Low"), (Normal, "Normal"), (High, "High")]),
+  )
   assert_eq(names.encode(High), String("High"))
   assert_eq(names.decode(String("Normal")), Normal)
   assert_eq(names.decode(String("high")), High)
@@ -484,4 +507,38 @@ test "a record with two fields of one property name raises Rejected on encode" {
   let error = codec_error(() => ignore(codec.encode(("a", "b"))))
   guard error is Some(Rejected(cause~, ..)) else { fail("expected Rejected") }
   assert_true(cause is @signalr.HubValueError::DuplicateKey(key="name"))
+}
+
+///|
+test "a wire value of two different enum cases is rejected" {
+  let number = try {
+    ignore(@signalr.EnumMapping::new([(Low, 1), (Normal, 2), (High, 1)]))
+    None
+  } catch {
+    err => Some(err)
+  }
+  guard number is Some(AmbiguousValue(value~) as err) else {
+    fail("expected an ambiguous value")
+  }
+  assert_eq(value, "1")
+  assert_true(err.message().contains("1"))
+  let name = try {
+    ignore(@signalr.EnumMapping::new([(Low, "low"), (High, "low")]))
+    false
+  } catch {
+    AmbiguousValue(value~) => value == "low"
+  }
+  assert_true(name)
+  // One case with two wire values, and two names that differ only in case.
+  let aliases = @signalr.enum_numbers(
+    @signalr.EnumMapping::new([(Low, 1), (Low, 5), (High, 2)]),
+  )
+  assert_eq(aliases.encode(Low), Int(1L))
+  assert_eq(aliases.decode(Int(5L)), Low)
+  let names = @signalr.enum_names(
+    @signalr.EnumMapping::new([(Low, "a"), (High, "A")]),
+  )
+  for priority in [Low, High] {
+    assert_eq(names.decode(names.encode(priority)), priority)
+  }
 }

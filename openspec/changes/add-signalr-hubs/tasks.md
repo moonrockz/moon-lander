@@ -79,8 +79,8 @@ Bead: lander-oyb.7
 
 Bead: lander-oyb.8
 
-- [ ] 8.1 Add both modules to the publication allowlist and the candidate consumers for `moonrockz/signalr` and `moonrockz/moon-lander-hubs` to the registry checks; verify the scenarios of the `framework-publication` delta with `mise run check:framework-registry`
-- [ ] 8.2 Add the docs site pages for SignalR hubs; verify `mise run build:site` and `mise run check:site` pass
+- [x] 8.1 Add both modules to the publication allowlist and the candidate consumers for `moonrockz/signalr` and `moonrockz/moon-lander-hubs` to the registry checks; verify the scenarios of the `framework-publication` delta with `mise run check:framework-registry`
+- [x] 8.2 Add the docs site pages for SignalR hubs; verify `mise run build:site` and `mise run check:site` pass
 - [ ] 8.3 Run `mise run format`, `mise run check`, `mise run check:signalr` and `mise exec -- openspec validate --all --strict`; verify all pass
 
 ## Workflow follow-up

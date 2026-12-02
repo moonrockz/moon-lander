@@ -134,27 +134,83 @@ pub fn[A, B, C, D] tuple4(
 }
 
 ///|
+/// Two different cases of an enum have the same wire value, so a decode could
+/// not give back the encoded case.
+#derive(Eq, Debug)
+pub suberror EnumMappingError {
+  /// The wire value `value` belongs to two different cases.
+  AmbiguousValue(value~ : String)
+}
+
+///|
+pub extend EnumMappingError with Eq::{equal, not_equal}
+
+///|
+pub extend EnumMappingError with @debug.Debug::{to_repr}
+
+///|
+/// Text for people that describes the fault.
+pub fn EnumMappingError::message(self : EnumMappingError) -> String {
+  let AmbiguousValue(value~) = self
+  "The wire value \{value} belongs to two different cases of the enum"
+}
+
+///|
+/// The wire value of each case of an enum. Each wire value belongs to one case,
+/// so each case comes back from a round trip.
+pub struct EnumMapping[T, W] {
+  priv cases : ReadOnlyArray[(T, W)]
+}
+
+///|
+/// The mapping of `cases`. A case can have more than one wire value: encode uses
+/// the first one, and decode reads each. A wire value of two different cases
+/// raises `AmbiguousValue`.
+pub fn[T : Eq, W : Eq + Show] EnumMapping::new(
+  cases : ArrayView[(T, W)],
+) -> EnumMapping[T, W] raise EnumMappingError {
+  for i, entry in cases {
+    for j in 0..<i {
+      guard cases[j].1 != entry.1 || cases[j].0 == entry.0 else {
+        raise AmbiguousValue(value=Show::to_string(entry.1))
+      }
+    }
+  }
+  { cases: ReadOnlyArray::from_array(cases), }
+}
+
+///|
+/// The wire value of `case`.
+fn[T : Eq + Show, W] EnumMapping::wire(
+  self : EnumMapping[T, W],
+  case : T,
+  path : Path,
+) -> W raise CodecError {
+  for entry in self.cases {
+    if entry.0 == case {
+      return entry.1
+    }
+  }
+  raise UnknownEnumValue(path~, value=Show::to_string(case))
+}
+
+///|
 /// An enum as the number of its position in `cases`: the first case is 0, the
 /// second case is 1. This is the default of System.Text.Json for a .NET enum
 /// with no explicit values.
 pub fn[T : Eq + Show] enumeration(cases : Array[T]) -> Codec[T] {
-  enum_numbers(cases.mapi((i, case) => (case, i)))
+  // Each position is a different number, so the mapping is not ambiguous.
+  enum_numbers({
+    cases: ReadOnlyArray::from_array(cases.mapi((i, case) => (case, i))),
+  })
 }
 
 ///|
-/// An enum as the number that `cases` gives for each case. Use it when the .NET
+/// An enum as the number that `mapping` gives for each case. Use it when the .NET
 /// enum has explicit values.
-pub fn[T : Eq + Show] enum_numbers(cases : Array[(T, Int32)]) -> Codec[T] {
-  let cases = ReadOnlyArray::from_array(cases)
+pub fn[T : Eq + Show] enum_numbers(mapping : EnumMapping[T, Int32]) -> Codec[T] {
   Codec::new(
-    encode=(value, path) => {
-      for entry in cases {
-        if entry.0 == value {
-          return Int(entry.1.to_int64())
-        }
-      }
-      raise UnknownEnumValue(path~, value=Show::to_string(value))
-    },
+    encode=(value, path) => Int(mapping.wire(value, path).to_int64()),
     decode=(value, path) => {
       let number = whole_in_range(
         whole_of(value, path),
@@ -162,7 +218,7 @@ pub fn[T : Eq + Show] enum_numbers(cases : Array[(T, Int32)]) -> Codec[T] {
         2147483647L,
         path,
       ).to_int()
-      for entry in cases {
+      for entry in mapping.cases {
         if entry.1 == number {
           return entry.0
         }
@@ -173,54 +229,67 @@ pub fn[T : Eq + Show] enum_numbers(cases : Array[(T, Int32)]) -> Codec[T] {
 }
 
 ///|
-/// An enum as the text that `cases` gives for each case. This is an explicit
-/// choice, as `JsonStringEnumConverter` is in .NET. Decode matches the text with
-/// no regard to case.
-pub fn[T : Eq + Show] enum_names(cases : Array[(T, String)]) -> Codec[T] {
-  let cases = ReadOnlyArray::from_array(cases)
-  Codec::new(
-    encode=(value, path) => {
-      for entry in cases {
-        if entry.0 == value {
-          return String(entry.1)
-        }
+/// An enum as the text that `mapping` gives for each case. This is an explicit
+/// choice, as `JsonStringEnumConverter` is in .NET. Decode looks for an equal
+/// text first, and then matches with no regard to the case of ASCII letters.
+pub fn[T : Eq + Show] enum_names(mapping : EnumMapping[T, String]) -> Codec[T] {
+  Codec::new(encode=(value, path) => String(mapping.wire(value, path)), decode=(
+    value,
+    path,
+  ) => {
+    guard value is String(text) else { raise mismatch(path, String, value) }
+    for entry in mapping.cases {
+      if entry.1 == text {
+        return entry.0
       }
-      raise UnknownEnumValue(path~, value=Show::to_string(value))
-    },
-    decode=(value, path) => {
-      guard value is String(text) else { raise mismatch(path, String, value) }
-      for entry in cases {
-        if entry.1 == text {
-          return entry.0
-        }
+    }
+    let lower = text.to_lower()
+    for entry in mapping.cases {
+      if entry.1.to_lower() == lower {
+        return entry.0
       }
-      let lower = text.to_lower()
-      for entry in cases {
-        if entry.1.to_lower() == lower {
-          return entry.0
-        }
-      }
-      raise UnknownEnumValue(path~, value=text.escape())
-    },
-  )
+    }
+    raise UnknownEnumValue(path~, value=text.escape())
+  })
 }
 
 ///|
-/// The camelCase form of a field name, as the camelCase naming policy of
-/// System.Text.Json writes it: `user_name` gives `userName`, and `UserName`
-/// gives `userName`.
+/// Lower the uppercase ASCII letters at the start of `name`, as the camelCase
+/// policy of System.Text.Json does. The last letter of a run stays when it starts
+/// the next word: `URLValue` gives `urlValue`.
+fn lower_first_word(name : String) -> String {
+  let chars = name.to_array()
+  for i, char in chars {
+    guard char.is_ascii_uppercase() else { break }
+    let starts_word = i > 0 &&
+      i + 1 < chars.length() &&
+      !chars[i + 1].is_ascii_uppercase()
+    guard !starts_word else { break }
+    chars[i] = char.to_ascii_lowercase()
+  }
+  String::from_array(chars)
+}
+
+///|
+/// The camelCase form of a field name. A snake_case name joins its words:
+/// `user_name` gives `userName`. Another name gets the camelCase policy of
+/// System.Text.Json: `UserName` gives `userName`, and `URLValue` gives
+/// `urlValue`. Only ASCII letters change, because the MoonBit core library has no
+/// Unicode case conversion; give the property name for a name that starts with
+/// another letter.
 pub fn camel_case(name : String) -> String {
-  let parts = name.split("_").filter(part => !part.is_empty()).collect()
+  let parts = name
+    .split("_")
+    .filter(part => !part.is_empty())
+    .map(part => part.to_owned())
+    .collect()
   let out = StringBuilder()
   for i, part in parts {
-    let chars = part.iter().collect()
-    for j, char in chars {
-      if j == 0 && i == 0 {
-        out.write_char(char.to_ascii_lowercase())
-      } else if j == 0 {
-        out.write_char(char.to_ascii_uppercase())
-      } else {
-        out.write_char(char)
+    if i == 0 {
+      out.write_string(lower_first_word(part))
+    } else {
+      for j, char in part.to_array() {
+        out.write_char(if j == 0 { char.to_ascii_uppercase() } else { char })
       }
     }
   }

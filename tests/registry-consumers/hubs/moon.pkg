@@ -1,0 +1,6 @@
+import {
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/signalr",
+}
+
+pkgtype(kind: "executable")

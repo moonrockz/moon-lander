@@ -96,8 +96,8 @@ System.Text.Json settings that ASP.NET Core SignalR uses:
 
 | Value | Default | Explicit choice |
 | --- | --- | --- |
-| Record property names | camelCase (`user_name` gives `userName`) | `field(..., property="name")` |
-| Enums | numbers (`enumeration`, `enum_numbers`) | text (`enum_names`) |
+| Record property names | camelCase (`user_name` gives `userName`, `URLValue` gives `urlValue`); only ASCII letters change | `field(..., property="name")` |
+| Enums | numbers (`enumeration`, or `enum_numbers` with an `EnumMapping`) | text (`enum_names` with an `EnumMapping`) |
 | Bytes | Base64 text in JSON | |
 | Timestamps | ISO 8601 text in JSON | |
 | 64-bit integers | numbers from -(2^53 - 1) to 2^53 - 1 (`int64`, `uint64`) | text (`int64_as_text`, `uint64_as_text`) |

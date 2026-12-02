@@ -93,8 +93,8 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:logging-sinks` | Run console, file, drain and signal scenarios in native, Node.js and Bun children, the ESM load, and the isolated logging consumers |
 | `mise run check:config` | Run core/profile acceptance, native/js profile files, and compare complete observations on all four targets |
 | `mise run check:formats` | Verify parser trimming, linked format overrides and leak rejection on all four targets |
-| `mise run check:framework-registry` | Audit all twelve candidate archives and build isolated registry consumers on supported targets |
-| `mise run check:framework-published` | Release-only gate for all twelve public archives and approved checksums |
+| `mise run check:framework-registry` | Audit all fourteen candidate archives and build isolated registry consumers on supported targets |
+| `mise run check:framework-published` | Release-only gate for all fourteen public archives and approved checksums |
 | `mise run check:moonx` | Qualify the optional launcher with the primary stock compiler and a real Node-owned host |
 | `mise run check:moonx-runtime` | Reconstruct and verify frozen source, patches, licenses and provenance |
 | `mise run check:moonx-retained` | Run retained upstream native and Wasm tests sequentially |
@@ -276,14 +276,11 @@ script. Also update the assessed versions above.
   with the System.Text.Json defaults of SignalR, the hub messages and the pure
   protocol state machine on all four targets, the hub server
   (`moonrockz/signalr/server`) on native and on wasm under Moonrun, and the typed
-  client (`moonrockz/signalr/client`) on native and js. It imports no Moon-Lander module and no external module. It
-  stays private until the change `add-signalr-hubs` is complete
-  (`openspec/changes/add-signalr-hubs/`).
+  client (`moonrockz/signalr/client`) on native and js. It imports no Moon-Lander module and no external module.
 - `pkgs/hubs/` contains [`moonrockz/moon-lander-hubs`](pkgs/hubs/README.mbt.md),
   the optional framework module for SignalR hubs: typed handlers of a contract,
   addressing of connections, groups and users, a recorder for unit tests, the
-  groups actor, and a hub server as a host service. It stays private until the
-  change `add-signalr-hubs` is complete.
+  groups actor, and a hub server as a host service.
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.0`. It owns the Moon-Lander landing page and content adapters.
@@ -344,10 +341,10 @@ queries, runtime cell capability inspection, and Ion-backed metadata. See
 [the changelog](CHANGELOG.md) for details and API migration notes.
 
 Release versions are shared across workspace members. The framework modules
-listed above, `moonrockz/notebooks`, `moonrockz/openrpc` and `moonrockz/sigstore`
-are in the publication allowlist and publish to mooncakes.io. The optional
-`moonrockz/moon-lander-moonx` is the eleventh library, and `moonrockz/sigstore`,
-first published in `0.10.0`, is the twelfth. Install a module at an exact version,
+listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` and
+`moonrockz/signalr` are in the publication allowlist of fourteen libraries and publish
+to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` publish for the
+first time with the release after `0.12.0`. Install a module at an exact version,
 for example `moon add moonrockz/moon-lander@0.12.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
@@ -357,7 +354,7 @@ pull request that sets the version with `scripts/versions.mbtx set X.Y.Z` and
 adds the `## X.Y.Z` section to `CHANGELOG.md`. The Release workflow dry-runs
 its checks on that pull request. Merging it to `main` is the owner's approval:
 the workflow then runs the full check, publishes the public modules with the
-`MOONCAKES_USER_TOKEN` organization secret, verifies all twelve published archives against approved checksums, runs isolated
+`MOONCAKES_USER_TOKEN` organization secret, verifies all fourteen published archives against approved checksums, runs isolated
 registry consumers and the format override checks on supported targets, and creates the GitHub
 release. See [the contributing guide](CONTRIBUTING.md).
 

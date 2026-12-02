@@ -13,9 +13,9 @@ groups, connection actors and a hosted service) is in the optional module
 
 | Package | Targets | Contents |
 | --- | --- | --- |
-| `moonrockz/signalr` | wasm, wasm-gc, js, native | Domain types, `HubValue`, `Codec[T]` |
+| `moonrockz/signalr` | wasm, wasm-gc, js, native | Domain types, `HubValue`, `Codec[T]`, hub messages, JSON reader and writer, framing, handshake, negotiate payloads, the protocol state machine, `HubMethod`, `ClientMethod`, `HubContract` |
 
-The protocol messages, the server and the client come in later releases.
+The server and the client packages come in later releases.
 
 ## Domain types
 
@@ -199,3 +199,96 @@ test "64-bit integers stay in the safe range unless they are text" {
 
 An integer codec does not round: it rejects a number with a fraction, and it
 reads `1e2` as 100.
+
+## Protocol core
+
+The protocol core does no I/O. A `ProtocolState` takes one input (the text of
+a transport frame, or a local call) and gives the next state and a list of
+outputs: text to send, a call for the hub, a stream item or a Completion for a
+waiting caller, or a close. The server, the client and the tests run the same
+state machine.
+
+```text
+        text in              local call / cancel / item / completion
+           |                            |
+           v                            v
+   +--------------------------------------------+
+   |  ProtocolState  (framing buffer, handshake, |
+   |  open calls, open streams, used IDs)        |
+   +--------------------------------------------+
+           |            |             |
+       Send(text)   Dispatch(call)  Completed / ItemReceived / Closed
+```
+
+The state machine applies the invocation rules. A peer that breaks one gets a
+Close message that names the fault, and the connection ends. Examples: an
+invocation ID that is in use, a Completion for an unknown ID, a result after
+stream items, or an ID with more than 128 characters. A program fault, such as
+a stream item for a call that is not a stream, raises `UsageError`.
+
+### A typed contract
+
+A `HubContract` holds the hub methods that clients call and the client methods
+that the hub calls. `args0` to `args4` give the positional arguments of a
+method; a call with another number of arguments fails with both numbers. Method
+names are unique in each direction and case-sensitive. `check_call` gives the
+method of a call, or the ASP.NET Core error text for an unknown method or a
+call of the wrong kind.
+
+### An exchange with no socket
+
+A `MemoryPair` connects a client state machine to a server state machine in
+memory. This example runs the handshake, one invocation and its result on all
+four targets with no event loop:
+
+```mbt check
+///|
+test "invoke a hub method through the in-memory pair" {
+  let add : @signalr.HubMethod[(Int32, Int32), Int32] = @signalr.HubMethod::call(
+    @signalr.MethodName::parse("add"),
+    @signalr.args2(@signalr.int(), @signalr.int()),
+    @signalr.int(),
+  )
+  let contract = @signalr.HubContract::new(@signalr.HubName::parse("calc")).server(
+    add,
+  )
+  let (pair, _) = @signalr.MemoryPair::connect()
+  // The client calls add(2, 3).
+  let (pair, _, events) = pair.client_call(
+    Blocking,
+    add.name(),
+    add.arguments().encode((2, 3)),
+  )
+  guard events is [{ role: Server, output: Dispatch(call), }] else {
+    fail("expected one call on the server")
+  }
+  guard contract.check_call(call) is Ok(_) else {
+    fail("expected a known method")
+  }
+  guard call.invocation_id is Some(id) else { fail("expected an ID") }
+  // The hub decodes the arguments and sends the result.
+  let (a, b) = add.arguments().decode(call.arguments)
+  let (_, events) = pair.on_server(state => {
+    state.complete(id, Result(add.result().encode(a + b)))
+  })
+  guard events is [{ role: Client, output: Completed(_, Result(value)), }] else {
+    fail("expected the result on the client")
+  }
+  assert_eq(add.result().decode(value), 5)
+}
+```
+
+### Messages, handshake and negotiate
+
+`HubMessage::parse` reads the seven message types of the JSON hub protocol
+strictly: a missing required field, a field of the wrong type and an unknown
+field are errors. `headers` is accepted on each type except Ping.
+`HubMessage::to_frame` writes the text with the record separator `0x1E`.
+`FrameBuffer` cuts frames into messages and keeps an incomplete message until
+the rest arrives.
+
+`HandshakeRequest`, `HandshakeResponse` and `NegotiateResponse` read and write
+the handshake and the negotiate payloads. The negotiate reader ignores
+properties that it does not know. A negotiate response of version 1 holds a
+`ConnectionToken`; version 0 has no token, so a client connects with the
+connection ID. The debug view of a negotiate result never shows the token.

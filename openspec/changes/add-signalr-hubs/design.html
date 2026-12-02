@@ -233,6 +233,12 @@ types with no lookup by type. MoonBit cannot prove at compile time that every me
 a <code>bind</code> that takes all handlers as one record (the record type must be written by hand for each
 hub, and the check is the same).</p>
 
+<p><strong>Positional arguments (Call, task 2.4):</strong> a plain codec cannot tell one argument that is an
+array from three arguments. So the arguments of a method are an <code>Arguments[A]</code> value from
+<code>args0</code> to <code>args4</code>, for example <code>HubMethod::call(name, args3(room_name, user_name, text), unit())</code>.
+<code>HubContract::check_call</code> gives the method of a call or the ASP.NET Core error text for an unknown
+method or a call of the wrong kind. The protocol state machine and an in-memory <code>MemoryPair</code> are in the
+root package, so the exchange tests run on all four targets.</p>
 <h3 id="proto-1">PROTO-1. A pure protocol state machine (Call)</h3>
 <p>The protocol core does no I/O. A <code>ProtocolState</code> value takes one input (text that arrived, a
 local call, a clock tick) and gives the next state and a list of outputs (text to write, a dispatch to the

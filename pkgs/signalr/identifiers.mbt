@@ -12,6 +12,7 @@ pub(all) enum IdentifierKind {
   UserId
   GroupName
   EndpointPath
+  AccessToken
 }
 
 ///|
@@ -95,6 +96,7 @@ fn kind_label(kind : IdentifierKind) -> String {
     UserId => "user ID"
     GroupName => "group name"
     EndpointPath => "endpoint path"
+    AccessToken => "access token"
   }
 }
 
@@ -541,3 +543,58 @@ pub impl Show for EndpointPath with fn output(self, logger) {
 
 ///|
 pub extend EndpointPath with Show::{output, to_string}
+
+///|
+/// The limit of the length of an access token.
+pub let access_token_length_limit : Int32 = 16384
+
+///|
+/// A bearer access token, for example a JWT. It has 1 to 16384 characters, and
+/// no control or space characters. `Show`, `Debug` and parse errors write
+/// `[REDACTED]`. Only the request that sends the token reads it with `expose`.
+pub struct AccessToken {
+  priv text : String
+}
+
+///|
+/// Parse an access token. A parse error holds `[REDACTED]`, not the text.
+pub fn AccessToken::parse(text : String) -> AccessToken raise IdentifierError {
+  check_text(
+    AccessToken,
+    text,
+    access_token_length_limit,
+    no_space=true,
+    shown=redacted,
+  )
+  { text, }
+}
+
+///|
+/// The token text. Use it only to build the request that sends it.
+pub fn AccessToken::expose(self : AccessToken) -> String {
+  self.text
+}
+
+///|
+pub impl Eq for AccessToken with fn equal(self, other) {
+  self.text == other.text
+}
+
+///|
+pub extend AccessToken with Eq::{equal, not_equal}
+
+///|
+pub impl Show for AccessToken with fn output(_self, logger) {
+  logger.write_string(redacted)
+}
+
+///|
+pub extend AccessToken with Show::{output, to_string}
+
+///|
+pub impl @debug.Debug for AccessToken with fn to_repr(_self) {
+  @debug.Repr(redacted)
+}
+
+///|
+pub extend AccessToken with @debug.Debug::{to_repr}

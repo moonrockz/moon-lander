@@ -3,9 +3,22 @@ package "moonrockz/signalr"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
+pub let access_token_length_limit : Int32
+
+pub fn args0() -> Arguments[Unit]
+
+pub fn[A] args1(Codec[A]) -> Arguments[A]
+
+pub fn[A, B] args2(Codec[A], Codec[B]) -> Arguments[(A, B)]
+
+pub fn[A, B, C] args3(Codec[A], Codec[B], Codec[C]) -> Arguments[(A, B, C)]
+
+pub fn[A, B, C, D] args4(Codec[A], Codec[B], Codec[C], Codec[D]) -> Arguments[(A, B, C, D)]
+
 pub fn[T] array(Codec[T]) -> Codec[Array[T]]
 
 pub fn bool() -> Codec[Bool]
@@ -23,6 +36,8 @@ pub fn[T : Eq + Show] enum_numbers(Array[(T, Int32)]) -> Codec[T]
 pub fn[T : Eq + Show] enumeration(Array[T]) -> Codec[T]
 
 pub fn[R, F] field(String, Codec[F], (R) -> F, property? : String) -> Field[R, F]
+
+pub fn frame(StringView) -> String
 
 pub fn hub_value() -> Codec[HubValue]
 
@@ -51,6 +66,8 @@ pub fn[R, A, B, C, D] record4((A, B, C, D) -> R raise?, Field[R, A], Field[R, B]
 pub fn[R, A, B, C, D, E] record5((A, B, C, D, E) -> R raise?, Field[R, A], Field[R, B], Field[R, C], Field[R, D], Field[R, E]) -> Codec[R]
 
 pub fn[R, A, B, C, D, E, F] record6((A, B, C, D, E, F) -> R raise?, Field[R, A], Field[R, B], Field[R, C], Field[R, D], Field[R, E], Field[R, F]) -> Codec[R]
+
+pub let record_separator : Char
 
 pub fn string() -> Codec[String]
 
@@ -86,6 +103,16 @@ pub fn CodecError::path(Self) -> Path
 pub fn CodecError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror ContractError {
+  DuplicateHubMethod(MethodName)
+  DuplicateClientMethod(MethodName)
+}
+pub fn ContractError::equal(Self, Self) -> Bool
+pub fn ContractError::message(Self) -> String
+pub fn ContractError::not_equal(Self, Self) -> Bool
+pub fn ContractError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror HubValueError {
   DuplicateKey(key~ : String)
   NotFinite(value~ : Double)
@@ -104,6 +131,31 @@ pub fn IdentifierError::message(Self) -> String
 pub fn IdentifierError::not_equal(Self, Self) -> Bool
 pub fn IdentifierError::to_repr(Self) -> @debug.Repr
 
+#derive(@debug.Debug)
+pub suberror ProtocolError {
+  InvalidJson(detail~ : String)
+  NotAnObject
+  MissingField(field~ : String)
+  WrongFieldType(field~ : String, expected~ : String)
+  UnknownField(field~ : String)
+  UnsupportedMessageType(message_type~ : Int32)
+  BadIdentifier(field~ : String, error~ : IdentifierError)
+  NumberOutOfRange(text~ : String)
+  ResultAndError(invocation_id~ : InvocationId)
+  InvocationIdInUse(invocation_id~ : InvocationId)
+  StreamIdInUse(stream_id~ : StreamId)
+  UnknownInvocation(invocation_id~ : InvocationId)
+  StreamItemForInvocation(invocation_id~ : InvocationId)
+  ResultAfterStreamItems(invocation_id~ : InvocationId)
+  MessageBeforeHandshake
+  UnexpectedMessage(message_type~ : Int32)
+}
+pub fn ProtocolError::equal(Self, Self) -> Bool
+pub fn ProtocolError::message(Self) -> String
+pub fn ProtocolError::not_equal(Self, Self) -> Bool
+pub fn ProtocolError::to_repr(Self) -> @debug.Repr
+pub impl Eq for ProtocolError
+
 #derive(Eq, @debug.Debug)
 pub suberror TimestampError {
   InvalidTimestamp(input~ : String, rule~ : TimestampRule)
@@ -113,7 +165,110 @@ pub fn TimestampError::message(Self) -> String
 pub fn TimestampError::not_equal(Self, Self) -> Bool
 pub fn TimestampError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub suberror UsageError {
+  NotOpen
+  UnknownCall(invocation_id~ : InvocationId)
+  NotAStream(invocation_id~ : InvocationId)
+  ResultForStream(invocation_id~ : InvocationId)
+  UnknownInvocation(invocation_id~ : InvocationId)
+  UnknownStream(stream_id~ : StreamId)
+  StreamFromServer
+}
+pub fn UsageError::equal(Self, Self) -> Bool
+pub fn UsageError::not_equal(Self, Self) -> Bool
+pub fn UsageError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
+pub struct AccessToken {
+  // private fields
+}
+pub fn AccessToken::equal(Self, Self) -> Bool
+pub fn AccessToken::expose(Self) -> String
+pub fn AccessToken::not_equal(Self, Self) -> Bool
+pub fn AccessToken::output(Self, &Logger) -> Unit
+pub fn AccessToken::parse(String) -> Self raise IdentifierError
+pub fn AccessToken::to_repr(Self) -> @debug.Repr
+pub fn AccessToken::to_string(Self) -> String
+pub impl Eq for AccessToken
+pub impl Show for AccessToken
+pub impl @debug.Debug for AccessToken
+
+pub struct Arguments[A] {
+  // private fields
+}
+pub fn[A] Arguments::count(Self[A]) -> Int32
+pub fn[A] Arguments::decode(Self[A], ReadOnlyArray[HubValue]) -> A raise CodecError
+pub fn[A] Arguments::encode(Self[A], A) -> Array[HubValue] raise CodecError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AvailableTransport {
+  transport : TransportKind
+  formats : ReadOnlyArray[TransferFormat]
+}
+pub fn AvailableTransport::equal(Self, Self) -> Bool
+pub fn AvailableTransport::not_equal(Self, Self) -> Bool
+pub fn AvailableTransport::to_repr(Self) -> @debug.Repr
+pub fn AvailableTransport::websockets() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Call {
+  invocation_id : InvocationId?
+  kind : CallKind
+  target : MethodName
+  arguments : ReadOnlyArray[HubValue]
+  stream_ids : ReadOnlyArray[StreamId]
+  headers : Headers
+}
+pub fn Call::equal(Self, Self) -> Bool
+pub fn Call::not_equal(Self, Self) -> Bool
+pub fn Call::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CallKind {
+  Single
+  Stream
+}
+pub fn CallKind::equal(Self, Self) -> Bool
+pub fn CallKind::not_equal(Self, Self) -> Bool
+pub fn CallKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CallMode {
+  Blocking
+  NonBlocking
+  Streaming
+}
+pub fn CallMode::equal(Self, Self) -> Bool
+pub fn CallMode::not_equal(Self, Self) -> Bool
+pub fn CallMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CancelInvocation {
+  invocation_id : InvocationId
+  headers : Headers
+}
+pub fn CancelInvocation::equal(Self, Self) -> Bool
+pub fn CancelInvocation::not_equal(Self, Self) -> Bool
+pub fn CancelInvocation::to_repr(Self) -> @debug.Repr
+
+pub struct ClientMethod[A] {
+  // private fields
+}
+pub fn[A] ClientMethod::arguments(Self[A]) -> Arguments[A]
+pub fn[A] ClientMethod::name(Self[A]) -> MethodName
+pub fn[A] ClientMethod::new(MethodName, Arguments[A]) -> Self[A]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Close {
+  error : String?
+  allow_reconnect : Bool
+  headers : Headers
+}
+pub fn Close::equal(Self, Self) -> Bool
+pub fn Close::not_equal(Self, Self) -> Bool
+pub fn Close::to_repr(Self) -> @debug.Repr
+
 pub struct Codec[T] {
   // private fields
 }
@@ -122,6 +277,16 @@ pub fn[T] Codec::encode(Self[T], T, path? : Path) -> HubValue raise CodecError
 pub fn[A, B] Codec::map(Self[A], (A) -> B, (B) -> A) -> Self[B]
 pub fn[T] Codec::new(encode~ : (T, Path) -> HubValue raise CodecError, decode~ : (HubValue, Path) -> T raise CodecError) -> Self[T]
 pub fn[A, B] Codec::parse(Self[A], (A) -> B raise?, (B) -> A) -> Self[B]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Completion {
+  invocation_id : InvocationId
+  outcome : Outcome
+  headers : Headers
+}
+pub fn Completion::equal(Self, Self) -> Bool
+pub fn Completion::not_equal(Self, Self) -> Bool
+pub fn Completion::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct ConnectionId {
@@ -169,6 +334,15 @@ pub fn EndpointPath::to_repr(Self) -> @debug.Repr
 pub fn EndpointPath::to_string(Self) -> String
 pub impl Show for EndpointPath
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Event {
+  role : Role
+  output : Output
+}
+pub fn Event::equal(Self, Self) -> Bool
+pub fn Event::not_equal(Self, Self) -> Bool
+pub fn Event::to_repr(Self) -> @debug.Repr
+
 pub struct Field[R, F] {
   // private fields
 }
@@ -187,6 +361,17 @@ pub fn FiniteDouble::parse(Double) -> Self raise HubValueError
 pub fn FiniteDouble::to_repr(Self) -> @debug.Repr
 pub fn FiniteDouble::value(Self) -> Double
 
+#derive(Eq, @debug.Debug)
+pub struct FrameBuffer {
+  // private fields
+}
+pub fn FrameBuffer::empty() -> Self
+pub fn FrameBuffer::equal(Self, Self) -> Bool
+pub fn FrameBuffer::not_equal(Self, Self) -> Bool
+pub fn FrameBuffer::pending_length(Self) -> Int32
+pub fn FrameBuffer::push(Self, StringView) -> (Self, Array[String])
+pub fn FrameBuffer::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct GroupName {
   // private fields
@@ -200,6 +385,56 @@ pub fn GroupName::parse(String) -> Self raise IdentifierError
 pub fn GroupName::to_repr(Self) -> @debug.Repr
 pub fn GroupName::to_string(Self) -> String
 pub impl Show for GroupName
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HandshakeRequest {
+  protocol : String
+  version : Int32
+}
+pub fn HandshakeRequest::equal(Self, Self) -> Bool
+pub fn HandshakeRequest::json() -> Self
+pub fn HandshakeRequest::not_equal(Self, Self) -> Bool
+pub fn HandshakeRequest::parse(StringView) -> Self raise ProtocolError
+pub fn HandshakeRequest::to_frame(Self) -> String
+pub fn HandshakeRequest::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HandshakeResponse {
+  Accepted
+  Refused(String)
+}
+pub fn HandshakeResponse::equal(Self, Self) -> Bool
+pub fn HandshakeResponse::for_request(HandshakeRequest) -> Self
+pub fn HandshakeResponse::not_equal(Self, Self) -> Bool
+pub fn HandshakeResponse::parse(StringView) -> Self raise ProtocolError
+pub fn HandshakeResponse::to_frame(Self) -> String
+pub fn HandshakeResponse::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Headers {
+  // private fields
+}
+pub fn Headers::empty() -> Self
+pub fn Headers::equal(Self, Self) -> Bool
+pub fn Headers::get(Self, String) -> String?
+pub fn Headers::hash(Self) -> Int32
+pub fn Headers::hash_combine(Self, Hasher) -> Unit
+pub fn Headers::is_empty(Self) -> Bool
+pub fn Headers::iter(Self) -> Iter[(String, String)]
+pub fn Headers::new(ArrayView[(String, String)]) -> Self raise HubValueError
+pub fn Headers::not_equal(Self, Self) -> Bool
+pub fn Headers::to_repr(Self) -> @debug.Repr
+
+pub struct HubContract {
+  // private fields
+}
+pub fn HubContract::check_call(Self, Call) -> Result[MethodInfo, String]
+pub fn[A] HubContract::client(Self, ClientMethod[A]) -> Self raise ContractError
+pub fn HubContract::client_methods(Self) -> Array[MethodInfo]
+pub fn HubContract::hub_methods(Self) -> Array[MethodInfo]
+pub fn HubContract::name(Self) -> HubName
+pub fn HubContract::new(HubName) -> Self
+pub fn[A, R] HubContract::server(Self, HubMethod[A, R]) -> Self raise ContractError
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct HubMap {
@@ -218,6 +453,34 @@ pub fn HubMap::length(Self) -> Int32
 pub fn HubMap::new(ArrayView[(String, HubValue)]) -> Self raise HubValueError
 pub fn HubMap::not_equal(Self, Self) -> Bool
 pub fn HubMap::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HubMessage {
+  Invocation(Invocation)
+  StreamItem(StreamItem)
+  Completion(Completion)
+  StreamInvocation(StreamInvocation)
+  CancelInvocation(CancelInvocation)
+  Ping
+  Close(Close)
+}
+pub fn HubMessage::equal(Self, Self) -> Bool
+pub fn HubMessage::message_type(Self) -> Int32
+pub fn HubMessage::not_equal(Self, Self) -> Bool
+pub fn HubMessage::parse(StringView) -> Self raise ProtocolError
+pub fn HubMessage::to_frame(Self) -> String
+pub fn HubMessage::to_json_text(Self) -> String
+pub fn HubMessage::to_repr(Self) -> @debug.Repr
+
+pub struct HubMethod[A, R] {
+  // private fields
+}
+pub fn[A, R] HubMethod::arguments(Self[A, R]) -> Arguments[A]
+pub fn[A, R] HubMethod::call(MethodName, Arguments[A], Codec[R]) -> Self[A, R]
+pub fn[A, R] HubMethod::kind(Self[A, R]) -> CallKind
+pub fn[A, R] HubMethod::name(Self[A, R]) -> MethodName
+pub fn[A, R] HubMethod::result(Self[A, R]) -> Codec[R]
+pub fn[A, R] HubMethod::stream(MethodName, Arguments[A], Codec[R]) -> Self[A, R]
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct HubName {
@@ -248,10 +511,14 @@ pub(all) enum HubValue {
 }
 pub fn HubValue::array(ArrayView[Self]) -> Self
 pub fn HubValue::equal(Self, Self) -> Bool
+pub fn HubValue::from_json(@json.Json) -> Self raise ProtocolError
 pub fn HubValue::hash(Self) -> Int32
 pub fn HubValue::hash_combine(Self, Hasher) -> Unit
 pub fn HubValue::kind(Self) -> ValueKind
 pub fn HubValue::not_equal(Self, Self) -> Bool
+pub fn HubValue::parse_json(StringView) -> Self raise ProtocolError
+pub fn HubValue::to_json(Self) -> @json.Json
+pub fn HubValue::to_json_text(Self) -> String
 pub fn HubValue::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
@@ -265,6 +532,7 @@ pub(all) enum IdentifierKind {
   UserId
   GroupName
   EndpointPath
+  AccessToken
 }
 pub fn IdentifierKind::equal(Self, Self) -> Bool
 pub fn IdentifierKind::not_equal(Self, Self) -> Bool
@@ -283,6 +551,18 @@ pub fn IdentifierRule::equal(Self, Self) -> Bool
 pub fn IdentifierRule::not_equal(Self, Self) -> Bool
 pub fn IdentifierRule::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Invocation {
+  invocation_id : InvocationId?
+  target : MethodName
+  arguments : ReadOnlyArray[HubValue]
+  stream_ids : ReadOnlyArray[StreamId]
+  headers : Headers
+}
+pub fn Invocation::equal(Self, Self) -> Bool
+pub fn Invocation::not_equal(Self, Self) -> Bool
+pub fn Invocation::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct InvocationId {
   // private fields
@@ -298,6 +578,35 @@ pub fn InvocationId::to_repr(Self) -> @debug.Repr
 pub fn InvocationId::to_string(Self) -> String
 pub impl Show for InvocationId
 
+#derive(Eq, @debug.Debug)
+pub(all) struct Invoked {
+  invocation_id : InvocationId?
+  stream_ids : ReadOnlyArray[StreamId]
+}
+pub fn Invoked::equal(Self, Self) -> Bool
+pub fn Invoked::not_equal(Self, Self) -> Bool
+pub fn Invoked::to_repr(Self) -> @debug.Repr
+
+pub struct MemoryPair {
+  // private fields
+}
+pub fn MemoryPair::client_call(Self, CallMode, MethodName, ArrayView[HubValue], uploads? : Int32) -> (Self, Invoked, Array[Event]) raise UsageError
+pub fn MemoryPair::client_state(Self) -> ProtocolState
+pub fn MemoryPair::connect() -> (Self, Array[Event])
+pub fn MemoryPair::on_client(Self, (ProtocolState) -> (ProtocolState, Array[Output]) raise) -> (Self, Array[Event]) raise
+pub fn MemoryPair::on_server(Self, (ProtocolState) -> (ProtocolState, Array[Output]) raise) -> (Self, Array[Event]) raise
+pub fn MemoryPair::server_state(Self) -> ProtocolState
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MethodInfo {
+  name : MethodName
+  kind : CallKind
+  parameters : Int32
+}
+pub fn MethodInfo::equal(Self, Self) -> Bool
+pub fn MethodInfo::not_equal(Self, Self) -> Bool
+pub fn MethodInfo::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct MethodName {
   // private fields
@@ -311,6 +620,66 @@ pub fn MethodName::parse(String) -> Self raise IdentifierError
 pub fn MethodName::to_repr(Self) -> @debug.Repr
 pub fn MethodName::to_string(Self) -> String
 pub impl Show for MethodName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NegotiateResponse {
+  Connection(NegotiatedConnection)
+  Redirect(url~ : String, access_token~ : AccessToken?)
+  Refused(String)
+}
+pub fn NegotiateResponse::equal(Self, Self) -> Bool
+pub fn NegotiateResponse::not_equal(Self, Self) -> Bool
+pub fn NegotiateResponse::parse(StringView) -> Self raise ProtocolError
+pub fn NegotiateResponse::to_json_text(Self) -> String
+pub fn NegotiateResponse::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NegotiatedConnection {
+  connection_id : ConnectionId
+  token : NegotiatedToken
+  transports : ReadOnlyArray[AvailableTransport]
+}
+pub fn NegotiatedConnection::equal(Self, Self) -> Bool
+pub fn NegotiatedConnection::negotiate_version(Self) -> Int32
+pub fn NegotiatedConnection::not_equal(Self, Self) -> Bool
+pub fn NegotiatedConnection::to_repr(Self) -> @debug.Repr
+pub fn NegotiatedConnection::transport_id(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NegotiatedToken {
+  Version0
+  Token(version~ : Int32, token~ : ConnectionToken)
+}
+pub fn NegotiatedToken::equal(Self, Self) -> Bool
+pub fn NegotiatedToken::not_equal(Self, Self) -> Bool
+pub fn NegotiatedToken::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Outcome {
+  NoResult
+  Result(HubValue)
+  Error(String)
+}
+pub fn Outcome::equal(Self, Self) -> Bool
+pub fn Outcome::not_equal(Self, Self) -> Bool
+pub fn Outcome::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Output {
+  Send(String)
+  HandshakeCompleted
+  HandshakeFailed(String)
+  Dispatch(Call)
+  ItemReceived(InvocationId, HubValue)
+  Completed(InvocationId, Outcome)
+  UploadItem(StreamId, HubValue)
+  UploadEnded(StreamId, String?)
+  CancelRequested(InvocationId)
+  CloseReceived(Close)
+  Violation(ProtocolError)
+  Closed
+}
+pub fn Output::to_repr(Self) -> @debug.Repr
 
 #derive(Eq)
 pub struct Path {
@@ -328,6 +697,35 @@ pub fn Path::to_string(Self) -> String
 pub impl Show for Path
 pub impl @debug.Debug for Path
 
+pub struct ProtocolState {
+  // private fields
+}
+pub fn ProtocolState::call(Self, CallMode, MethodName, ArrayView[HubValue], uploads? : Int32, headers? : Headers) -> (Self, Invoked, Array[Output]) raise UsageError
+pub fn ProtocolState::cancel(Self, InvocationId) -> (Self, Array[Output]) raise UsageError
+pub fn ProtocolState::client() -> (Self, Array[Output])
+pub fn ProtocolState::close(Self, error? : String, allow_reconnect? : Bool) -> (Self, Array[Output])
+pub fn ProtocolState::complete(Self, InvocationId, Outcome) -> (Self, Array[Output]) raise UsageError
+pub fn ProtocolState::end_upload(Self, StreamId, error? : String) -> (Self, Array[Output]) raise UsageError
+pub fn ProtocolState::is_closed(Self) -> Bool
+pub fn ProtocolState::is_open(Self) -> Bool
+pub fn ProtocolState::open_calls(Self) -> Int32
+pub fn ProtocolState::pending_calls(Self) -> Int32
+pub fn ProtocolState::ping(Self) -> (Self, Array[Output]) raise UsageError
+pub fn ProtocolState::receive(Self, StringView) -> (Self, Array[Output])
+pub fn ProtocolState::role(Self) -> Role
+pub fn ProtocolState::send_item(Self, InvocationId, HubValue) -> (Self, Array[Output]) raise UsageError
+pub fn ProtocolState::server() -> Self
+pub fn ProtocolState::upload_item(Self, StreamId, HubValue) -> (Self, Array[Output]) raise UsageError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Role {
+  Client
+  Server
+}
+pub fn Role::equal(Self, Self) -> Bool
+pub fn Role::not_equal(Self, Self) -> Bool
+pub fn Role::to_repr(Self) -> @debug.Repr
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct StreamId {
   // private fields
@@ -342,6 +740,28 @@ pub fn StreamId::parse(String) -> Self raise IdentifierError
 pub fn StreamId::to_repr(Self) -> @debug.Repr
 pub fn StreamId::to_string(Self) -> String
 pub impl Show for StreamId
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StreamInvocation {
+  invocation_id : InvocationId
+  target : MethodName
+  arguments : ReadOnlyArray[HubValue]
+  stream_ids : ReadOnlyArray[StreamId]
+  headers : Headers
+}
+pub fn StreamInvocation::equal(Self, Self) -> Bool
+pub fn StreamInvocation::not_equal(Self, Self) -> Bool
+pub fn StreamInvocation::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StreamItem {
+  invocation_id : InvocationId
+  item : HubValue
+  headers : Headers
+}
+pub fn StreamItem::equal(Self, Self) -> Bool
+pub fn StreamItem::not_equal(Self, Self) -> Bool
+pub fn StreamItem::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TextFormat {
@@ -398,6 +818,29 @@ pub(all) enum TimestampRule {
 pub fn TimestampRule::equal(Self, Self) -> Bool
 pub fn TimestampRule::not_equal(Self, Self) -> Bool
 pub fn TimestampRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransferFormat {
+  Text
+  Binary
+  Other(String)
+}
+pub fn TransferFormat::equal(Self, Self) -> Bool
+pub fn TransferFormat::name(Self) -> String
+pub fn TransferFormat::not_equal(Self, Self) -> Bool
+pub fn TransferFormat::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransportKind {
+  WebSockets
+  ServerSentEvents
+  LongPolling
+  Other(String)
+}
+pub fn TransportKind::equal(Self, Self) -> Bool
+pub fn TransportKind::name(Self) -> String
+pub fn TransportKind::not_equal(Self, Self) -> Bool
+pub fn TransportKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct UserId {

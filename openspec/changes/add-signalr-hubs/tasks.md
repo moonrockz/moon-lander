@@ -18,11 +18,11 @@ Bead: lander-oyb.1
 
 Bead: lander-oyb.2
 
-- [ ] 2.1 Add the message types 1 to 7, the JSON reader and writer with strict fields and headers, and the record separator framing; verify the scenarios of "Record separator framing", "Message types", "Strict message fields" and "Completion holds a result or an error" on all four targets
-- [ ] 2.2 Add the handshake and the negotiate payloads, with the connection token as a private value; verify the handshake scenarios, the version 1, redirect, error and unknown-property cases, and that a debug view of a negotiate result hides the token
-- [ ] 2.3 Add the pure protocol state machine (PROTO-1) with the invocation, stream, upload-stream and cancellation rules and the ID length limit (PROTO-2); verify each scenario of "Invocation identifiers", "Invocation state rules", "Streaming invocations", "Upload streams" and "Cancellation" as a unit test with no transport
-- [ ] 2.4 Add `HubMethod`, `ClientMethod` and `HubContract` with the duplicate-name check, and an in-memory transport pair; verify a full invoke, stream and cancel exchange between a client and a server state machine on all four targets with no event loop
-- [ ] 2.5 Document the protocol core with a runnable in-memory example; verify it runs on all four targets
+- [x] 2.1 Add the message types 1 to 7, the JSON reader and writer with strict fields and headers, and the record separator framing; verify the scenarios of "Record separator framing", "Message types", "Strict message fields" and "Completion holds a result or an error" on all four targets
+- [x] 2.2 Add the handshake and the negotiate payloads, with the connection token as a private value; verify the handshake scenarios, the version 1, redirect, error and unknown-property cases, and that a debug view of a negotiate result hides the token
+- [x] 2.3 Add the pure protocol state machine (PROTO-1) with the invocation, stream, upload-stream and cancellation rules and the ID length limit (PROTO-2); verify each scenario of "Invocation identifiers", "Invocation state rules", "Streaming invocations", "Upload streams" and "Cancellation" as a unit test with no transport
+- [x] 2.4 Add `HubMethod`, `ClientMethod` and `HubContract` with the duplicate-name check, and an in-memory transport pair; verify a full invoke, stream and cancel exchange between a client and a server state machine on all four targets with no event loop
+- [x] 2.5 Document the protocol core with a runnable in-memory example; verify it runs on all four targets
 
 ## 3. Server
 

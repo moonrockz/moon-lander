@@ -57,6 +57,12 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   nothing, and covers only open, send, receive and close. `scripts/build-websocket-adapter.mbtx`
   bundles it with Bun; `mise run check:websocket-adapter` rejects a stale bundle. Use
   `moonbitlang/core/async/http` for all HTTP requests of the client.
+- The C# programs in `tests/signalr-dotnet` are private fixtures of the SignalR compatibility
+  suite. They never publish, and no other C# code may enter the repository. mise pins their SDKs,
+  `global.json` names the first one, and their packages are exact pins with lock files. Keep their
+  hub and scenarios equal to `tests/signalr-contract` and `tests/signalr-scenarios`. The drivers
+  for `@microsoft/signalr` are in `tests/signalr-js`. `scripts/check-signalr.mbtx` owns all process
+  lifecycle; run `mise run check:signalr` after a change of `pkgs/signalr` or `pkgs/hubs`.
 - Native signal handlers in `pkgs/hosting/console` use a C stub
   (`signal_stub.c`, a `native-stub`), because `moonbitlang/core/async` gives no SIGQUIT,
   no signal identity and no handler that runs during code that never yields. The

@@ -343,6 +343,36 @@ jobs:
       - name: Check portability and signals of the Moonrun driver
         run: mise run check:moonrun-host
 
+  # The SignalR compatibility suite with real ASP.NET Core hubs, .NET clients and
+  # @microsoft/signalr, and the smoke test of the js client in Chromium. The suite sends POSIX
+  # signals, so the windows job runs only the native unit tests of the SignalR packages.
+  signalr:
+    name: SignalR compatibility (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Install pinned tools
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          dotnet: 'true'
+      - name: Run the compatibility matrix
+        run: mise run check:signalr
+      - name: Install Chromium for the js client
+        working-directory: tests/signalr-js
+        run: |
+          bun install --frozen-lockfile
+          bunx playwright install chromium
+      - name: Run the js client in Node.js, Bun and Chromium
+        run: mise run check:signalr-smoke
+
   # The docs site. It runs on each pull request with no path filter, because a path-filtered
   # required check stays pending on other pull requests. It builds the site and does not deploy it.
   site:
@@ -359,7 +389,17 @@ jobs:
     timeout-minutes: 5
     if: always()
     needs:
-      [lint, test, test-native-zig, cross-build, test-scripts, browser, windows, node-adapter-macos, moonrun-host, site]
+      - lint
+      - test
+      - test-native-zig
+      - cross-build
+      - test-scripts
+      - browser
+      - windows
+      - node-adapter-macos
+      - moonrun-host
+      - signalr
+      - site
     steps:
       - name: Require every job to succeed
         env:

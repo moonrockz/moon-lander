@@ -42,13 +42,28 @@ pub struct HubScope {
 /// Run `body` with a place for hub servers. When `body` ends, each server that
 /// still runs is ended at once; the stop hook of the service did the graceful
 /// drain before that.
+///
+/// A cancellation of the calling task does not reach the servers before `body`
+/// ends. The Moonrun driver gives a signal as a cancellation of the root task, and
+/// the stop hook needs the running server for the drain.
 pub async fn[X] with_hubs(body : async (HubScope) -> X) -> X {
   let result : Ref[X?] = Ref(None)
-  @actors.scope(scope => {
-    @async.with_task_group(group => {
-      result.val = Some(body({ group, scope, }))
-      group.return_immediately()
+  let opened : @async.Queue[HubScope] = @async.Queue(kind=Unbounded)
+  let finished : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  @async.with_task_group(outer => {
+    outer.spawn_bg(() => {
+      @async.protect_from_cancel(() => {
+        @actors.scope(scope => {
+          @async.with_task_group(group => {
+            opened.put({ group, scope, })
+            finished.get()
+            group.return_immediately()
+          })
+        })
+      })
     })
+    defer ignore(finished.try_put(()) catch { _ => false })
+    result.val = Some(body(opened.get()))
   })
   result.val.unwrap()
 }

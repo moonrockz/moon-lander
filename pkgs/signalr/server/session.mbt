@@ -231,12 +231,14 @@ fn Session::start_call(self : Session, call : @signalr.Call) -> Unit {
 }
 
 ///|
-/// The last step of a drain: close when no call waits or runs.
+/// The last step of a drain: close when no call waits or runs. The Close message
+/// permits a reconnect, so a client with automatic reconnect comes back after a
+/// restart of the server, as with ASP.NET Core (design SRV-4).
 async fn Session::close_when_idle(self : Session) -> Unit {
   if self.draining is Some(_) &&
     self.waiting.is_empty() &&
     self.running.is_empty() {
-    self.close(ServerStopped)
+    self.close(ServerStopped, allow_reconnect=true)
   }
 }
 
@@ -372,7 +374,7 @@ async fn Session::tick(self : Session) -> Unit {
     }
     self.running.clear()
     self.waiting.clear()
-    self.close(ServerStopped)
+    self.close(ServerStopped, allow_reconnect=true)
     return
   }
   match self.timers.action(now) {
@@ -387,6 +389,7 @@ async fn Session::tick(self : Session) -> Unit {
       self.close(
         TimedOut,
         error="Client timeout elapsed without receiving a message from the client.",
+        allow_reconnect=true,
       )
     HandshakeTimedOut => self.close(HandshakeTimedOut)
   }

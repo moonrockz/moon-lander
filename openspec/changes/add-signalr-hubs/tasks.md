@@ -52,7 +52,7 @@ Bead: lander-oyb.5
 - [x] 5.1 Add the module `moonrockz/moon-lander-hubs` in `pkgs/hubs`, register it in `moon.work` and the version script, keep it private until group 8, add its dependency rules to `scripts/validate-packages.mbtx`, and update the module list in AGENTS.md and README.md; verify the scenarios of the `framework-modules` delta with `mise run validate` and its script tests
 - [x] 5.2 Add the handler binding with the missing-handler check (CON-1), `Target` addressing values, hub errors for clients and the recording hub context; verify a handler unit test that reads its targets with no connection, and the scenarios of "Complete handler binding", "Invalid arguments" and "Hub errors for clients"
 - [x] 5.3 Add the runtime with one connection actor, the groups actor, bounded outgoing queues, calls to one client with a result and the connection lifecycle (HUB-1, HUB-2); verify the addressing, group, order, slow-connection and lifecycle scenarios on native and wasm
-- [ ] 5.4 Add the hosted service in `moon-lander-hubs/hosting` (HUB-3); verify the stop-request and port-in-use scenarios on native, and on wasm under `moonx` after `add-hosting-moonrun-driver` lands
+- [x] 5.4 Add the hosted service in `moon-lander-hubs/hosting` (HUB-3); verify the stop-request and port-in-use scenarios on native, and on wasm under `moonx` after `add-hosting-moonrun-driver` lands
 - [x] 5.5 Write `pkgs/hubs/README.mbt.md` with the chat example; verify the examples run with `mise run test`
 
 ## 6. Authentication
@@ -60,19 +60,19 @@ Bead: lander-oyb.5
 Bead: lander-oyb.6
 
 - [x] 6.1 Add credentials from the bearer header and `access_token` with the header first, the injected authenticator, `Identity` and `401` and `403` replies (AUTH-1); verify the scenarios of "Credentials from the request", "Injected authenticator" and "Identity and user ID"
-- [ ] 6.2 Add method policies and the hub policy; verify the refused-method and refused-connection scenarios, also from the client of group 4
-- [ ] 6.3 Add token redaction in request logs, errors and debug views on server and client; verify the request-log scenario and a test that no log line holds a token
-- [ ] 6.4 Document authentication and the `access_token` exposure; verify the example authenticator compiles
+- [x] 6.2 Add method policies and the hub policy; verify the refused-method and refused-connection scenarios, also from the client of group 4
+- [x] 6.3 Add token redaction in request logs, errors and debug views on server and client; verify the request-log scenario and a test that no log line holds a token
+- [x] 6.4 Document authentication and the `access_token` exposure; verify the example authenticator compiles
 
 ## 7. Compatibility suite
 
 Bead: lander-oyb.7
 
-- [ ] 7.1 Pin `dotnet = ["11.0.100", "10.0.403"]` through `core:dotnet` and add `global.json` with SDK 11.0.100 (QUAL-2); verify `mise install` gives both runtimes and that `check:signalr` fails on SDK drift
-- [ ] 7.2 Add the C# hub and client fixtures for `net10.0` and `net11.0` under `tests/signalr-dotnet` as private test code, and the AGENTS.md rule for them; verify each runs on its own runtime with `DOTNET_ROLL_FORWARD=Disable`
-- [ ] 7.3 Add the scenario list as data in `tests/signalr-scenarios` with the lowest .NET version of each scenario, and the drivers for the MoonBit client, the .NET client and `@microsoft/signalr` 10.x and 11.x on Node.js and Bun; verify each driver runs every scenario ID that the list gives it
-- [ ] 7.4 Add `scripts/check-signalr.mbtx` and `mise run check:signalr` with the full matrix of QUAL-1, including the server under `moonx`; verify that every supported pair passes, that a missing pair fails, and that a forced scenario failure exits nonzero and names the pair and the scenario
-- [ ] 7.5 Record in design.html the answers to the open questions (Close on a graceful stop, ID form), and update SRV-2 and SRV-4 if ASP.NET differs; verify the matching scenarios pass
+- [x] 7.1 Pin `dotnet = ["11.0.100", "10.0.403"]` through `core:dotnet` and add `global.json` with SDK 11.0.100 (QUAL-2); verify `mise install` gives both runtimes and that `check:signalr` fails on SDK drift
+- [x] 7.2 Add the C# hub and client fixtures for `net10.0` and `net11.0` under `tests/signalr-dotnet` as private test code, and the AGENTS.md rule for them; verify each runs on its own runtime with `DOTNET_ROLL_FORWARD=Disable`
+- [x] 7.3 Add the scenario list as data in `tests/signalr-scenarios` with the lowest .NET version of each scenario, and the drivers for the MoonBit client, the .NET client and `@microsoft/signalr` 10.x and 11.x on Node.js and Bun; verify each driver runs every scenario ID that the list gives it
+- [x] 7.4 Add `scripts/check-signalr.mbtx` and `mise run check:signalr` with the full matrix of QUAL-1, including the server under `moonx`; verify that every supported pair passes, that a missing pair fails, and that a forced scenario failure exits nonzero and names the pair and the scenario
+- [x] 7.5 Record in design.html the answers to the open questions (Close on a graceful stop, ID form), and update SRV-2 and SRV-4 if ASP.NET differs; verify the matching scenarios pass
 - [ ] 7.6 Add the CI job for `check:signalr` on Linux and macOS (QUAL-3); verify it runs on the pull request and that `ci-ok` depends on it
 
 ## 8. Publication and integration

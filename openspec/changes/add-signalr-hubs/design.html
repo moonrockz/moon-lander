@@ -306,6 +306,20 @@ always sent as its message, as ASP.NET does. The drain order is in
 holds no error. Whether it permits a reconnect is checked against ASP.NET in the fixtures (see
 <a href="#open-questions">Open questions</a>).</p>
 
+<p><strong>Measured against ASP.NET Core 11 (task 7.5):</strong></p>
+<table>
+<thead><tr><th>Case</th><th>ASP.NET Core</th><th>Moon-Lander server</th></tr></thead>
+<tbody>
+<tr><td>Graceful stop</td><td>No Close message, WebSocket code 1006</td><td>Close with no error that permits a reconnect</td></tr>
+<tr><td>Client timeout</td><td>Close with an error that permits a reconnect; the time starts with the first Ping</td><td>The same Close; the time starts with the handshake</td></tr>
+<tr><td>Protocol error</td><td>Close with a generic error that permits a reconnect</td><td>Close that names the fault and permits no reconnect (signalr-protocol, "Close message")</td></tr>
+<tr><td>Cancelled stream</td><td>Completion with no error</td><td>The same</td></tr>
+<tr><td>Cancelled call with one result (.NET 11)</td><td>Completion with the generic error</td><td>Completion with the error <code>Invocation canceled by the client.</code></td></tr>
+<tr><td>Unknown method</td><td><code>Failed to invoke 'x' due to an error on the server. HubException: Method does not exist.</code></td><td><code>Unknown hub method 'x'</code></td></tr>
+<tr><td>Method with no result</td><td>Completion with <code>"result":null</code></td><td>Completion with no result</td></tr>
+</tbody>
+</table>
+
 <h3 id="hub-1">HUB-1. One event loop for each connection, one actor for the groups (Call; revised in task 5.3)</h3>
 <p>The first version of this decision gave each connection an actor in <code>moon-lander-hubs</code>. The session of
 <code>moonrockz/signalr/server</code> already handles every event of its connection in one loop with one queue, and it
@@ -346,6 +360,13 @@ name and the address. Its <code>stop</code> hook runs the drain inside the shutd
 native this uses the console driver. On wasm it needs the Moonrun driver of
 <code>add-hosting-moonrun-driver</code>, so the wasm part of task group 5 waits for that change.</p>
 
+<p><strong>Scope of the server tasks (task 5.4):</strong> a host has no place for a task that outlives a hook, so the
+program runs its host inside <code>with_hubs</code>, which owns the tasks and the groups actor of the hub servers. The
+Moonrun driver gives a signal as a cancellation of the root task. This cancellation must not reach the server before the
+stop hook has drained it, so <code>with_hubs</code> holds the server tasks in a task that is protected from cancellation
+until the host run ends. <code>tests/signalr-hub-program</code> runs under <code>moonrun --policy</code>, the runtime and
+policy engine of <code>moonx</code>.</p>
+
 <h3 id="auth-1">AUTH-1. An injected authenticator (Owner, 2026-12-01; Call: details)</h3>
 <p>The program gives <code>(Credentials) -&gt; Identity raise AuthRejected</code>. <code>Credentials</code> holds the token
 from the bearer header, or from <code>access_token</code> when the header is absent. The server calls it on
@@ -379,8 +400,9 @@ hub, from the <code>ClientMethod</code> values of the contract.</p>
 <table>
 <thead><tr><th>Folder</th><th>Contents</th></tr></thead>
 <tbody>
-<tr><td><code>tests/signalr-scenarios</code></td><td>The scenario list as MoonBit data: ID, roles, lowest .NET version. The runner writes it as JSON for the other drivers.</td></tr>
-<tr><td><code>tests/signalr-hub-program</code></td><td>The chat hub as a MoonBit program, built native and for <code>moonx</code>.</td></tr>
+<tr><td><code>tests/signalr-scenarios</code></td><td>The scenario list as MoonBit data: the ID, and what a partner needs. The program writes it as JSON for the task script.</td></tr>
+<tr><td><code>tests/signalr-contract</code></td><td>The typed contract that the MoonBit hub and client programs share.</td></tr>
+<tr><td><code>tests/signalr-hub-program</code></td><td>The hub as a hosted MoonBit program: the console driver on native, the Moonrun driver on wasm.</td></tr>
 <tr><td><code>tests/signalr-client-program</code></td><td>The MoonBit client driver, native and js.</td></tr>
 <tr><td><code>tests/signalr-dotnet/Hub</code>, <code>Client</code></td><td>C# fixtures, multi-target <code>net10.0;net11.0</code>, not published.</td></tr>
 <tr><td><code>tests/signalr-js</code></td><td><code>@microsoft/signalr</code> 10.x and 11.x drivers for Node.js and Bun.</td></tr>
@@ -389,12 +411,21 @@ hub, from the <code>ClientMethod</code> values of the contract.</p>
 <p><code>scripts/check-signalr.mbtx</code> starts each server, runs each client driver with the scenario IDs for
 its pair, and fails when a pair runs no scenario or a scenario fails. Process lifecycle stays in the
 MoonBit task script, as AGENTS.md requires.</p>
+<p><strong>Result (task 7.4, 2026-12-01):</strong> 24 pairs pass. The list has the scenarios of the spec and also
+<code>client-result</code> (a hub asks one client for a typed result) and <code>server-stop</code>. Two scenarios do not
+run on every pair: <code>regular-cancel</code> needs .NET 11, and <code>@microsoft/signalr</code> 10.x and 11.x have no
+call for it; <code>server-stop</code> needs a Moon-Lander server, because ASP.NET Core sends no Close message when it
+stops. The suite also sends SIGINT and SIGTERM to the MoonBit hub while a stock client is connected. This leg found
+that a signal under Moonrun cancelled the server tasks before the drain (see <a href="#hub-3">HUB-3</a>).</p>
 
 <h3 id="qual-2">QUAL-2. .NET through mise with no roll forward (Owner, 2026-12-01)</h3>
 <p><code>.config/mise/config.toml</code> pins <code>dotnet = ["11.0.100", "10.0.403"]</code> through <code>core:dotnet</code>,
 which installs the SDKs and their runtimes side by side. <code>global.json</code> pins SDK 11.0.100. The task
-runs each fixture with <code>DOTNET_ROLL_FORWARD=Disable</code>, so the <code>net10.0</code> build runs on a .NET 10
-runtime. dotnetup is in public preview with no pinned download; look at it again at general availability.</p>
+runs each fixture with <code>DOTNET_ROLL_FORWARD=LatestPatch</code>, so the <code>net10.0</code> build runs on the latest
+installed .NET 10 patch and never on .NET 11. <code>Disable</code> needs the exact runtime 10.0.0, which the SDK 10.0.403
+does not install. The suite reads the runtime version of each fixture and fails for another major version. The .NET
+client packages are exact pins of patched versions (10.0.14 and 11.0.0), with lock files. CI installs the SDKs only in
+the job of this suite. dotnetup is in public preview with no pinned download; look at it again at general availability.</p>
 
 <h3 id="qual-3">QUAL-3. CI placement (Call)</h3>
 <p>A new CI job runs <code>mise run check:signalr</code> on Linux and macOS. The pure packages run in the existing
@@ -423,10 +454,11 @@ remove the modules from <code>moon.work</code> and the publication allowlist.</p
 
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li>Does ASP.NET Core permit a reconnect in the Close message that it sends on a graceful server stop? The
-  group 7 fixtures record the answer, and <a href="#srv-4">SRV-4</a> follows it. The specs do not depend on it.</li>
-<li>Which Base64 form does ASP.NET use for connection IDs and tokens, and does any client depend on it? Clients
-  treat them as opaque, so this is a detail of <a href="#srv-2">SRV-2</a>.</li>
+<li>Answered (task 7.5): ASP.NET Core 11 sends no Close message on a graceful stop. It ends the WebSocket with the
+  code 1006, and a client with automatic reconnect connects again. A Close message that permits no reconnect would stop
+  such a client, so <a href="#srv-4">SRV-4</a> permits it.</li>
+<li>Answered (task 7.5): ASP.NET Core writes connection IDs and tokens as Base64url text of 22 characters with no
+  padding, as <a href="#srv-2">SRV-2</a> does. No client depends on the form.</li>
 </ul>
 
 </main>

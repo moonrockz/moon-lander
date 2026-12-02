@@ -150,3 +150,51 @@ async test "an error of the body closes the connection and is raised" {
     assert_eq(closes, [{ error: None, allow_reconnect: false, }])
   })
 }
+
+///|
+/// `sum` adds the items of an upload stream to its argument.
+let sum : @signalr.HubMethod[Int32, Int32] = @signalr.HubMethod::call(
+  name("sum"),
+  @signalr.args1(@signalr.int()),
+  @signalr.int(),
+)
+
+///|
+async test "an upload stream of 500 items, and one that fails" {
+  let contract = @signalr.HubContract::new(@signalr.HubName::parse("test")).server(
+    sum,
+  )
+  let service = @server.HubService::new(contract, invoke=(connection, call) => {
+    let mut total = sum.arguments().decode(call.arguments)
+    while connection.read_upload(call.stream_ids[0]) is Some(item) {
+      total += @signalr.int().decode(item)
+    }
+    Some(sum.result().encode(total))
+  })
+  let server = @server.Server::bind(
+    "127.0.0.1:0",
+    @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
+    service,
+  )
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => server.run())
+    @client.connect("http://\{server.address()}/test", connection => {
+      let numbers = @client.Upload::new(@signalr.int(), emit => {
+        for n in 1..<=500 {
+          emit(n)
+        }
+      })
+      assert_eq(connection.invoke(sum, 7, uploads=[numbers]), 125257)
+      let broken = @client.Upload::new(@signalr.int(), emit => {
+        emit(1)
+        raise @signalr.HubError("no more numbers")
+      })
+      let text = connection.invoke(sum, 0, uploads=[broken]).to_string() catch {
+          @signalr.HubError(text) => text
+          error => raise error
+        }
+      assert_eq(text, "no more numbers")
+    })
+    group.return_immediately()
+  })
+}

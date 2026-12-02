@@ -1,0 +1,674 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/semaphore",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+/// The SignalR compatibility suite (openspec add-signalr-hubs, group 7, design QUAL-1).
+///
+/// The suite runs one scenario list on each pair of a Moon-Lander side and a supported partner:
+///
+/// - servers: the MoonBit hub program on native and on wasm under Moonrun with a policy that permits
+///   only its bind addresses, and the ASP.NET Core hub on .NET 10 and .NET 11;
+/// - clients: the Moon-Lander client on native, in Node.js and in Bun, the .NET client on .NET 10 and
+///   .NET 11, and `@microsoft/signalr` 10.x and 11.x in Node.js and in Bun.
+///
+/// Each pair gets a fresh server and runs every scenario that both sides support. Then the suite sends
+/// SIGINT and SIGTERM to the MoonBit hub program while a stock client is connected. The suite fails
+/// when a scenario fails or does not run, when a pair has no scenario, when a .NET fixture runs on
+/// another runtime, and when `global.json` and the mise pin name different SDKs. Each failure names
+/// the pair and the scenario.
+///
+/// Usage: `mise run check:signalr`, or `moonx scripts/toolchain.mbtx scripts/check-signalr.mbtx`.
+/// `--pair <text>` runs only the pairs whose name holds the text. `--scenario <id>` adds a scenario
+/// ID to each pair; an unknown ID shows how a failure looks.
+
+///|
+#derive(Eq)
+priv enum ServerKind {
+  MoonNative
+  MoonWasm
+  DotNet(Int32)
+}
+
+///|
+fn ServerKind::name(self : ServerKind) -> String {
+  match self {
+    MoonNative => "Moon-Lander server native"
+    MoonWasm => "Moon-Lander server wasm"
+    DotNet(version) => "ASP.NET Core .NET \{version}"
+  }
+}
+
+///|
+#derive(Eq)
+priv enum ClientKind {
+  MoonNative
+  /// The js build of the Moon-Lander client in this runtime.
+  MoonJs(String)
+  DotNet(Int32)
+  /// `@microsoft/signalr` of this major version in this runtime.
+  Stock(Int32, String)
+}
+
+///|
+fn ClientKind::name(self : ClientKind) -> String {
+  match self {
+    MoonNative => "Moon-Lander client native"
+    MoonJs(runtime) => "Moon-Lander client \{runtime}"
+    DotNet(version) => ".NET \{version} client"
+    Stock(version, runtime) => "@microsoft/signalr \{version} \{runtime}"
+  }
+}
+
+///|
+#derive(Eq)
+priv struct Pair {
+  client : ClientKind
+  server : ServerKind
+}
+
+///|
+fn Pair::name(self : Pair) -> String {
+  "\{self.client.name()} -> \{self.server.name()}"
+}
+
+///|
+let servers : Array[ServerKind] = [MoonNative, MoonWasm, DotNet(10), DotNet(11)]
+
+///|
+let clients : Array[ClientKind] = [
+  MoonNative,
+  MoonJs("node"),
+  MoonJs("bun"),
+  DotNet(10),
+  DotNet(11),
+  Stock(10, "node"),
+  Stock(10, "bun"),
+  Stock(11, "node"),
+  Stock(11, "bun"),
+]
+
+///|
+/// Every pair with a Moon-Lander side (signalr-compatibility, the matrix).
+fn matrix() -> Array[Pair] {
+  let pairs = []
+  for server in servers {
+    for client in clients {
+      let ours = server is (MoonNative | MoonWasm) ||
+        client is (MoonNative | MoonJs(_))
+      if ours {
+        pairs.push({ client, server, })
+      }
+    }
+  }
+  pairs
+}
+
+///|
+#derive(Eq, Debug)
+priv struct Scenario {
+  id : String
+  lowest_dotnet : Int32
+  moon_lander_server : Bool
+}
+
+///|
+/// The scenario list that `tests/signalr-scenarios` writes.
+fn parse_scenarios(text : String) -> Array[Scenario] raise {
+  guard @json.parse(text) is Array(items) else {
+    fail("the scenario list is not an array")
+  }
+  items.map(item => {
+    guard item
+      is Object(
+        {
+          "id": String(id),
+          "lowestDotNet": Number(lowest, ..),
+          "moonLanderServer": moon,
+          ..
+        },
+      ) else {
+      fail("not a scenario: \{item.stringify()}")
+    }
+    { id, lowest_dotnet: lowest.to_int(), moon_lander_server: moon is True, }
+  })
+}
+
+///|
+/// Why a pair cannot run a scenario, or `None` when both sides support it.
+fn unsupported(pair : Pair, scenario : Scenario) -> String? {
+  if scenario.moon_lander_server && pair.server is DotNet(_) {
+    return Some("ASP.NET Core does not support it")
+  }
+  if pair.server is DotNet(version) && version < scenario.lowest_dotnet {
+    return Some(".NET \{version} does not support it")
+  }
+  if pair.client is DotNet(version) && version < scenario.lowest_dotnet {
+    return Some(".NET \{version} does not support it")
+  }
+  if pair.client is Stock(_) && scenario.lowest_dotnet >= 11 {
+    return Some("@microsoft/signalr has no call for it")
+  }
+  None
+}
+
+///|
+/// The failures of one pair: each scenario of `expected` that has no `pass` line in `output`. A pair
+/// with no scenario is a failure too.
+fn failures(
+  pair : Pair,
+  expected : Array[String],
+  output : String,
+) -> Array[String] {
+  guard !expected.is_empty() else {
+    return ["\{pair.name()}: the pair ran no scenario"]
+  }
+  let lines = output
+    .split("\n")
+    .map(line => line.trim(chars="\r").to_owned())
+    .collect()
+  let found = []
+  for id in expected {
+    guard !lines.contains("pass \{id}") else { continue }
+    let reason = match
+      lines.iter().find_first(line => line.has_prefix("fail \{id}: ")) {
+      Some(line) => line["fail \{id}: ".length():].to_owned()
+      None => "the scenario did not run"
+    }
+    found.push("\{pair.name()}: \{id}: \{reason}")
+  }
+  found
+}
+
+///|
+/// An error text when the SDK of `global.json` is not the first .NET SDK of the mise configuration.
+fn sdk_drift(global : String, mise : String) -> String? raise {
+  guard @json.parse(global)
+    is Object({ "sdk": Object({ "version": String(sdk), .. }), .. }) else {
+    fail("global.json names no SDK version")
+  }
+  for line in mise.split("\n") {
+    if line.has_prefix("dotnet = [") {
+      let pin = line.split("\"").map(part => part.to_owned()).collect()[1]
+      return if pin == sdk {
+        None
+      } else {
+        Some("global.json names the .NET SDK \{sdk}, but mise pins \{pin}")
+      }
+    }
+  }
+  Some("global.json names the .NET SDK \{sdk}, but mise pins no .NET SDK")
+}
+
+///|
+let native_build : String = "_build/native/debug/build/moonrockz/moon-lander-tests"
+
+///|
+let hub_wasm : String = "_build/wasm/debug/build/moonrockz/moon-lander-tests/signalr-hub-program/signalr-hub-program.wasm"
+
+///|
+let client_js : String = "_build/js/debug/build/moonrockz/moon-lander-tests/signalr-client-program/signalr-client-program.js"
+
+///|
+fn fail_with(message : String) -> Unit {
+  println("❌ \{message}")
+  @env.exit(1)
+}
+
+///|
+/// The .NET fixtures run on the latest patch of their own runtime, and send no telemetry.
+let dotnet_env : Map[String, String] = {
+  "DOTNET_ROLL_FORWARD": "LatestPatch",
+  "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+  "DOTNET_NOLOGO": "1",
+}
+
+///|
+async fn must(command : String, args : Array[String]) -> String {
+  let (code, out, err) = @process.collect_output(
+    command,
+    args,
+    extra_env=dotnet_env,
+  )
+  guard code == 0 else {
+    println(out.text() + err.text())
+    fail_with("\{command} \{args.join(" ")} failed with exit code \{code}")
+    ""
+  }
+  out.text()
+}
+
+///|
+/// The command of a server, and the URLs of its hub and of its hub with short timeouts.
+async fn server_command(
+  server : ServerKind,
+  port : Int32,
+  dir : String,
+) -> (String, Array[String], String, String) {
+  let first = "127.0.0.1:\{port}"
+  let second = "127.0.0.1:\{port + 1}"
+  let hub = "http://\{first}/scenarios"
+  match server {
+    MoonNative =>
+      (
+        "\{native_build}/signalr-hub-program/signalr-hub-program.exe",
+        [first, second],
+        hub,
+        "http://\{second}/scenarios",
+      )
+    MoonWasm => {
+      let policy = "\{dir}/policy-\{port}.json"
+      @fs.write_file(
+        policy,
+        "{ \"net\": { \"bind\": [\"\{first}\", \"\{second}\"] } }\n",
+      )
+      (
+        "moonrun",
+        ["--policy", policy, hub_wasm, first, second],
+        hub,
+        "http://\{second}/scenarios",
+      )
+    }
+    DotNet(version) =>
+      (
+        "dotnet",
+        [
+          "tests/signalr-dotnet/Hub/bin/Debug/net\{version}.0/Hub.dll",
+          port.to_string(),
+        ],
+        hub,
+        "http://\{first}/short",
+      )
+  }
+}
+
+///|
+/// The command of a client without the arguments of the run.
+fn client_command(client : ClientKind) -> (String, Array[String]) {
+  match client {
+    MoonNative =>
+      ("\{native_build}/signalr-client-program/signalr-client-program.exe", [])
+    MoonJs(runtime) => (runtime, [client_js])
+    DotNet(version) =>
+      (
+        "dotnet",
+        ["tests/signalr-dotnet/Client/bin/Debug/net\{version}.0/Client.dll"],
+      )
+    Stock(version, runtime) =>
+      (runtime, ["tests/signalr-js/client.mjs", "signalr-\{version}"])
+  }
+}
+
+///|
+/// Wait until the server answers a negotiate request. Gives the version of the .NET runtime for an
+/// ASP.NET Core server, and an empty text for another one, or `None` when it does not start.
+async fn wait_ready(hub : String) -> String? {
+  let origin = hub.replace(old="/scenarios", new="")
+  let probe = "const r=await fetch('\{hub}/negotiate?negotiateVersion=1',{method:'POST'}).catch(()=>null);" +
+    "if(!r?.ok)process.exit(1);" +
+    "const v=await fetch('\{origin}/runtime');process.stdout.write(v.ok?await v.text():'');"
+  for _ in 0..<60 {
+    let (code, out, _) = @process.collect_output("node", [
+      "--input-type=module", "-e", probe,
+    ])
+    if code == 0 {
+      return Some(out.text())
+    }
+    @async.sleep(250)
+  }
+  None
+}
+
+///|
+/// Run `body` with a server, and stop the server at its end.
+async fn with_server(
+  server : ServerKind,
+  port : Int32,
+  dir : String,
+  body : async (@process.Process, String, String, String) -> Unit,
+) -> String? {
+  let (command, args, hub, short) = server_command(server, port, dir)
+  let problem : Ref[String?] = Ref(None)
+  @async.with_task_group(group => {
+    let child = @process.spawn(
+      group,
+      command,
+      args,
+      extra_env=dotnet_env,
+      no_wait=true,
+    )
+    match wait_ready(hub) {
+      Some(runtime) => body(child, hub, short, runtime)
+      None => problem.val = Some("the server did not start")
+    }
+    child.cancel()
+    group.return_immediately(())
+  })
+  problem.val
+}
+
+///|
+/// Run the scenarios of one pair. Gives the failures.
+async fn run_pair(
+  pair : Pair,
+  scenarios : Array[Scenario],
+  extra : Array[String],
+  port : Int32,
+  dir : String,
+) -> Array[String] {
+  let skipped = []
+  let expected = []
+  for scenario in scenarios {
+    match unsupported(pair, scenario) {
+      Some(reason) => skipped.push("\{scenario.id} (\{reason})")
+      None => expected.push(scenario.id)
+    }
+  }
+  expected.append(extra)
+  let found = []
+  let problem = with_server(pair.server, port, dir, (child, hub, short, runtime) => {
+    let peer = match pair.server {
+      MoonNative | MoonWasm => "moon-lander"
+      DotNet(version) => "net\{version}"
+    }
+    if pair.server is DotNet(version) && !runtime.has_prefix("\{version}.") {
+      found.push("\{pair.name()}: the server runs on .NET \{runtime}")
+    }
+    let (command, args) = client_command(pair.client)
+    let (_, out, err) = @process.collect_output(
+      command,
+      [..args, hub, short, peer, "run-\{port}", ..expected],
+      extra_env=dotnet_env,
+    )
+    let output = out.text()
+    if pair.client is DotNet(version) &&
+      !output.has_prefix("runtime \{version}.") {
+      found.push("\{pair.name()}: the client does not run on .NET \{version}")
+    }
+    let failed = failures(pair, expected, output)
+    if !failed.is_empty() && !err.text().is_empty() {
+      println(err.text())
+    }
+    found.append(failed)
+    // The last scenario stopped a Moon-Lander server.
+    if pair.server is (MoonNative | MoonWasm) &&
+      expected.contains("server-stop") &&
+      failed.is_empty() {
+      let code = child.wait()
+      if code != 0 {
+        found.push(
+          "\{pair.name()}: server-stop: the server ended with code \{code}",
+        )
+      }
+    }
+  })
+  if problem is Some(text) {
+    found.push("\{pair.name()}: \{text}")
+  }
+  if found.is_empty() {
+    let note = if skipped.is_empty() {
+      ""
+    } else {
+      "; not run: \{skipped.join(", ")}"
+    }
+    println("✅ \{pair.name()}: \{expected.length()} scenarios\{note}")
+  }
+  found
+}
+
+///|
+/// Send `signal` to a Moon-Lander server while a stock client is connected. The client must get a
+/// Close message with no error that permits a reconnect, and the server must end with `status`: an
+/// exit code, or `-n` for the signal `n`.
+async fn run_signal(
+  server : ServerKind,
+  signal : String,
+  status : Int32,
+  port : Int32,
+  dir : String,
+) -> Array[String] {
+  let label = "\{server.name()} gets SIG\{signal}"
+  let found = []
+  let problem = with_server(server, port, dir, (child, hub, _, _) => {
+    @async.with_task_group(group => {
+      let (reader, output) = @process.read_from_process()
+      let client = @process.spawn(
+        group,
+        "node",
+        ["tests/signalr-js/hold.mjs", hub],
+        stdout=output,
+        no_wait=true,
+      )
+      output.close()
+      let next = () => {
+        @async.with_timeout_opt(15000, () => reader.read_until("\n"))
+        .unwrap_or(None)
+        .unwrap_or("no line")
+      }
+      let first = next()
+      if first == "connected" {
+        ignore(@process.run("kill", ["-" + signal, child.pid.to_string()]))
+        let last = next()
+        if last != "reconnecting" {
+          found.push("\{label}: the client wrote '\{last}'")
+        }
+        let code = child.wait()
+        if code != status {
+          found.push(
+            "\{label}: the server ended with \{code}, expected \{status}",
+          )
+        }
+      } else {
+        found.push("\{label}: the client wrote '\{first}'")
+      }
+      client.cancel()
+      reader.close()
+      group.return_immediately(())
+    })
+  })
+  if problem is Some(text) {
+    found.push("\{label}: \{text}")
+  }
+  if found.is_empty() {
+    println(
+      "✅ \{label}: the stock client reconnects, and the server ends with \{status}",
+    )
+  }
+  found
+}
+
+///|
+/// The values after each `name` in `args`.
+fn option_values(args : Array[String], name : String) -> Array[String] {
+  let found = []
+  for i in 0..<args.length() {
+    if args[i] == name && i + 1 < args.length() {
+      found.push(args[i + 1])
+    }
+  }
+  found
+}
+
+///|
+async fn main {
+  let args = @env.args()
+  let drift = sdk_drift(
+    @fs.read_file("global.json").text(),
+    @fs.read_file(".config/mise/config.toml").text(),
+  )
+  if drift is Some(text) {
+    fail_with(text)
+  }
+  println("🔨 Building the hub programs and the clients...")
+  for
+    build in [
+      ("signalr-hub-program", "native"),
+      ("signalr-hub-program", "wasm"),
+      ("signalr-client-program", "native"),
+      ("signalr-client-program", "js"),
+    ] {
+    ignore(must("moon", ["build", "tests/\{build.0}", "--target", build.1]))
+  }
+  for project in ["Hub", "Client"] {
+    ignore(
+      must("dotnet", [
+        "build",
+        "tests/signalr-dotnet/\{project}",
+        "-p:RestoreLockedMode=true",
+      ]),
+    )
+  }
+  ignore(
+    must("bun", ["install", "--frozen-lockfile", "--cwd", "tests/signalr-js"]),
+  )
+  let scenarios = parse_scenarios(
+    must("moon", ["run", "tests/signalr-scenarios", "--target", "native"]),
+  )
+  let only = option_values(args, "--pair")
+  let extra = option_values(args, "--scenario")
+  let pairs = matrix().filter(pair => {
+    only.is_empty() || only.any(text => pair.name().contains(text))
+  })
+  guard !pairs.is_empty() else {
+    fail_with("no pair matches \{only.join(", ")}")
+    return
+  }
+  let dir = @fs.tmpdir(prefix="signalr-check")
+  defer @fs.rmdir(dir, recursive=true)
+  let found = []
+  // Four pairs at the same time, each with its own ports.
+  let room = @semaphore.Semaphore(4)
+  @async.with_task_group(group => {
+    for i, pair in pairs {
+      group.spawn_bg(() => {
+        room.acquire()
+        defer room.release()
+        let failed = run_pair(pair, scenarios, extra, 5300 + 2 * i, dir)
+        found.append(failed)
+      })
+    }
+  })
+  if only.is_empty() {
+    // Moonrun ends the process by the signal itself (moonrun-host-driver).
+    for
+      i, leg in [
+        (ServerKind::MoonNative, "INT", 130),
+        (MoonNative, "TERM", 143),
+        (MoonWasm, "INT", -2),
+        (MoonWasm, "TERM", -15),
+      ] {
+      found.append(run_signal(leg.0, leg.1, leg.2, 5400 + 2 * i, dir))
+    }
+  }
+  if !found.is_empty() {
+    for text in found {
+      println("❌ \{text}")
+    }
+    fail_with(
+      "The SignalR compatibility suite found \{found.length()} failures.",
+    )
+  }
+  println("✅ \{pairs.length()} pairs passed.")
+}
+
+///|
+test "the matrix has each pair with a Moon-Lander side, and no other pair" {
+  let pairs = matrix()
+  // Nine clients on two Moon-Lander servers, and three Moon-Lander clients on two
+  // ASP.NET Core servers.
+  assert_eq(pairs.length(), 24)
+  assert_false(pairs.contains({ client: DotNet(11), server: DotNet(10), }))
+  assert_false(
+    pairs.contains({ client: Stock(11, "bun"), server: DotNet(11), }),
+  )
+  assert_true(pairs.contains({ client: MoonJs("bun"), server: DotNet(10), }))
+}
+
+///|
+test "a pair runs each scenario that both sides support" {
+  let regular = {
+    id: "regular-cancel",
+    lowest_dotnet: 11,
+    moon_lander_server: false,
+  }
+  let stop = { id: "server-stop", lowest_dotnet: 10, moon_lander_server: true, }
+  let reason = (client : ClientKind, server : ServerKind, scenario : Scenario) => {
+    unsupported({ client, server, }, scenario)
+  }
+  assert_eq(
+    reason(MoonNative, DotNet(10), regular),
+    Some(".NET 10 does not support it"),
+  )
+  assert_eq(reason(MoonNative, DotNet(11), regular), None)
+  assert_eq(reason(MoonJs("node"), MoonWasm, regular), None)
+  assert_eq(
+    reason(DotNet(10), MoonNative, regular),
+    Some(".NET 10 does not support it"),
+  )
+  assert_eq(reason(DotNet(11), MoonNative, regular), None)
+  assert_true(reason(Stock(11, "node"), MoonNative, regular) is Some(_))
+  assert_true(reason(MoonNative, DotNet(11), stop) is Some(_))
+  assert_eq(reason(Stock(10, "bun"), MoonWasm, stop), None)
+}
+
+///|
+test "a failure names the pair and the scenario" {
+  let pair = { client: DotNet(11), server: MoonWasm, }
+  let name = ".NET 11 client -> Moon-Lander server wasm"
+  assert_eq(
+    failures(
+      pair,
+      ["invoke", "group"],
+      "runtime 11.0.0\r\npass invoke\r\npass group\r\n",
+    ),
+    [],
+  )
+  assert_eq(
+    failures(
+      pair,
+      ["invoke", "group", "user"],
+      "pass invoke\nfail group: found 1, expected 2\n",
+    ),
+    [
+      "\{name}: group: found 1, expected 2",
+      "\{name}: user: the scenario did not run",
+    ],
+  )
+  assert_eq(failures(pair, [], ""), ["\{name}: the pair ran no scenario"])
+}
+
+///|
+test "the scenario list has the fields of the suite" {
+  assert_eq(
+    parse_scenarios(
+      "[{\"id\":\"invoke\",\"lowestDotNet\":10,\"moonLanderServer\":false},{\"id\":\"server-stop\",\"lowestDotNet\":10,\"moonLanderServer\":true}]",
+    ),
+    [
+      { id: "invoke", lowest_dotnet: 10, moon_lander_server: false, },
+      { id: "server-stop", lowest_dotnet: 10, moon_lander_server: true, },
+    ],
+  )
+}
+
+///|
+test "SDK drift names both versions" {
+  let global = "{\"sdk\":{\"version\":\"11.0.100\",\"rollForward\":\"disable\"}}"
+  assert_eq(
+    sdk_drift(global, "[tools]\ndotnet = [\"11.0.100\", \"10.0.403\"]\n"),
+    None,
+  )
+  assert_eq(
+    sdk_drift(global, "dotnet = [\"11.0.101\", \"10.0.403\"]\n"),
+    Some("global.json names the .NET SDK 11.0.100, but mise pins 11.0.101"),
+  )
+  assert_true(
+    sdk_drift(global, "[tools]\n") is Some(text) && text.contains("11.0.100"),
+  )
+}

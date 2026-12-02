@@ -1,0 +1,4 @@
+import {
+  "moonrockz/signalr",
+  "moonbitlang/core/debug",
+}

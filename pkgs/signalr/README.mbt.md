@@ -233,8 +233,8 @@ A `HubContract` holds the hub methods that clients call and the client methods
 that the hub calls. `args0` to `args4` give the positional arguments of a
 method; a call with another number of arguments fails with both numbers. Method
 names are unique in each direction and case-sensitive. `check_call` gives the
-method of a call, or the ASP.NET Core error text for an unknown method or a
-call of the wrong kind.
+method of a call, or an error text for an unknown method or a call of the wrong
+kind.
 
 ### An exchange with no socket
 
@@ -356,7 +356,8 @@ The timers are the pure value `KeepAlive`, which takes the time as an input, so
 tests check each timeout with no real clock. `Server::stop` refuses new
 connections and calls, waits for the open calls until the drain time limit,
 sends a Close message to each connection and gives a `DrainReport` with the
-number of calls that it cancelled.
+number of calls that it cancelled. The Close message has no error and permits a
+reconnect, so a client with automatic reconnect comes back after a restart.
 
 ### Under Moonrun with a policy
 

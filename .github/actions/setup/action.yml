@@ -6,10 +6,20 @@ inputs:
     description: Token for mise to query GitHub releases without rate limits.
     required: false
     default: ''
+  dotnet:
+    description: Install the .NET SDKs. Only the SignalR compatibility suite needs them.
+    required: false
+    default: 'false'
 
 runs:
   using: composite
   steps:
+    # `mise run` installs each missing tool, so the setting must stay for the later steps.
+    - name: Skip the .NET SDKs
+      if: inputs.dotnet != 'true'
+      shell: bash
+      run: echo "MISE_DISABLE_TOOLS=${MISE_DISABLE_TOOLS:+$MISE_DISABLE_TOOLS,}dotnet" >> "$GITHUB_ENV"
+
     - name: Install mise and pinned tools
       if: runner.os != 'Windows'
       shell: bash

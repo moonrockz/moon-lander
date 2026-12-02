@@ -1,0 +1,20 @@
+import {
+  "moonrockz/moon-lander-tests/signalr-contract" @contract,
+  "moonrockz/signalr",
+  "moonrockz/signalr/client",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+}
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/env",
+}
+
+supported_targets = "native+js"
+
+pkgtype(kind: "executable")
+
+options(
+  targets: { "host.native.mbt": [ "native" ], "host.js.mbt": [ "js" ] },
+)

@@ -258,7 +258,7 @@ pub fn HubContract::client_methods(self : HubContract) -> Array[MethodInfo] {
 ///|
 /// The hub method of a call, or the error text for the Completion when the
 /// call does not fit the contract: an unknown method, or a call of the wrong
-/// kind. The texts are the texts of ASP.NET Core.
+/// kind. The texts for the wrong kind are the texts of ASP.NET Core.
 pub fn HubContract::check_call(
   self : HubContract,
   call : Call,

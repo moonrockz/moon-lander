@@ -25,6 +25,14 @@ pub fn ServerError::message(self : ServerError) -> String {
 }
 
 ///|
+pub impl Show for ServerError with fn output(self, logger) {
+  logger.write_string(self.message())
+}
+
+///|
+pub extend ServerError with Show::{output, to_string}
+
+///|
 /// The source of random bytes for connection IDs and tokens (design SRV-2).
 pub struct Entropy {
   priv bytes : (Int32) -> Bytes?

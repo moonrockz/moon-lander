@@ -130,7 +130,10 @@ pub(all) suberror HubError {
 }
 pub fn HubError::equal(Self, Self) -> Bool
 pub fn HubError::not_equal(Self, Self) -> Bool
+pub fn HubError::output(Self, &Logger) -> Unit
 pub fn HubError::to_repr(Self) -> @debug.Repr
+pub fn HubError::to_string(Self) -> String
+pub impl Show for HubError
 
 #derive(Eq, @debug.Debug)
 pub suberror HubValueError {

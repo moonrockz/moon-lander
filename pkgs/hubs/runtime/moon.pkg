@@ -17,6 +17,17 @@ import {
   "moonbitlang/core/encoding/utf8",
 } for "test"
 
+// The client runs on native and js, so its test is for native only.
+
+#cfg(target="native")
+import {
+  "moonrockz/signalr/client",
+} for "test"
+
 // The server of `moonrockz/signalr` runs on these targets.
 
 supported_targets = "native+wasm"
+
+options(
+  targets: { "policy_native_test.mbt": [ "native" ] },
+)

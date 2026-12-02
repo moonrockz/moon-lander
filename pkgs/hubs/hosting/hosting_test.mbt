@@ -22,12 +22,15 @@ fn echo_hub(log : Array[String]) -> @hubs.Hub raise {
 async fn run_host(
   address : String,
   log : Array[String],
-  command : async (@hubs_hosting.HostedHub, @hosting.Context[Unit]) -> Unit,
+  command : async (@hubs_hosting.HostedHub, @lander_hosting.Context[Unit]) -> Unit,
   logger? : &@logging.Logger,
-) -> @hosting.RunOutcome {
+) -> @lander_hosting.RunOutcome {
   @hubs_hosting.with_hubs(hubs => {
     let hosted : Ref[@hubs_hosting.HostedHub?] = Ref(None)
-    let host = @hosting.builder(@lander_core.AppName::parse("hub-host"), [])
+    let host = @lander_hosting.builder(
+        @lander_core.AppName::parse("hub-host"),
+        [],
+      )
       |> @hubs_hosting.hub_service(
         hubs,
         "hub",
@@ -37,8 +40,8 @@ async fn run_host(
         logger?,
         started=hub => hosted.val = Some(hub),
       )
-      |> @hosting.build(_ => ())
-    @hosting.run(host, context => command(hosted.val.unwrap(), context))
+      |> @lander_hosting.build(_ => ())
+    @lander_hosting.run(host, context => command(hosted.val.unwrap(), context))
   })
 }
 
@@ -73,10 +76,10 @@ async test "a stop request closes each client and runs each disconnect handler" 
     context.lifetime.stop_application()
   })
   assert_true(outcome.stop_reason() is Requested)
-  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
+  assert_eq(outcome.exit_code(), @lander_hosting.ExitCode::success())
   assert_eq(log, ["server stopped", "server stopped"])
   for ws in clients {
-    assert_eq(next_text(ws), "{\"type\":7}")
+    assert_eq(next_text(ws), "{\"type\":7,\"allowReconnect\":true}")
     ws.close()
   }
   let lines = memory.events().map(event => event.message())
@@ -104,4 +107,30 @@ async test "a port in use fails the start and names the service and the address"
   }
   assert_true(message.contains("'hub'"))
   assert_true(message.contains(address))
+}
+
+///|
+async test "a cancelled program still drains its hub, as a signal under Moonrun does" {
+  let log = []
+  let clients = []
+  let connected : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  @async.with_task_group(group => {
+    let program = group.spawn(no_wait=true, allow_failure=true, () => {
+      ignore(
+        run_host("127.0.0.1:0", log, (hub, _) => {
+          clients.push(open(hub.address()))
+          connected.put(())
+          @async.sleep(60000)
+        }),
+      )
+    })
+    connected.get()
+    program.cancel()
+    assert_eq(next_text(clients[0]), "{\"type\":7,\"allowReconnect\":true}")
+    program.wait() catch {
+      _ => ()
+    }
+  })
+  assert_eq(log, ["server stopped"])
+  clients[0].close()
 }

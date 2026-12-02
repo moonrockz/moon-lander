@@ -15,6 +15,9 @@ bun = "1.4.5"
 # Browser harness CLI; must match tests/browser/package.json exactly, and the Playwright image tag of
 # the browser job in .github/workflows/ci.yml.
 "npm:@playwright/test" = "1.65.1"
+# The SDKs and runtimes of the private C# fixtures in tests/signalr-dotnet. `global.json` pins the
+# first one; `mise run check:signalr` fails when they differ.
+dotnet = ["11.0.100", "10.0.403"]
 
 # YAML linting, pinned so lint results do not change between machines
 yamllint = "1.38.0"
@@ -248,6 +251,10 @@ run = "moonx scripts/toolchain.mbtx scripts/build-node-adapter.mbtx --check"
 [tasks."check:console"]
 description = "Test the console drivers with native, Node.js and Bun children, and a consumer outside the workspace (args: --no-consumer)"
 run = "moonx scripts/toolchain.mbtx scripts/check-console.mbtx"
+
+[tasks."check:signalr"]
+description = "Run the SignalR compatibility suite: the Moon-Lander server and client with ASP.NET Core, the .NET client and @microsoft/signalr (args: --pair <text>, --scenario <id>)"
+run = "moonx scripts/toolchain.mbtx scripts/check-signalr.mbtx"
 
 [tasks."check:signalr-smoke"]
 description = "Run the stock @microsoft/signalr client in Node.js against the native and wasm SignalR hub servers, and the js client in Node.js, Bun and Chromium"

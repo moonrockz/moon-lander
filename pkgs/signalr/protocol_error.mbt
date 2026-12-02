@@ -96,3 +96,12 @@ pub extend HubError with Eq::{equal, not_equal}
 
 ///|
 pub extend HubError with @debug.Debug::{to_repr}
+
+///|
+pub impl Show for HubError with fn output(self, logger) {
+  let HubError(text) = self
+  logger.write_string(text)
+}
+
+///|
+pub extend HubError with Show::{output, to_string}

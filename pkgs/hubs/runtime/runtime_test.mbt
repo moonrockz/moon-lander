@@ -337,7 +337,7 @@ async test "the life of a connection, and a connection that the hub refuses" {
     log.clear()
     let last = open(address, "bob")
     ignore(server.stop())
-    assert_eq(next_text(last), "{\"type\":7}")
+    assert_eq(next_text(last), "{\"type\":7,\"allowReconnect\":true}")
     assert_eq(log, ["connected bob", "ready", "server stopped"])
     last.close()
   })

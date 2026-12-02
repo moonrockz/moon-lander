@@ -29,7 +29,10 @@ pub suberror ServerError {
   BindFailed(address~ : String, detail~ : String)
 }
 pub fn ServerError::message(Self) -> String
+pub fn ServerError::output(Self, &Logger) -> Unit
 pub fn ServerError::to_repr(Self) -> @debug.Repr
+pub fn ServerError::to_string(Self) -> String
+pub impl Show for ServerError
 
 // Types and methods
 pub struct Connection {

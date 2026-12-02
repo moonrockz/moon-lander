@@ -83,6 +83,7 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:mediator` | Fail when the mediator package or its acceptance suite runs zero tests on a target |
 | `mise run check:actors` | Fail when the actor policy root, the actor runtime or the actor acceptance suite runs zero tests on a target |
 | `mise run bench:actors` | Run the local actor receive benchmark in release mode. A manual tool: `check`, CI and the release workflow never run it |
+| `mise run check:signalr` | Run the SignalR compatibility suite: each Moon-Lander side with ASP.NET Core, the .NET client and `@microsoft/signalr` on .NET 10 and 11, and signal stops (args: `--pair <text>`, `--scenario <id>`). It needs the pinned .NET SDKs |
 | `mise run check:signalr-smoke` | Run the stock `@microsoft/signalr` 11.x client in Node.js against the native SignalR hub server and the wasm server under a bind-only Moonrun policy, and the js client in Node.js, Bun and Chromium |
 | `mise run build:websocket-adapter` | Bundle the WebSocket adapter of the js SignalR client into `pkgs/signalr/client/` |
 | `mise run check:websocket-adapter` | Reject a stale WebSocket adapter bundle without rewriting it |

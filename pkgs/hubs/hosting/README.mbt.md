@@ -56,9 +56,12 @@ tasks of the server:
 
 ```mbt check
 ///|
-async fn run_chat(args : Array[String]) -> @hosting.RunOutcome {
+async fn run_chat(args : Array[String]) -> @lander_hosting.RunOutcome {
   @hubs_hosting.with_hubs(hubs => {
-    let host = @hosting.builder(@lander_core.AppName::parse("chat"), args)
+    let host = @lander_hosting.builder(
+        @lander_core.AppName::parse("chat"),
+        args,
+      )
       |> @hubs_hosting.hub_service(
         hubs,
         "chat-hub",
@@ -67,9 +70,9 @@ async fn run_chat(args : Array[String]) -> @hosting.RunOutcome {
         echo_hub([]),
         started=hub => println("listening \{hub.address()}"),
       )
-      |> @hosting.build(_ => ())
+      |> @lander_hosting.build(_ => ())
     // The command waits until a signal or a stop request cancels it.
-    @hosting.run(host, _ => {
+    @lander_hosting.run(host, _ => {
       for ;; {
         @async.sleep(60000)
       }

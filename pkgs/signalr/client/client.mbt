@@ -35,6 +35,14 @@ pub fn ClientError::message(self : ClientError) -> String {
 }
 
 ///|
+pub impl Show for ClientError with fn output(self, logger) {
+  logger.write_string(self.message())
+}
+
+///|
+pub extend ClientError with Show::{output, to_string}
+
+///|
 /// How a connection ended.
 #derive(Eq, Debug)
 pub(all) struct CloseInfo {
@@ -94,11 +102,40 @@ pub fn ClientOptions::new(
 }
 
 ///|
+/// The options with one more function that gets the end of the connection. It
+/// runs after the functions that the options have.
+pub fn ClientOptions::with_on_close(
+  self : ClientOptions,
+  on_close : (CloseInfo) -> Unit,
+) -> ClientOptions {
+  let first = self.on_close
+  {
+    ..self,
+    on_close: info => {
+      first(info)
+      on_close(info)
+    },
+  }
+}
+
+///|
 priv enum Reply {
   Item(@signalr.HubValue)
   Done(@signalr.Outcome)
   Lost(CloseInfo)
 }
+
+///|
+/// A text that waits for the WebSocket.
+priv struct Outbound {
+  text : String
+  /// The text is an upload item, which holds a place of `upload_room`.
+  upload : Bool
+}
+
+///|
+/// The upload items that can wait for the WebSocket. A producer waits for room.
+let upload_item_limit : Int32 = 32
 
 ///|
 /// A handler of a client method: it decodes the arguments, and gives the result
@@ -112,7 +149,9 @@ priv struct Handler {
 /// body of `connect` runs.
 pub struct HubConnection {
   priv state : Ref[@signalr.ProtocolState]
-  priv outbox : @aqueue.Queue[String]
+  priv outbox : @aqueue.Queue[Outbound]
+  /// The places for upload items that wait for the WebSocket.
+  priv upload_room : @async.Semaphore
   priv waiters : Map[@signalr.InvocationId, @aqueue.Queue[Reply]]
   priv handlers : Map[@signalr.MethodName, Handler]
   priv options : ClientOptions
@@ -279,6 +318,7 @@ pub async fn[X] connect(
   let connection : HubConnection = {
     state: Ref(state),
     outbox: @aqueue.Queue(kind=Unbounded),
+    upload_room: @async.Semaphore(upload_item_limit),
     waiters: Map([]),
     handlers: Map([]),
     options,
@@ -338,10 +378,11 @@ pub fn HubConnection::connection_id(
 fn HubConnection::queue(
   self : HubConnection,
   outputs : Array[@signalr.Output],
+  upload~ : Bool = false,
 ) -> Unit {
   for output in outputs {
     if output is Send(text) {
-      put_now(self.outbox, text)
+      put_now(self.outbox, { text, upload, })
     }
   }
 }
@@ -365,12 +406,15 @@ async fn HubConnection::write_loop(
   transport : Transport,
 ) -> Unit {
   for ;; {
-    let text = self.outbox.get() catch { _ => return }
-    (transport.send)(text) catch {
+    let item = self.outbox.get() catch { _ => return }
+    (transport.send)(item.text) catch {
       error => {
         self.lose({ error: Some(error.to_string()), allow_reconnect: false, })
         return
       }
+    }
+    if item.upload {
+      self.upload_room.release()
     }
     self.timers.val = self.timers.val.sent(@async.now())
   }
@@ -540,16 +584,22 @@ fn HubConnection::start_call(
   mode : @signalr.CallMode,
   target : @signalr.MethodName,
   arguments : Array[@signalr.HubValue],
-) -> (@signalr.InvocationId?, @aqueue.Queue[Reply]) raise {
+  uploads : Int32,
+) -> (@signalr.Invoked, @aqueue.Queue[Reply]) raise {
   self.check_open()
-  let (next, invoked, outputs) = self.state.val.call(mode, target, arguments)
+  let (next, invoked, outputs) = self.state.val.call(
+    mode,
+    target,
+    arguments,
+    uploads~,
+  )
   self.state.val = next
   let waiter : @aqueue.Queue[Reply] = @aqueue.Queue(kind=Unbounded)
   if invoked.invocation_id is Some(id) {
     self.waiters[id] = waiter
   }
   self.queue(outputs)
-  (invoked.invocation_id, waiter)
+  (invoked, waiter)
 }
 
 ///|
@@ -583,20 +633,87 @@ fn outcome_value(
 }
 
 ///|
+/// A stream of items that the client sends with a call.
+pub struct Upload {
+  priv produce : async (async (@signalr.HubValue) -> Unit) -> Unit
+}
+
+///|
+/// An upload stream with items of `item`. `produce` sends each item with its
+/// argument, which waits when the server reads slowly. The stream ends when
+/// `produce` returns. When `produce` raises, the stream ends with an error, and
+/// the server gets only the text of a `HubError`.
+pub fn[T] Upload::new(
+  item : @signalr.Codec[T],
+  produce : async (async (T) -> Unit) -> Unit,
+) -> Upload {
+  { produce: emit => produce(value => emit(item.encode(value))), }
+}
+
+///|
+/// Send the items of one upload stream and its end.
+async fn HubConnection::send_upload(
+  self : HubConnection,
+  id : @signalr.StreamId,
+  upload : Upload,
+) -> Unit {
+  let error = try {
+    (upload.produce)(value => {
+      self.upload_room.acquire()
+      let (next, outputs) = self.state.val.upload_item(id, value)
+      self.state.val = next
+      self.queue(outputs, upload=true)
+    })
+    None
+  } catch {
+    @signalr.HubError(text) => Some(text)
+    _ => Some("The client did not complete the stream.")
+  }
+  let (next, outputs) = self.state.val.end_upload(id, error?) catch {
+    // The connection ended.
+    _ => return
+  }
+  self.state.val = next
+  self.queue(outputs)
+}
+
+///|
 /// Invoke `method_` with `arguments` and wait for its result. A Completion
-/// error raises `HubError` with the text of the server. A cancelled calling
-/// task stops the wait.
+/// error raises `HubError` with the text of the server. `uploads` are the
+/// streams that the client sends with the call, in the order of the stream
+/// parameters of the hub method. A cancelled calling task stops the wait and the
+/// uploads.
 pub async fn[A, R] HubConnection::invoke(
   self : HubConnection,
   method_ : @signalr.HubMethod[A, R],
   arguments : A,
+  uploads~ : Array[Upload] = [],
 ) -> R {
   let values = method_.arguments().encode(arguments)
-  let (id, waiter) = self.start_call(Blocking, method_.name(), values)
-  let id = id.unwrap()
+  let (invoked, waiter) = self.start_call(
+    Blocking,
+    method_.name(),
+    values,
+    uploads.length(),
+  )
+  let id = invoked.invocation_id.unwrap()
   let finished = Ref(false)
   defer (if !finished.val { self.abandon(id, Single) })
-  let reply = waiter.get()
+  let reply = if uploads.is_empty() {
+    waiter.get()
+  } else {
+    let reply : Ref[Reply?] = Ref(None)
+    @async.with_task_group(group => {
+      for i, upload in uploads {
+        group.spawn_bg(no_wait=true, () => {
+          self.send_upload(invoked.stream_ids[i], upload)
+        })
+      }
+      reply.val = Some(waiter.get())
+      group.return_immediately()
+    })
+    reply.val.unwrap()
+  }
   finished.val = true
   match reply {
     Done(outcome) =>
@@ -621,7 +738,7 @@ pub fn[A, R] HubConnection::send(
   arguments : A,
 ) -> Unit raise {
   let values = method_.arguments().encode(arguments)
-  ignore(self.start_call(NonBlocking, method_.name(), values))
+  ignore(self.start_call(NonBlocking, method_.name(), values, 0))
 }
 
 ///|
@@ -635,8 +752,8 @@ pub async fn[A, R] HubConnection::stream(
   on_item : async (R) -> Unit,
 ) -> Unit {
   let values = method_.arguments().encode(arguments)
-  let (id, waiter) = self.start_call(Streaming, method_.name(), values)
-  let id = id.unwrap()
+  let (invoked, waiter) = self.start_call(Streaming, method_.name(), values, 0)
+  let id = invoked.invocation_id.unwrap()
   let finished = Ref(false)
   defer (if !finished.val { self.abandon(id, Stream) })
   for ;; {

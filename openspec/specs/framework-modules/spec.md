@@ -9,15 +9,15 @@ module that uses them.
 
 ### Requirement: Framework module set
 
-The workspace SHALL provide nine framework modules: `moonrockz/moon-lander-<name>`
+The workspace SHALL provide ten framework modules: `moonrockz/moon-lander-<name>`
 in `pkgs/<name>` for core, logging, config, mediator, hosting,
-logging-hosting-async, actors and moonx, and `moonrockz/moon-lander` in `pkgs/lander`.
-Each MUST be a member of `moon.work`.
+logging-hosting-async, actors, moonx and hubs, and `moonrockz/moon-lander` in
+`pkgs/lander`. Each MUST be a member of `moon.work`.
 
 #### Scenario: Members of the workspace
 
 - **WHEN** `mise run validate` reads `moon.work`
-- **THEN** it finds the nine framework modules in their folders, each with a `moon.mod` that gives its module name
+- **THEN** it finds the ten framework modules in their folders, each with a `moon.mod` that gives its module name
 
 #### Scenario: Old package paths are gone
 
@@ -43,6 +43,11 @@ Each MUST be a member of `moon.work`.
 
 - **WHEN** `moon.work` does not list `./pkgs/moonx`
 - **THEN** `mise run validate` fails and names the folder `pkgs/moonx`
+
+#### Scenario: Optional hubs module is missing from the workspace
+
+- **WHEN** `moon.work` does not list `./pkgs/hubs`
+- **THEN** `mise run validate` fails and names the folder `pkgs/hubs`
 
 ### Requirement: Main package at the module root
 
@@ -161,8 +166,9 @@ MUST NOT import moonx.
 
 ### Requirement: One version for the framework modules
 
-The nine framework modules SHALL have the version of the root `moon.mod`. Each
-import of one framework module by another MUST use that version.
+The ten framework modules and `moonrockz/signalr` SHALL have the version of the
+root `moon.mod`. Each import of one of these modules by another MUST use that
+version.
 
 #### Scenario: Version drift
 
@@ -172,7 +178,7 @@ import of one framework module by another MUST use that version.
 #### Scenario: Set the version
 
 - **WHEN** a maintainer runs `moonx scripts/versions.mbtx set 0.4.0`
-- **THEN** the nine framework modules and each import of one by another get `0.4.0`
+- **THEN** the ten framework modules, `moonrockz/signalr` and each import of one by another get `0.4.0`
 
 #### Scenario: Optional logging runtime version drift
 
@@ -187,6 +193,11 @@ import of one framework module by another MUST use that version.
 #### Scenario: Moonx version drift
 
 - **WHEN** `pkgs/moonx/moon.mod` has another version than the root `moon.mod`
+- **THEN** `mise run validate:versions` fails and names the file and both versions
+
+#### Scenario: Hubs version drift
+
+- **WHEN** `pkgs/hubs/moon.mod` or `pkgs/signalr/moon.mod` has another version than the root `moon.mod`
 - **THEN** `mise run validate:versions` fails and names the file and both versions
 
 ### Requirement: Shared names live in core
@@ -225,3 +236,35 @@ standalone `moonbitlang/async` module.
 
 - **WHEN** the `moon.mod` of `apps/site` imports `moonbitlang/async`
 - **THEN** `mise run validate` accepts that import
+
+### Requirement: Hubs and SignalR dependency direction
+
+Hubs SHALL import only core, logging, actors, hosting and `moonrockz/signalr`. Only
+its `hosting` package MAY import hosting. No other framework module MAY import
+hubs. `moonrockz/signalr` MUST import no Moon-Lander module and no external module
+except the MoonBit core library.
+
+#### Scenario: Hubs imports SignalR and actors
+
+- **WHEN** `pkgs/hubs/moon.mod` imports `moonrockz/signalr`, core, logging, actors and hosting, and only `moonrockz/moon-lander-hubs/hosting` imports a hosting package
+- **THEN** `mise run validate` accepts the imports
+
+#### Scenario: Hubs root imports hosting
+
+- **WHEN** a package of `pkgs/hubs` other than `hosting` imports a hosting package
+- **THEN** `mise run validate` fails and names the package and the import
+
+#### Scenario: Another framework module imports hubs
+
+- **WHEN** the umbrella or hosting imports `moonrockz/moon-lander-hubs`
+- **THEN** `mise run validate` fails and names both modules
+
+#### Scenario: Hubs imports the Moonx module
+
+- **WHEN** `pkgs/hubs/moon.mod` imports `moonrockz/moon-lander-moonx`
+- **THEN** dependency validation fails and names both modules
+
+#### Scenario: SignalR imports a framework module
+
+- **WHEN** `pkgs/signalr/moon.mod` imports a `moonrockz/moon-lander` module
+- **THEN** `mise run validate` fails and names both modules

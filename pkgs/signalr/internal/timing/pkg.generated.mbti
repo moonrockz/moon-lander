@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/signalr/internal/timing"
+
+import {
+  "moonrockz/signalr",
+}
+
+// Values
+pub fn system_clock() -> @signalr.Clock
+
+pub async fn[X] within(@signalr.Clock, Int64, async () -> X) -> X?
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

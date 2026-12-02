@@ -1,0 +1,9 @@
+import {
+  "moonrockz/signalr/client",
+}
+
+// The client runs on native and js.
+
+supported_targets = "js+native"
+
+pkgtype(kind: "executable")

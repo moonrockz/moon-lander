@@ -624,6 +624,8 @@ async test "bad JSON variables and argv stop before factory or hooks" {
 }
 
 ///|
+// Only native and js read a process directory.
+#cfg(any(target="native", target="js"))
 async test "a missing process directory reports code 1 before argparse factory hooks or command" {
   let seen = []
   let reports = []

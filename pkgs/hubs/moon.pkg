@@ -1,0 +1,22 @@
+import {
+  "moonrockz/signalr",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/immut/hashmap",
+  "moonbitlang/core/immut/hashset",
+}
+
+import {
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/signalr",
+} for "test"
+
+// An async test needs the event loop, which `moonbitlang/core/async` has on these targets.
+
+#cfg(any(target="native", target="wasm", target="js"))
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+options(
+  targets: { "handler_test.mbt": [ "native", "wasm", "js" ] },
+)

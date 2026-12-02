@@ -247,6 +247,11 @@ jobs:
       - name: Test native
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: mise run test -- native
+      # The Moonrun driver scenarios send POSIX signals, so Windows runs only its wasm unit tests
+      # (openspec add-hosting-moonrun-driver, QUAL-2).
+      - name: Test the hosting engine and the Moonrun driver on wasm
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: mise exec -- moon test --target wasm pkgs/hosting pkgs/hosting/moonrun
       - name: Test the toolchain wrapper
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
         run: mise exec -- moonx scripts/toolchain.mbtx scripts/test-scripts.mbtx toolchain.mbtx
@@ -315,6 +320,59 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
+  # The Moonrun hosting driver (openspec add-hosting-moonrun-driver, QUAL-2): a portable embedded
+  # wasm module in Wasmtime, and SIGINT and SIGTERM scenarios under Moonrun with the documented
+  # policy. The scenarios send POSIX signals, so the windows job runs only the wasm unit tests of
+  # hosting and the driver.
+  moonrun-host:
+    name: Moonrun driver (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint]
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Install pinned tools
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check portability and signals of the Moonrun driver
+        run: mise run check:moonrun-host
+
+  # The SignalR compatibility suite with real ASP.NET Core hubs, .NET clients and
+  # @microsoft/signalr, and the smoke test of the js client in Chromium. The suite sends POSIX
+  # signals, so the windows job runs only the native unit tests of the SignalR packages.
+  signalr:
+    name: SignalR compatibility (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Install pinned tools
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          dotnet: 'true'
+      - name: Run the compatibility matrix
+        run: mise run check:signalr
+      - name: Install Chromium for the js client
+        working-directory: tests/signalr-js
+        run: |
+          bun install --frozen-lockfile
+          bunx playwright install chromium
+      - name: Run the js client in Node.js, Bun and Chromium
+        run: mise run check:signalr-smoke
+
   # The docs site. It runs on each pull request with no path filter, because a path-filtered
   # required check stays pending on other pull requests. It builds the site and does not deploy it.
   site:
@@ -330,7 +388,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [lint, test, test-native-zig, cross-build, test-scripts, browser, windows, node-adapter-macos, site]
+    needs:
+      - lint
+      - test
+      - test-native-zig
+      - cross-build
+      - test-scripts
+      - browser
+      - windows
+      - node-adapter-macos
+      - moonrun-host
+      - signalr
+      - site
     steps:
       - name: Require every job to succeed
         env:

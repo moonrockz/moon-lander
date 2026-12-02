@@ -51,6 +51,18 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   terminal check, `mkdir`, exclusive create, append, write, close, `readdir`, `lstat`
   and `unlink`, because `moonbitlang/core/async` has no js `fs` or `stdio`;
   native uses `moonbitlang/core/async`. Do not use it for other Node.js I/O.
+- The js WebSocket of `moonrockz/signalr/client` uses a TypeScript adapter in
+  `pkgs/signalr/adapters/websocket/`, because `moonbitlang/core/async/websocket` has no js
+  client. It uses only the global `WebSocket` of browsers, Node.js and Bun, imports
+  nothing, and covers only open, send, receive and close. `scripts/build-websocket-adapter.mbtx`
+  bundles it with Bun; `mise run check:websocket-adapter` rejects a stale bundle. Use
+  `moonbitlang/core/async/http` for all HTTP requests of the client.
+- The C# programs in `tests/signalr-dotnet` are private fixtures of the SignalR compatibility
+  suite. They never publish, and no other C# code may enter the repository. mise pins their SDKs,
+  `global.json` names the first one, and their packages are exact pins with lock files. Keep their
+  hub and scenarios equal to `tests/signalr-contract` and `tests/signalr-scenarios`. The drivers
+  for `@microsoft/signalr` are in `tests/signalr-js`. `scripts/check-signalr.mbtx` owns all process
+  lifecycle; run `mise run check:signalr` after a change of `pkgs/signalr` or `pkgs/hubs`.
 - Native signal handlers in `pkgs/hosting/console` use a C stub
   (`signal_stub.c`, a `native-stub`), because `moonbitlang/core/async` gives no SIGQUIT,
   no signal identity and no handler that runs during code that never yields. The
@@ -171,16 +183,19 @@ skill. Report these as problems:
 
 ## Publishing
 
-The framework is nine modules: `moonrockz/moon-lander-core`,
+The framework is ten modules: `moonrockz/moon-lander-core`,
 `moonrockz/moon-lander-logging`, `moonrockz/moon-lander-config`, `moonrockz/moon-lander-mediator`,
 the optional `moonrockz/moon-lander-logging-hosting-async`, the optional
 `moonrockz/moon-lander-actors`, `moonrockz/moon-lander-hosting`, the optional
-parent-only `moonrockz/moon-lander-moonx`, and the umbrella
-`moonrockz/moon-lander`. Each imports only the modules below it
+parent-only `moonrockz/moon-lander-moonx`, the optional `moonrockz/moon-lander-hubs`,
+and the umbrella `moonrockz/moon-lander`. Each imports only the modules below it
 (`mise run validate` checks this). The logging module imports only the MoonBit core
 library; `logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
 config, mediator or hosting; `actors` imports only core, `moonbitlang/core/async` and
-`moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion.
+`moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion; `hubs` imports only
+core, logging, actors, hosting and `moonrockz/signalr`, with hosting only in its `hosting`
+package, and no other framework module imports it. The standalone `moonrockz/signalr`
+imports no module except the MoonBit core library.
 Moonx imports no framework module or canonical async, and no other framework
 module imports Moonx. Its `/launch` command is a process adapter, not an
 application command model. The module names are provisional.

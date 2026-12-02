@@ -1,0 +1,88 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Run the native tests with the zig wrapper that `zig-cross exec host` put into
+/// `MOON_CC`, and turn off one sanitizer check for the programs that need it.
+///
+/// Usage: `mise run test:native-zig`.
+///
+/// A WebSocket client of `moonbitlang/core/async` answers a Close or Ping frame with
+/// `unsafe_write_uint32_be(2, ...)`, a store at an address that is not a multiple of 4
+/// (`websocket/conn.mbt`, `Conn::handle_close` and `Conn::handle_ping`). x64 and arm64
+/// permit the store, but zig compiles debug C with the undefined behavior sanitizer,
+/// which stops the program. No caller of `Conn::recv` can prevent the store. So the
+/// SignalR and hubs programs compile with no alignment check; all other checks and all
+/// other programs stay as they are. Remove this script, and run `scripts/test.mbtx`
+/// directly, when core writes the mask with no misaligned store
+/// (bead `lander-tgr`).
+
+///|
+/// The modules whose test programs hold a core WebSocket client. Moon gives the C
+/// file of a test program the path `<target dir>/.../<module>/<package>/<name>.c`.
+let websocket_modules : Array[String] = [
+  "moonrockz/signalr", "moonrockz/moon-lander-hubs",
+]
+
+///|
+/// A compiler wrapper that adds the flag only when an argument is a C source of these
+/// modules.
+fn wrapper(compiler : String) -> String {
+  let patterns = websocket_modules.map(name => "*/\{name}/*.c").join("|")
+  "#!/bin/sh\n" +
+  "flag=\n" +
+  "for a in \"$@\"; do case \"$a\" in \{patterns}) flag=-fno-sanitize=alignment;; esac; done\n" +
+  "exec '\{compiler}' \"$@\" $flag\n"
+}
+
+///|
+async fn main {
+  guard @env.get_env_var("MOON_CC") is Some(compiler) &&
+    compiler.has_prefix("/") else {
+    @stdio.stderr.write(
+      "❌ MOON_CC is not an absolute path; run this script with mise run test:native-zig\n",
+    )
+    @env.exit(2)
+  }
+  let dir = @fs.realpath("_build") + "/zig-websocket"
+  @fs.mkdir(dir, recursive=true, allow_exist=true)
+  let cc = "\{dir}/cc"
+  @fs.write_file(cc, wrapper(compiler), permission=0o755)
+  let code = @process.run(
+    "moonx",
+    ["scripts/test.mbtx", "native"],
+    extra_env={ "MOON_CC": cc },
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  @env.exit(code)
+}
+
+///|
+async test "the flag applies only to the C sources of the WebSocket modules" {
+  let dir = @fs.tmpdir(prefix="lander-zig")
+  defer @fs.rmdir(dir, recursive=true)
+  let cc = "\{dir}/cc"
+  @fs.write_file(cc, wrapper("/bin/echo"), permission=0o755)
+  for
+    (source, flagged) in [
+      ("b/moonrockz/signalr/server/server.blackbox_test.c", true),
+      ("b/moonrockz/moon-lander-hubs/runtime/runtime.blackbox_test.c", true),
+      ("b/moonrockz/sigstore/sigstore.blackbox_test.c", false),
+      ("b/moonrockz/signalr/server/server.blackbox_test.o", false),
+    ] {
+    let (code, out, _) = @process.collect_output("/bin/sh", [
+      cc, "-c", source, "-DTEXT=a b",
+    ])
+    assert_eq(code, 0)
+    let flag = if flagged { " -fno-sanitize=alignment" } else { "" }
+    assert_eq(out.text(), "-c \{source} -DTEXT=a b\{flag}\n")
+  }
+}

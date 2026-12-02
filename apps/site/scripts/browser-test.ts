@@ -251,7 +251,7 @@ try {
   await plainPage.goto(site);
   check((await plainPage.locator('#landing-title').count()) === 1, 'without JavaScript the landing content shows');
   check((await plainPage.locator('.ml-art img').count()) === 1, 'without JavaScript the mascot shows');
-  check((await plainPage.locator('.ml-card').count()) === 6, 'without JavaScript package guide links show');
+  check((await plainPage.locator('.ml-card').count()) === 7, 'without JavaScript package guide links show');
   check((await plainPage.locator('.ml-install code').innerText()) === 'moon add moonrockz/moon-lander', 'without JavaScript installation text shows');
   await plainPage.getByRole('link', { name: 'Explore the API', exact: true }).click();
   check(new URL(plainPage.url()).pathname === base + 'api/', 'without JavaScript the API action navigates');

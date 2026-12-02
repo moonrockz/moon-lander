@@ -4,7 +4,8 @@ The host of a Moon-Lander application. A host builder holds the application
 name, the arguments, the hosted services and a services factory. `build` gives a
 `Host`, and `run` starts the services, runs the command and stops the services in
 a known order, with a clear exit code. On wasm and wasm-gc, `run_embedded` does
-the same without an event loop. Each run has a lifetime for events,
+the same without an event loop. On wasm under Moonrun or `moonx`, the Moonrun
+driver runs `run` on the event loop (see [Drivers](#drivers)). Each run has a lifetime for events,
 stop requests and cancellation checks. The run resolves its starting settings,
 then parses arguments, loads configuration, builds services and runs hooks.
 The console driver in [`moonrockz/moon-lander-hosting/console`](console/README.mbt.md)
@@ -43,9 +44,10 @@ test "build a host with one service" {
 
 | Package | Targets | Content |
 | --- | --- | --- |
-| `moonrockz/moon-lander-hosting` (`@hosting`) | all; `run` on `native` and `js`; `run_embedded` on `wasm` and `wasm-gc` | Builder, `command`, hosted services, `Host[S]`, `run`, `SignalProbe`, `run_embedded`, `Lifetime`, `StopToken`, `StopReason`, `SignalKind`, `StopRequested`, `ServiceName`, `ExitCode` and `HostError` |
+| `moonrockz/moon-lander-hosting` (`@hosting`) | all; `run` on `native`, `js` and `wasm`; `run_embedded` on `wasm` and `wasm-gc` | Builder, `command`, hosted services, `Host[S]`, `run`, `SignalProbe`, `run_embedded`, `Lifetime`, `StopToken`, `StopReason`, `SignalKind`, `StopRequested`, `ServiceName`, `ExitCode` and `HostError` |
 | [`moonrockz/moon-lander-hosting/argparse`](argparse/README.mbt.md) (`@hosting_argparse`) | all | Command factory, global standard discovery flags, and the argparse types for the command (`Command`, `OptionArg`, `FlagArg` and others) |
 | [`moonrockz/moon-lander-hosting/console`](console/README.mbt.md) (`@console`) | `native`, `js` | The console driver `run`: signals, the second signal and the process exit. A C signal stub on native, Node.js listeners on js |
+| [`moonrockz/moon-lander-hosting/moonrun`](moonrun/README.mbt.md) (`@hosting_moonrun`) | `wasm` | The Moonrun driver `run`: the event loop of Moonrun, SIGINT and SIGTERM, the shutdown timeout and the process exit |
 | [`moonrockz/moon-lander-hosting/vendor/argparse`](vendor/README.md) | all | A copy of `moonbitlang/core/argparse` with `Command::try_parse`, until a pinned MoonBit release has it. Do not import it; use `@hosting_argparse` |
 
 The [`moonrockz/moon-lander` guide](../lander/README.mbt.md) shows the full
@@ -115,8 +117,9 @@ signal or failure takes precedence over the application code. The driver returns
 Use `ctx.cancelled()` to read the stop state, or `ctx.check_cancelled()` to raise
 `StopRequested`. `ctx.lifetime.stop_token()` gives the same checks to code that
 does not receive the context. These checks read stop requests, registered host
-probes, and, on native and js, the current async task's cancellation state.
-On native and js, read these checks inside an async task of the run.
+probes, and, under `run`, the current async task's cancellation state. `run`
+runs on native, js, and wasm under Moonrun. There, read these checks inside an
+async task of the run.
 Use `ctx.stop_requested()`, `ctx.lifetime.stop_requested()` or
 `token.stop_requested()` in a synchronous foreign callback on the host thread,
 including a JavaScript Promise or setTimeout callback. These methods poll the
@@ -195,8 +198,9 @@ test "a long command yields between batches" {
 
 `shutdown_timeout(limit)` sets one budget for the full stop phase. The budget
 starts when the command task has ended. The default is 30 s, and a later step
-replaces an earlier value. Only native and js apply the limit. The wasm and
-wasm-gc drivers have no timer.
+replaces an earlier value. `run` applies the limit on native, js and wasm, so
+the console driver and the Moonrun driver apply it. The embedded driver has no
+timer.
 
 `shutdown_timeout_key(key)` opts in to an application-named `@config.KeyPath`.
 The host reads it once after loading and before the factory, through
@@ -232,6 +236,7 @@ test "set the shutdown timeout" {
 | 130 | Interrupt signal stop |
 | 143 | Terminate signal stop |
 | 131 | Quit signal stop |
+| 1 | `Signal(Unidentified)` stop of the Moonrun driver; the process then ends by the signal |
 | n | Application code from `set_exit_code` or `stop_application(exit_code=...)` |
 
 Precedence is signal, configuration or usage error, unhandled failure, stop
@@ -494,6 +499,87 @@ working directory. Each hook, lifetime handler and command uses the same
 services record. Loading and timeout-decoding failures occur before the factory
 or any hook. The public argparse overrides layer at priority 700 arrives in
 task group 14.
+
+## Drivers
+
+A driver runs a host and ends the process. A program selects its driver in
+`main`. One program source can select a different driver for each target.
+
+| Target | Default driver | Moonrun driver (explicit) |
+| --- | --- | --- |
+| native | console | not available |
+| js | console | not available |
+| wasm | embedded | available: event loop, signal stop, shutdown timeout |
+| wasm-gc | embedded | not available |
+
+The embedded driver `run_embedded` stays the default on wasm, because a wasm
+build cannot know which runtime loads it. A module that calls only
+`run_embedded` imports nothing from Moonrun, so any WebAssembly runtime with
+WASI can run it. A module that calls the Moonrun driver imports the runtime
+functions of Moonrun and runs only under Moonrun or `moonx`.
+
+### Moonrun driver on wasm
+
+[`@hosting_moonrun.run`](moonrun/README.mbt.md) runs `run` on the
+`moonbitlang/core/async` event loop of Moonrun. Hooks and the command can wait,
+for example in the accept loop of a server. The driver applies the shutdown
+timeout, writes reports to standard error and ends the process with the exit
+code of the run. On wasm, `run` reads the configuration from the `files(tree)`
+snapshot, as `run_embedded` does.
+
+The driver makes SIGINT and SIGTERM a graceful stop. These limits are
+**interim**. They stay until a pinned MoonBit release has a public signal
+observer (`moonbitlang/async#706`, `moonbitlang/core#5041`):
+
+| Event | Behavior |
+| --- | --- |
+| First SIGINT or SIGTERM | A stop request with the reason `Signal(Unidentified)`. The command task is cancelled, and every started service gets its stop hooks within the shutdown timeout. |
+| Second signal | No escalation. The stop hooks continue, and the shutdown timeout limits the stop phase. |
+| Process end after a signal | The process ends by the last signal that arrived. A shell shows 130 (SIGINT) or 143 (SIGTERM). The `completed` callback sees the exit code 1. |
+| Process end with no signal | `@env.exit` with the exit code of the run (WASI `proc_exit`). |
+
+The driver cannot name the signal, because `moonbitlang/core/async` gives a
+signal on wasm only as the cancellation of the whole event loop. A process that
+inherits an ignored SIGINT, for example a background job of a non-interactive
+shell, does not see SIGINT. SIGQUIT and SIGHUP are not stop signals of the driver.
+
+### Moonrun policy
+
+Moonrun policies are experimental, and their format can change. A policy denies
+each surface that it does not grant. The driver needs no grant, because it reads
+no file, no variable and no socket. This is the minimal policy for a hosted
+program, in `moonrun-policy.json`:
+
+```json
+{
+  "fs": {},
+  "net": {},
+  "env": {}
+}
+```
+
+Add only the grants that your services need. For example, a server that listens
+on port 8080 needs `"net": { "bind": ["127.0.0.1:8080"] }`. Bind rules use IP
+addresses or `*`.
+
+Run a published program with `moonx`:
+
+```text
+moonx <owner>/<module>/<package> --experimental-policy moonrun-policy.json
+```
+
+`moonx` runs only a `.mbtx` file or a package from the Mooncakes registry. For a
+program in your workspace, build it and run the command that `moonx` runs:
+
+```text
+moon build --target wasm
+moonrun --policy moonrun-policy.json _build/wasm/debug/build/<module>/<package>/<package>.wasm
+```
+
+Send SIGINT (Ctrl-C) or SIGTERM to the `moonrun` process. `moon run` does not
+pass a signal to its Moonrun child, so do not use it for a signal stop.
+`mise run check:moonrun-host` runs this policy and this command with the test
+program `tests/moonrun-host`.
 
 ## Embedded driver on wasm and wasm-gc
 

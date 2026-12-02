@@ -1,0 +1,12 @@
+import {
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+}
+
+// The server runs on native and on wasm under Moonrun.
+
+supported_targets = "wasm+native"
+
+pkgtype(kind: "executable")

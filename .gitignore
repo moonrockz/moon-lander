@@ -87,3 +87,7 @@ _site/
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Build output of the C# fixtures.
+tests/signalr-dotnet/*/bin/
+tests/signalr-dotnet/*/obj/

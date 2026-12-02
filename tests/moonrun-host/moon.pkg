@@ -1,0 +1,14 @@
+import {
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/moonrun" @hosting_moonrun,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonbitlang/core/async",
+  "moonbitlang/core/env",
+}
+
+// The Moonrun driver exists only on wasm. `mise run check:moonrun-host` runs this
+// program under Moonrun with the documented policy and sends it signals.
+
+supported_targets = "wasm"
+
+pkgtype(kind: "executable")

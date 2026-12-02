@@ -8,10 +8,12 @@ members = [
   "./pkgs/logging-hosting-async",
   "./pkgs/actors",
   "./pkgs/hosting",
+  "./pkgs/hubs",
   "./pkgs/moonx",
   "./pkgs/lander",
   "./pkgs/notebooks",
   "./pkgs/openrpc",
   "./pkgs/sigstore",
+  "./pkgs/signalr",
   "./tests",
 ]

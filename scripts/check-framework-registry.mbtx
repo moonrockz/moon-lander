@@ -31,6 +31,8 @@ priv enum ReleaseLibrary {
   Notebooks
   OpenRpc
   Sigstore
+  Signalr
+  Hubs
 }
 
 ///|
@@ -68,6 +70,8 @@ fn ReleaseLibrary::parse_name(
     "moonrockz/notebooks" => Notebooks
     "moonrockz/openrpc" => OpenRpc
     "moonrockz/sigstore" => Sigstore
+    "moonrockz/signalr" => Signalr
+    "moonrockz/moon-lander-hubs" => Hubs
     _ => raise InvalidReleaseInput(input~, rule=UnknownLibrary)
   }
 }
@@ -87,6 +91,8 @@ fn ReleaseLibrary::fixture_name(self : ReleaseLibrary) -> String {
     Notebooks => "notebooks"
     OpenRpc => "openrpc"
     Sigstore => "sigstore"
+    Signalr => "signalr"
+    Hubs => "hubs"
   }
 }
 
@@ -98,7 +104,8 @@ fn ReleaseLibrary::folder(self : ReleaseLibrary) -> String {
 ///|
 fn ReleaseLibrary::name(self : ReleaseLibrary) -> String {
   match self {
-    Notebooks | OpenRpc | Sigstore => "moonrockz/" + self.fixture_name()
+    Notebooks | OpenRpc | Sigstore | Signalr =>
+      "moonrockz/" + self.fixture_name()
     Lander => "moonrockz/moon-lander"
     _ => "moonrockz/moon-lander-" + self.fixture_name()
   }
@@ -280,6 +287,8 @@ async fn main {
           ]
         LoggingHostingAsync => ["runtime/node.generated.js.mbt"]
         Sigstore => sigstore_archive_files
+        Signalr => ["client/websocket.generated.js.mbt", "client/README.mbt.md"]
+        Hubs => ["runtime/runtime.mbt", "hosting/hosting.mbt"]
         Moonx =>
           [
             "LICENSE", "runtime/LICENSE", "runtime/provenance.json", "runtime/signal/received.mbt",
@@ -437,6 +446,13 @@ async fn main {
         )
         ignore(run(["add", "moonrockz/moon-lander-logging@\{version}"]))
       }
+      if candidate.library is Hubs {
+        // The consumer hosts one hub, so it names the contract, the server, the host and the
+        // application name directly.
+        ignore(run(["add", "moonrockz/signalr@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
+      }
       let graph = run(["tree"])
       if candidate.library is Moonx {
         let leaks = moonx_graph_leaks(graph)
@@ -462,6 +478,21 @@ async fn main {
           fail(
             "The sigstore consumer graph has \{leaks.join(", ")}; sigstore is standalone: \{graph}",
           )
+        }
+      }
+      if candidate.library is Signalr {
+        // The protocol, the server and the client need only the MoonBit core library.
+        let leaks = signalr_graph_leaks(graph)
+        guard leaks.is_empty() else {
+          fail(
+            "The signalr consumer graph has \{leaks.join(", ")}; signalr is standalone: \{graph}",
+          )
+        }
+      }
+      if candidate.library is Hubs {
+        // The server uses canonical async, which cannot share an executable with Moonx.
+        guard !graph_has(graph, Moonx.name()) else {
+          fail("The hubs consumer graph resolves \{Moonx.name()}: \{graph}")
         }
       }
       if candidate.library is Actors {
@@ -585,7 +616,7 @@ async fn main {
         } : Json).stringify(),
     )
     @async.with_timeout(1_800_000, verify)
-    println("All twelve public registry consumers passed from \{dir}")
+    println("All fourteen public registry consumers passed from \{dir}")
     return
   }
   // The candidate archives are the only new registry entries. Their
@@ -705,6 +736,8 @@ fn fixture_packages(library : ReleaseLibrary) -> Array[String] {
     Hosting => ["logging", "completion"]
     Actors => ["runtime"]
     Moonx => ["driver"]
+    Signalr => ["server", "client"]
+    Hubs => ["host"]
     _ => []
   }
 }
@@ -719,6 +752,9 @@ fn fixture_package_targets(
   match (library, fixture_package) {
     (Actors, "runtime") => ["wasm", "js", "native"]
     (Moonx, "driver") => ["wasm", "native"]
+    (Signalr, "server") => ["wasm", "native"]
+    (Signalr, "client") => ["js", "native"]
+    (Hubs, "host") => ["wasm", "native"]
     _ => []
   }
 }
@@ -736,6 +772,8 @@ fn moonx_graph_leaks(graph : String) -> Array[String] {
     Lander,
     Notebooks,
     OpenRpc,
+    Signalr,
+    Hubs,
   ].map(library => library.name())
   forbidden.push("moonbitlang/async")
   forbidden.filter(name => {
@@ -758,6 +796,8 @@ fn actor_graph_leaks(graph : String) -> Array[String] {
     Notebooks,
     OpenRpc,
     Sigstore,
+    Signalr,
+    Hubs,
   ].map(library => library.name())
   forbidden.push_iter(
     ["moonbit-community/toml", "moonbit-community/yaml"].iter(),
@@ -765,6 +805,61 @@ fn actor_graph_leaks(graph : String) -> Array[String] {
   forbidden.filter(name => {
     graph.contains(name + "@") || graph.contains(name + " ->")
   })
+}
+
+///|
+/// True when the `moon tree` output `graph` has the module `name`.
+fn graph_has(graph : String, name : String) -> Bool {
+  graph.contains(name + "@") || graph.contains(name + " ->")
+}
+
+///|
+/// The modules in the `moon tree` output `graph` of a signalr consumer that are not signalr: each
+/// other release library and the standalone async module.
+fn signalr_graph_leaks(graph : String) -> Array[String] {
+  let forbidden = [
+    Core,
+    Logging,
+    Config,
+    Mediator,
+    LoggingHostingAsync,
+    Actors,
+    Hosting,
+    Moonx,
+    Lander,
+    Notebooks,
+    OpenRpc,
+    Sigstore,
+    Hubs,
+  ].map(library => library.name())
+  forbidden.push("moonrockz/ion")
+  forbidden.push("moonbitlang/async")
+  forbidden.filter(name => graph_has(graph, name))
+}
+
+///|
+test "the SignalR consumers run on the targets of their packages" {
+  assert_eq(fixture_packages(Signalr), ["server", "client"])
+  assert_eq(fixture_package_targets(Signalr, "server"), ["wasm", "native"])
+  assert_eq(fixture_package_targets(Signalr, "client"), ["js", "native"])
+  assert_eq(fixture_packages(Hubs), ["host"])
+  assert_eq(fixture_package_targets(Hubs, "host"), ["wasm", "native"])
+}
+
+///|
+test "a signalr graph resolves no other release library" {
+  let standalone =
+    #|registry-consumer@0.0.1 (local /tmp/x) [workspace member]:
+    #|└─ moonrockz/signalr -> moonrockz/signalr@0.13.0
+  assert_eq(signalr_graph_leaks(standalone), [])
+  assert_eq(
+    signalr_graph_leaks(
+      standalone +
+      "\n   ├─ moonrockz/moon-lander-core -> moonrockz/moon-lander-core@0.13.0" +
+      "\n   └─ moonbitlang/async -> moonbitlang/async@0.22.11\n",
+    ),
+    ["moonrockz/moon-lander-core", "moonbitlang/async"],
+  )
 }
 
 ///|
@@ -943,6 +1038,8 @@ test "candidate identity parses one fixed library with its matching folder" {
       Notebooks,
       OpenRpc,
       Sigstore,
+      Signalr,
+      Hubs,
     ] {
     assert_true(
       ReleaseLibrary::parse("\{library.folder()} \{library.name()}") == library,

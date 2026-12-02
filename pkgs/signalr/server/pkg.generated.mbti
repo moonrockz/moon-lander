@@ -1,0 +1,148 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/signalr/server"
+
+import {
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/debug",
+  "moonrockz/signalr",
+}
+
+// Values
+pub fn error_text(Error, @signalr.MethodName, Bool) -> String
+
+pub fn route(@signalr.EndpointPath, @http.RequestMethod, String) -> Route
+
+pub fn split_target(String) -> (String, Map[String, String])
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror BindAddressError {
+  InvalidBindAddress(text~ : String)
+}
+pub fn BindAddressError::equal(Self, Self) -> Bool
+pub fn BindAddressError::message(Self) -> String
+pub fn BindAddressError::not_equal(Self, Self) -> Bool
+pub fn BindAddressError::output(Self, &Logger) -> Unit
+pub fn BindAddressError::to_repr(Self) -> @debug.Repr
+pub fn BindAddressError::to_string(Self) -> String
+pub impl Show for BindAddressError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ConnectionLost {
+  ConnectionLost(@signalr.ConnectionId)
+}
+pub fn ConnectionLost::equal(Self, Self) -> Bool
+pub fn ConnectionLost::not_equal(Self, Self) -> Bool
+pub fn ConnectionLost::to_repr(Self) -> @debug.Repr
+
+#derive(@debug.Debug)
+pub suberror ServerError {
+  NoEntropy
+  BindFailed(address~ : String, detail~ : String)
+  AcceptFailed(detail~ : String)
+}
+pub fn ServerError::message(Self) -> String
+pub fn ServerError::output(Self, &Logger) -> Unit
+pub fn ServerError::to_repr(Self) -> @debug.Repr
+pub fn ServerError::to_string(Self) -> String
+pub impl Show for ServerError
+
+// Types and methods
+pub struct BindAddress {
+  // private fields
+}
+pub fn BindAddress::output(Self, &Logger) -> Unit
+pub fn BindAddress::parse(String) -> Self raise BindAddressError
+pub fn BindAddress::to_string(Self) -> String
+pub impl Show for BindAddress
+
+pub struct Connection {
+  // private fields
+}
+pub fn Connection::close(Self, error? : String, allow_reconnect? : Bool) -> Unit
+pub fn Connection::connection_id(Self) -> @signalr.ConnectionId
+pub fn Connection::identity(Self) -> @signalr.Identity
+pub async fn Connection::invoke(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> @signalr.Outcome
+pub async fn Connection::read_upload(Self, @signalr.StreamId) -> @signalr.HubValue?
+pub fn Connection::send(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrainReport {
+  connections : Int32
+  cancelled : Int32
+}
+pub fn DrainReport::equal(Self, Self) -> Bool
+pub fn DrainReport::not_equal(Self, Self) -> Bool
+pub fn DrainReport::to_repr(Self) -> @debug.Repr
+
+pub struct Entropy {
+  // private fields
+}
+pub fn Entropy::fixed(Array[Bytes]) -> Self
+pub fn Entropy::platform() -> Self
+
+pub struct HubService {
+  // private fields
+}
+pub fn HubService::contract(Self) -> @signalr.HubContract
+pub fn HubService::new(@signalr.HubContract, invoke~ : async (Connection, @signalr.Call) -> @signalr.HubValue?, stream? : async (Connection, @signalr.Call, async (@signalr.HubValue) -> Unit) -> Unit, connected? : async (Connection) -> Unit, disconnected? : async (Connection, @signalr.DisconnectCause) -> Unit) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Lookup {
+  Found(@signalr.NegotiatedConnection, @signalr.Identity)
+  NotFound
+  InUse
+}
+pub fn Lookup::equal(Self, Self) -> Bool
+pub fn Lookup::not_equal(Self, Self) -> Bool
+pub fn Lookup::to_repr(Self) -> @debug.Repr
+
+pub struct Negotiations {
+  // private fields
+}
+pub fn Negotiations::add(Self, @signalr.NegotiatedConnection, @signalr.Identity, Int64) -> Self
+pub fn Negotiations::attach(Self, String, Int64) -> (Self, Lookup)
+pub fn Negotiations::expire(Self, Int64) -> Self
+pub fn Negotiations::length(Self) -> Int32
+pub fn Negotiations::new(@signalr.TimeLimit) -> Self
+pub fn Negotiations::remove(Self, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Route {
+  Negotiate(@signalr.NegotiateVersion)
+  Connect(String?)
+  NotFound
+  MethodNotAllowed
+}
+pub fn Route::equal(Self, Self) -> Bool
+pub fn Route::not_equal(Self, Self) -> Bool
+pub fn Route::to_repr(Self) -> @debug.Repr
+
+pub struct Server {
+  // private fields
+}
+pub fn Server::address(Self) -> String
+pub async fn Server::bind(BindAddress, ServerOptions, HubService, entropy? : Entropy) -> Self raise ServerError
+pub async fn Server::run(Self) -> Unit
+pub async fn Server::stop(Self, drain_limit? : @signalr.TimeLimit) -> DrainReport
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ServerEvent {
+  Replied(method_~ : String, target~ : String, status~ : Int32)
+  AcceptFailed(String)
+  Refused(target~ : String, reason~ : String)
+}
+pub fn ServerEvent::equal(Self, Self) -> Bool
+pub fn ServerEvent::not_equal(Self, Self) -> Bool
+pub fn ServerEvent::to_repr(Self) -> @debug.Repr
+
+pub struct ServerOptions {
+  // private fields
+}
+pub fn ServerOptions::endpoint(Self) -> @signalr.EndpointPath
+pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, max_connections? : @signalr.CountLimit, detailed_errors? : Bool, authenticate? : async (@signalr.Credentials) -> @signalr.Identity, authorize? : (@signalr.Identity) -> Bool, on_event? : (ServerEvent) -> Unit, clock? : @signalr.Clock) -> Self
+pub fn ServerOptions::with_listener(Self, (ServerEvent) -> Unit) -> Self
+
+// Type aliases
+
+// Traits

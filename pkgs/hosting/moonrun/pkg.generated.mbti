@@ -1,0 +1,20 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-hosting/moonrun"
+
+import {
+  "moonrockz/moon-lander-hosting",
+}
+
+// Values
+pub async fn[S] run(@moon-lander-hosting.Host[S], async (@moon-lander-hosting.Context[S]) -> Unit, finalize? : async (@moon-lander-hosting.ExitCode) -> @moon-lander-hosting.ExitCode, completed? : async (@moon-lander-hosting.RunOutcome, @moon-lander-hosting.ExitCode) -> Unit) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub type Completion = async (@moon-lander-hosting.RunOutcome, @moon-lander-hosting.ExitCode) -> Unit
+
+pub type Finalizer = async (@moon-lander-hosting.ExitCode) -> @moon-lander-hosting.ExitCode
+
+// Traits

@@ -1,0 +1,218 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Smoke-test the SignalR hub server with the stock `@microsoft/signalr` client, and the js
+/// Moon-Lander client in Node.js, Bun and Chromium (openspec add-signalr-hubs, tasks 3.5 and 4.4).
+///
+/// The check builds `tests/signalr-calc-server` for native and wasm and `tests/signalr-js-client`
+/// for js, and installs the pinned packages of `tests/signalr-js`. It runs
+/// `tests/signalr-js/smoke.mjs` in Node.js with `@microsoft/signalr` 11.x against two servers: the
+/// native program, and the wasm program under Moonrun with the policy of
+/// `pkgs/signalr/README.mbt.md`, which permits only its bind address. It then runs the one js client program in Node.js, Bun and Chromium against the native
+/// server, with an access token; the Chromium leg checks that the WebSocket URL holds the token in
+/// `access_token`. A failed leg exits nonzero and names the leg. The Chromium leg needs the browser
+/// of `mise run browsers:install`.
+///
+/// Usage: `mise run check:signalr-smoke`, or
+/// `moonx scripts/toolchain.mbtx scripts/check-signalr-smoke.mbtx`.
+
+///|
+/// The bind address of the wasm server, as in the guide. The policy permits only this address.
+let wasm_address : String = "127.0.0.1:5187"
+
+///|
+/// The bind address of the native server.
+let native_address : String = "127.0.0.1:5188"
+
+///|
+let program : String = "tests/signalr-calc-server"
+
+///|
+/// The js client program that runs in Node.js, Bun and Chromium.
+let js_program : String = "tests/signalr-js-client"
+
+///|
+fn fail_with(message : String) -> Unit {
+  println("❌ \{message}")
+  @env.exit(1)
+}
+
+///|
+/// Run a command and stop the check when it fails.
+async fn must(label : String, command : String, args : Array[String]) -> Unit {
+  let (code, out, err) = @process.collect_output(command, args)
+  guard code == 0 else {
+    println(out.text() + err.text())
+    fail_with("\{label} failed with exit code \{code}")
+  }
+}
+
+///|
+/// The policy that the guide `pkgs/signalr/README.mbt.md` documents: its first JSON block after the
+/// heading of the Moonrun section.
+fn documented_policy(guide : String) -> String raise {
+  guard guide.find("### Under Moonrun with a policy") is Some(section) else {
+    fail("the guide has no section about the Moonrun policy")
+  }
+  let rest = guide[section:]
+  guard rest.find("```json\n") is Some(start) else {
+    fail("the section has no JSON block")
+  }
+  let block = rest[start + 8:]
+  guard block.find("```") is Some(end) else {
+    fail("the JSON block has no end")
+  }
+  block[:end].to_owned()
+}
+
+///|
+test "the documented policy is the JSON block of its section" {
+  assert_eq(
+    documented_policy(
+      "```json\n{\"other\":1}\n```\n### Under Moonrun with a policy\ntext\n```json\n{\"net\":{}}\n```\n",
+    ),
+    "{\"net\":{}}\n",
+  )
+}
+
+///|
+/// True when the hub at `address` answers a negotiate request.
+async fn ready(address : String) -> Bool {
+  let probe = "fetch('http://\{address}/calc/negotiate?negotiateVersion=1',{method:'POST'})" +
+    ".then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  let (code, _, _) = @process.collect_output("node", ["-e", probe])
+  code == 0
+}
+
+///|
+/// One client run against a server: its name, its command and arguments, and a text that its output
+/// must hold.
+priv struct ClientRun {
+  label : String
+  command : String
+  args : Array[String]
+  expected : String
+}
+
+///|
+/// Start a server with `command` and `args`, wait until it answers negotiate, run each client
+/// against it, and stop the server.
+async fn leg(
+  label : String,
+  command : String,
+  args : Array[String],
+  address : String,
+  clients : Array[ClientRun],
+) -> Unit {
+  @async.with_task_group(group => {
+    let server = @process.spawn(group, command, args, no_wait=true)
+    let mut up = false
+    for _ in 0..<60 {
+      if ready(address) {
+        up = true
+        break
+      }
+      @async.sleep(500)
+    }
+    guard up else {
+      server.cancel()
+      fail_with("\{label}: the server did not start")
+      return
+    }
+    for client in clients {
+      let (code, out, err) = @process.collect_output(
+        client.command,
+        client.args,
+      )
+      let text = out.text()
+      guard code == 0 && text.contains(client.expected) else {
+        server.cancel()
+        println(text + err.text())
+        fail_with("\{label}: \{client.label} failed")
+        return
+      }
+      println("✅ \{label}: \{client.label}: \{text.trim_end(chars="\n")}")
+    }
+    server.cancel()
+  })
+}
+
+///|
+async fn main {
+  must("Build of the native server", "moon", [
+    "build", program, "--target", "native",
+  ])
+  must("Build of the wasm server", "moon", [
+    "build", program, "--target", "wasm",
+  ])
+  must("Build of the js client", "moon", ["build", js_program, "--target", "js"])
+  must("Install of the JavaScript clients", "bun", [
+    "install", "--frozen-lockfile", "--cwd", "tests/signalr-js",
+  ])
+  let build = "_build/{target}/debug/build/moonrockz/moon-lander-tests/signalr-calc-server/signalr-calc-server"
+  let native = build.replace(old="{target}", new="native") + ".exe"
+  let wasm = build.replace(old="{target}", new="wasm") + ".wasm"
+  let dir = @fs.tmpdir(prefix="signalr-smoke")
+  defer @fs.rmdir(dir, recursive=true)
+  let policy = "\{dir}/policy.json"
+  // The documented policy, with the documented address.
+  let documented = documented_policy(
+    @fs.read_file("pkgs/signalr/README.mbt.md").text(),
+  )
+  guard documented.contains("\"\{wasm_address}\"") else {
+    fail_with("The documented policy does not permit \{wasm_address}")
+    return
+  }
+  @fs.write_file(policy, documented)
+  let stock = fn(address : String) -> ClientRun {
+    {
+      label: "@microsoft/signalr 11.x in Node.js",
+      command: "node",
+      args: [
+        "tests/signalr-js/smoke.mjs",
+        "http://\{address}/calc",
+        "signalr-11",
+      ],
+      expected: "ok signalr-11",
+    }
+  }
+  let bundle = "_build/js/debug/build/moonrockz/moon-lander-tests/signalr-js-client/signalr-js-client.js"
+  let hub = "http://\{native_address}/calc"
+  let token = "smoke-token"
+  let expected = "ok sum=5 items=[1, 2, 3]"
+  leg("native server", native, [native_address], native_address, [
+    stock(native_address),
+    {
+      label: "js client in Node.js",
+      command: "node",
+      args: [bundle, hub, token],
+      expected,
+    },
+    {
+      label: "js client in Bun",
+      command: "bun",
+      args: [bundle, hub, token],
+      expected,
+    },
+    {
+      label: "js client in Chromium",
+      command: "node",
+      args: ["tests/signalr-js/browser.mjs", bundle, hub, token],
+      expected: "access_token=\{token}",
+    },
+  ])
+  leg(
+    "wasm server under a bind-only Moonrun policy",
+    "moonrun",
+    ["--policy", policy, wasm, wasm_address],
+    wasm_address,
+    [stock(wasm_address)],
+  )
+}

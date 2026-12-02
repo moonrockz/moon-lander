@@ -1,0 +1,25 @@
+import {
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/signal",
+  "moonbitlang/core/env",
+}
+
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/expect",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/moonrun" @hosting_moonrun,
+  "moonbitlang/core/async",
+} for "test"
+
+// The driver runs on the `moonbitlang/core/async` event loop of Moonrun, which
+// exists only on wasm. The embedded driver `@hosting.run_embedded` stays the
+// default on wasm and the only driver on wasm-gc.
+
+supported_targets = "wasm"

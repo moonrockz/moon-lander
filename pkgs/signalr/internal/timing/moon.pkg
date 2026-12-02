@@ -1,0 +1,8 @@
+import {
+  "moonrockz/signalr",
+  "moonbitlang/core/async",
+}
+
+// The server runs on native and wasm, and the client on native and js.
+
+supported_targets = "native+wasm+js"

@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-hubs/hosting"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-hosting",
+  "moonrockz/moon-lander-hubs",
+  "moonrockz/moon-lander-logging",
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+}
+
+// Values
+pub fn[S] hub_service(@moon-lander-hosting.HostBuilder[S], HubScope, &@moon-lander-hosting.IntoServiceName, @server.BindAddress, @server.ServerOptions, @moon-lander-hubs.Hub, drain_limit? : @signalr.TimeLimit, logger? : &@moon-lander-logging.Logger, started? : (HostedHub) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
+pub async fn[X] with_hubs(async (HubScope) -> X) -> X
+
+// Errors
+#derive(@debug.Debug)
+pub suberror HubStartError {
+  BindFailed(service~ : @moon-lander-hosting.ServiceName, address~ : String, detail~ : String)
+}
+pub fn HubStartError::message(Self) -> String
+pub fn HubStartError::output(Self, &Logger) -> Unit
+pub fn HubStartError::to_repr(Self) -> @debug.Repr
+pub fn HubStartError::to_string(Self) -> String
+pub impl Show for HubStartError
+
+// Types and methods
+pub struct HostedHub {
+  // private fields
+}
+pub fn HostedHub::address(Self) -> String
+pub fn HostedHub::clients(Self) -> @moon-lander-hubs.Clients
+pub fn HostedHub::groups(Self) -> @moon-lander-hubs.GroupManager
+
+pub struct HubScope {
+  // private fields
+}
+
+// Type aliases
+
+// Traits

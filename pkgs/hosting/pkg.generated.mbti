@@ -45,6 +45,8 @@ pub fn[S] report_writer(Host[S], async (String) -> Unit) -> Host[S]
 
 pub fn[S] reserve_env(HostBuilder[S], Array[String]) -> HostBuilder[S]
 
+pub async fn[S] run(Host[S], async (Context[S]) -> Unit, signals? : SignalProbe, cancellation? : CancellationStop) -> RunOutcome
+
 pub fn[S] run_embedded(Host[S], async (Context[S]) -> Unit, stop_probe? : () -> Bool) -> RunOutcome
 
 pub fn[S] service(HostBuilder[S], &IntoServiceName, starting? : async (Context[S]) -> Unit, start? : async (Context[S]) -> Unit, started? : async (Context[S]) -> Unit, stopping? : async (Context[S]) -> Unit, stop? : async (Context[S]) -> Unit, stopped? : async (Context[S]) -> Unit) -> HostBuilder[S] raise HostError
@@ -113,6 +115,11 @@ pub struct BuildContext {
   env_vars : @sorted_map.SortedMap[String, String]
   working_dir : @moon-lander-core.AbsolutePath
   args : @argparse.Matches
+}
+
+pub(all) enum CancellationStop {
+  AsRequest
+  AsUnidentifiedSignal
 }
 
 pub struct Context[S] {
@@ -236,6 +243,7 @@ pub(all) enum SignalKind {
   Interrupt
   Terminate
   Quit
+  Unidentified
 }
 pub fn SignalKind::equal(Self, Self) -> Bool
 pub fn SignalKind::exit_code(Self) -> ExitCode

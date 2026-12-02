@@ -155,6 +155,18 @@ pub async fn Connection::invoke(
 }
 
 ///|
+/// End the event queue. A call to the client that the session did not handle gets
+/// `Lost`, and a later call is refused, so no caller waits for a client that is gone.
+fn Connection::end_events(self : Connection) -> Unit {
+  while (self.events.try_get() catch { _ => None }) is Some(event) {
+    if event is ClientCall(_, _, reply) {
+      put_now(reply, Lost)
+    }
+  }
+  self.events.close(clear=true)
+}
+
+///|
 /// Close the connection with a Close message, with `error` when the reason is
 /// an error. `allow_reconnect` asks the client to connect again.
 pub fn Connection::close(

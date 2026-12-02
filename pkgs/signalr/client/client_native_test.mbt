@@ -245,16 +245,25 @@ async test "a stream and its cancellation" {
 }
 
 ///|
-/// Start `slow`, cancel the calling task, and then let `slow` complete if it still
-/// runs. Gives true when the server ran it to its end.
-async fn cancel_slow(seen : Seen, connection : @client.HubConnection) -> Bool {
+/// Start `slow` and cancel the calling task. When the client sends no cancellation
+/// (`cancels` is false), let `slow` complete. Gives true when the server ran it to its
+/// end.
+async fn cancel_slow(
+  seen : Seen,
+  connection : @client.HubConnection,
+  cancels~ : Bool,
+) -> Bool {
   @async.with_task_group(group => {
     let task = group.spawn(() => connection.invoke(slow, ()))
     seen.slow_started.get()
     task.cancel()
   })
-  // A CancelInvocation is on the wire before this message, and the server reads
-  // both. The log itself waits behind `slow`.
+  if cancels {
+    // The server cancels `slow`, which nothing else ends.
+    return seen.slow_end.get()
+  }
+  // A wrong CancelInvocation would be on the wire before this message. The log itself
+  // waits behind `slow`, so give the server time to read both.
   connection.send(log, "after the cancel")
   @async.sleep(50)
   seen.slow_release.put(())
@@ -266,7 +275,7 @@ async test "a .NET 10 server gets no CancelInvocation for an invocation" {
   let seen = new_seen()
   with_hub(seen, hub => {
     @client.connect(hub, connection => {
-      assert_true(cancel_slow(seen, connection))
+      assert_true(cancel_slow(seen, connection, cancels=false))
       assert_eq(connection.invoke(add_hub, (1, 1)), 2)
     })
   })
@@ -278,7 +287,7 @@ async test "a Moon-Lander server gets a CancelInvocation for an invocation" {
   with_hub(seen, hub => {
     let options = @client.ClientOptions::new(peer=MoonLander)
     @client.connect(hub, options~, connection => {
-      assert_false(cancel_slow(seen, connection))
+      assert_false(cancel_slow(seen, connection, cancels=true))
       assert_eq(connection.invoke(add_hub, (1, 1)), 2)
     })
   })
@@ -507,4 +516,42 @@ async test "a native WebSocket sends the token in the header" {
     })
   })
   assert_eq(seen_headers, [("/chat", "Bearer abc")])
+}
+
+///|
+async test "a stop ends a send that the WebSocket does not take" {
+  let release : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let handler = async fn(
+    request : @http.RequestHeader,
+    conn : @http.ServerConnection,
+  ) -> Unit {
+    let ws = @websocket.Conn::from_http_server(request, conn)
+    ignore(ws.recv().read_all())
+    ws.send_text("{}\u{1E}")
+    // Read nothing more, so the socket buffers fill.
+    release.get()
+    ws.close()
+  }
+  with_raw(handler, address => {
+    let options = @client.ClientOptions::new(skip_negotiation=true)
+    let hub = @client.HubUrl::parse("http://\{address}/chat")
+    let ended = Ref(false)
+    @client.connect(hub, options~, connection => {
+      @async.with_task_group(group => {
+        group.spawn_bg(() => {
+          connection.send(log, "x".repeat(40000000)) catch {
+            @client.ClientError::Disconnected(..) => ended.val = true
+            error => raise error
+          }
+        })
+        // The send waits for the writer now.
+        for _ in 0..<20 {
+          @async.pause()
+        }
+        connection.stop()
+      })
+      release.put(())
+    })
+    assert_true(ended.val)
+  })
 }

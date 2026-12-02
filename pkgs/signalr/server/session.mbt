@@ -641,8 +641,7 @@ async fn run_session(
   )
   defer put_now(connection.done, end.val)
   defer ws.close()
-  // Calls to a client that is gone get no result.
-  defer connection.events.close(clear=true)
+  defer connection.end_events()
   defer @async.protect_from_cancel(() => {
     if connection.accepted.val {
       ignore(
@@ -709,6 +708,9 @@ async fn run_session(
     for _, reply in session.client_calls {
       put_now(reply, Lost)
     }
+    // The session handles no more events, and the disconnect handler can call the
+    // client too.
+    connection.end_events()
     cause.val = session.cause.unwrap_or(ClosedByServer)
     end.val = { cancelled: session.cancelled, }
     if !aborted.val {

@@ -291,3 +291,42 @@ async test "a message far over the limit closes with an error that names the lim
     ws.close()
   })
 }
+
+///|
+async test "a call to a client that the server closes ends with the connection" {
+  let all = []
+  let lost = []
+  let ended : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let confirm = @signalr.MethodName::parse("confirm")
+  let ask = async fn(connection : @server.Connection) -> Unit {
+    ignore(connection.invoke(confirm, [])) catch {
+      @server.ConnectionLost(_) => lost.push(connection.connection_id())
+      _ => ()
+    }
+  }
+  let service = @server.HubService::new(
+    @signalr.HubContract::new(@signalr.HubName::parse("test")),
+    invoke=(_, _) => None,
+    connected=connection => all.push(connection),
+    disconnected=(connection, _) => {
+      // The client is gone, so this call does not wait.
+      ask(connection)
+      ended.put(())
+    },
+  )
+  with_server(options=order_options(), service~, (address, _) => {
+    let ws = open_raw(address)
+    while all.is_empty() {
+      @async.pause()
+    }
+    let connection : @server.Connection = all[0]
+    @async.with_timeout(3000, () => {
+      // The session gets the close first, and never handles the call after it.
+      connection.close()
+      ask(connection)
+      ended.get()
+    })
+    assert_eq(lost.length(), 2)
+    ws.close()
+  })
+}

@@ -29,7 +29,8 @@ pub suberror CodecError {
   LengthMismatch(path~ : Path, expected~ : Int32, found~ : Int32)
   /// The object at `path` has no property `name`.
   MissingProperty(path~ : Path, name~ : String)
-  /// The number at `path` is not an integer.
+  /// The number at `path` is not exactly an integer of 64 bits. `value` is the
+  /// nearest double.
   NotAnInteger(path~ : Path, value~ : Double)
   /// The integer `value` at `path` is outside the range from `min` to `max`.
   IntegerOutOfRange(path~ : Path, value~ : String, min~ : String, max~ : String)
@@ -78,7 +79,7 @@ pub fn CodecError::message(self : CodecError) -> String {
     MissingProperty(path~, name~) =>
       "\{path}: the property \{name.escape()} is missing"
     NotAnInteger(path~, value~) =>
-      "\{path}: the number \{value} is not an integer"
+      "\{path}: the number \{value} is not an exact 64-bit integer"
     IntegerOutOfRange(path~, value~, min~, max~) =>
       "\{path}: the integer \{value} is outside the range \{min} to \{max}"
     NotFinite(path~, value~) => "\{path}: the number \{value} is not finite"
@@ -266,27 +267,13 @@ fn whole_of_int64(value : Int64) -> Whole {
 }
 
 ///|
-/// The integer of `value`. A double must have no fraction.
+/// The integer of `value`. A double is never an integer, also when it has no
+/// fraction: it can be the rounded value of a number that is not one.
 fn whole_of(value : HubValue, path : Path) -> Whole raise CodecError {
   match value {
     Int(number) => whole_of_int64(number)
     UInt(number) => { negative: false, magnitude: number, }
-    Double(number) => {
-      let double = number.value()
-      guard double.floor() == double else {
-        raise NotAnInteger(path~, value=double)
-      }
-      // 2^64 and more do not fit a magnitude.
-      guard double.abs() < 18446744073709551616.0 else {
-        raise IntegerOutOfRange(
-          path~,
-          value=double.to_string(),
-          min="-18446744073709551615",
-          max="18446744073709551615",
-        )
-      }
-      { negative: double < 0.0, magnitude: double.abs().to_uint64(), }
-    }
+    Double(number) => raise NotAnInteger(path~, value=number.value())
     _ => raise mismatch(path, Integer, value)
   }
 }

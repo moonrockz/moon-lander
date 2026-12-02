@@ -63,10 +63,11 @@ async test "an idle connection gets one Ping, and a silent client is closed" {
   )
   with_server(options~, service=behavior_service(causes), (address, _) => {
     let ws = connect_test(address)
-    time.advance(15000L)
-    assert_eq(next_text(ws), "{\"type\":6}\u{1E}")
-    time.advance(15250L)
-    let close = next_text(ws)
+    let start = time.time
+    assert_eq(time.advance_until(() => next_text(ws)), "{\"type\":6}\u{1E}")
+    assert_true(time.time - start >= 15000L)
+    let close = time.advance_until(() => next_text(ws))
+    assert_true(time.time - start >= 30000L)
     assert_true(close.contains("Client timeout elapsed"), msg=close)
     ws.close()
     while causes.is_empty() {
@@ -86,18 +87,17 @@ async test "no handshake in 15 seconds ends the WebSocket" {
   )
   with_server(options~, service=behavior_service(causes), (address, _) => {
     let ws = @websocket.Conn::connect("ws://\{address}/test")
-    // The server has the WebSocket before the clock moves.
-    @async.sleep(20)
-    time.advance(15250L)
-    let ended = try {
-      for ;; {
+    let start = time.time
+    let ended = time.advance_until(() => {
+      try {
         ignore(ws.recv().read_all())
+        false
+      } catch {
+        _ => true
       }
-      false
-    } catch {
-      _ => true
-    }
+    })
     assert_true(ended)
+    assert_true(time.time - start >= 15000L)
     // The hub never had the connection.
     assert_eq(causes, [])
     ws.close()
@@ -114,22 +114,19 @@ async test "a TCP connection with no request ends" {
   )
   with_server(options~, service=behavior_service([]), (address, _) => {
     let idle = @socket.Tcp::connect(@socket.Addr::parse(address))
-    @async.sleep(20)
-    @async.with_task_group(group => {
-      // The only place is taken until the idle connection ends.
-      let next = group.spawn(() => {
-        let (response, _) = @http.request_text(
-          Post,
-          "http://\{address}/test/negotiate",
-          "",
-        )
-        response.code
-      })
-      @async.sleep(20)
-      assert_true(next.try_wait() is None)
-      time.advance(15250L)
-      assert_eq(next.wait(), 200)
+    let start = time.time
+    // The server accepts the idle connection first, so the only place is taken until
+    // that connection ends.
+    let code = time.advance_until(() => {
+      let (response, _) = @http.request_text(
+        Post,
+        "http://\{address}/test/negotiate",
+        "",
+      )
+      response.code
     })
+    assert_eq(code, 200)
+    assert_true(time.time - start >= 15000L)
     idle.close()
   })
 }

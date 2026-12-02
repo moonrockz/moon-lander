@@ -278,7 +278,8 @@ test "payload numbers keep their exact integers" {
   assert_eq(read("-9223372036854775808"), Int(-9223372036854775807L - 1L))
   assert_eq(read("18446744073709551615"), UInt(18446744073709551615UL))
   assert_eq(read("1.5"), Double(@signalr.FiniteDouble::parse(1.5)))
-  assert_eq(read("1e2"), Double(@signalr.FiniteDouble::parse(100.0)))
+  assert_eq(read("1e2"), Int(100L))
+  assert_eq(read("1.8446744073709551615e19"), UInt(18446744073709551615UL))
   assert_eq(read("-0"), Int(0L))
   assert_true(
     try {

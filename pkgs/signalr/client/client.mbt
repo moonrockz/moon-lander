@@ -834,8 +834,9 @@ pub fn[A, R] HubConnection::on_call(
 }
 
 ///|
-/// Send a Close message and end the connection. Open calls fail with
-/// `Disconnected`.
+/// Send a Close message and end the connection. Open calls, and sends that wait for
+/// the WebSocket, fail with `Disconnected`. The client still tries to write a message
+/// that was queued before the stop.
 pub fn HubConnection::stop(self : HubConnection) -> Unit {
   guard self.closed.val is None else { return }
   let (next, outputs) = self.state.val.close()
@@ -848,6 +849,12 @@ pub fn HubConnection::stop(self : HubConnection) -> Unit {
     put_now(waiter, Lost({ error: None, allow_reconnect: false, }))
   }
   self.waiters.clear()
+  // The writer still tries to send these messages, but a WebSocket that takes no
+  // data must not hold their callers.
+  for _, waiter in self.sends {
+    put_now(waiter, Lost({ error: None, allow_reconnect: false, }))
+  }
+  self.sends.clear()
   // The writer sends the queued messages and then ends the WebSocket.
   self.outbox.close()
   (self.options.on_close)({ error: None, allow_reconnect: false, })

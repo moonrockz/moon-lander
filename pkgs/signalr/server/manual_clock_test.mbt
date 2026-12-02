@@ -37,3 +37,20 @@ async fn ManualClock::advance(self : ManualClock, milliseconds : Int64) -> Unit 
     }
   }
 }
+
+///|
+/// Move the clock in small steps until `work` ends. The test needs no knowledge of
+/// when the server starts its timers.
+async fn[X] ManualClock::advance_until(
+  self : ManualClock,
+  work : async () -> X,
+) -> X {
+  let result : Ref[X?] = Ref(None)
+  @async.with_task_group(group => {
+    group.spawn_bg(() => result.val = Some(work()))
+    while result.val is None {
+      self.advance(250L)
+    }
+  })
+  result.val.unwrap()
+}

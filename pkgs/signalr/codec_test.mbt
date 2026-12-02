@@ -413,12 +413,31 @@ test "integer decoding is strict and does not round" {
     fail("expected NotAnInteger")
   }
   assert_eq(value, 1.5)
-  assert_true(err.message().contains("1.5 is not an integer"))
-  // `1e2` reads as the double 100.
-  assert_eq(
-    codec.decode(@signalr.HubValue::Double(@signalr.FiniteDouble::parse(1.0e2))),
-    100,
-  )
+  assert_true(err.message().contains("1.5 is not an exact 64-bit integer"))
+  // Each number is read from its digits, and not from the nearest double.
+  for
+    (text, expected) in [
+      ("1e2", 100),
+      ("1.5e1", 15),
+      ("1.50E+1", 15),
+      ("100e-2", 1),
+      ("-3.0", -3),
+      ("0.0", 0),
+      ("0e999999999999999999999", 0),
+      ("-2147483648.0", -2147483648),
+    ] {
+    assert_eq(codec.decode(@signalr.HubValue::parse_json(text)), expected)
+  }
+  for
+    text in [
+      "1.0000000000000001", "0.99999999999999999", "1e-1", "1e-999", "15e-1",
+    ] {
+    let value = @signalr.HubValue::parse_json(text)
+    assert_true(
+      codec_error(() => ignore(codec.decode(value))) is Some(NotAnInteger(..)),
+      msg=text,
+    )
+  }
   assert_eq(codec.decode(Int(2147483647L)), 2147483647)
   assert_eq(codec.decode(Int(-2147483648L)), -2147483648)
   assert_true(
@@ -433,11 +452,22 @@ test "integer decoding is strict and does not round" {
     codec_error(() => ignore(codec.decode(String("1"))))
     is Some(TypeMismatch(expected=Integer, found=String, ..)),
   )
+  // These numbers round to a double that the range holds.
+  let full = @signalr.int64_as_text()
   assert_eq(
-    @signalr.int64().decode(
-      @signalr.HubValue::Double(@signalr.FiniteDouble::parse(-3.0)),
-    ),
-    -3L,
+    full.decode(@signalr.HubValue::parse_json("-9223372036854775808")),
+    -9223372036854775807L - 1L,
+  )
+  for text in ["-9223372036854775809", "18446744073709551616"] {
+    let value = @signalr.HubValue::parse_json(text)
+    assert_true(
+      codec_error(() => ignore(full.decode(value))) is Some(NotAnInteger(..)),
+      msg=text,
+    )
+  }
+  let above = @signalr.HubValue::parse_json("9223372036854775808")
+  assert_true(
+    codec_error(() => ignore(full.decode(above))) is Some(IntegerOutOfRange(..)),
   )
 }
 
@@ -445,6 +475,8 @@ test "integer decoding is strict and does not round" {
 test "doubles are finite and read integers" {
   let codec = @signalr.double()
   assert_eq(codec.decode(Int(2L)), 2.0)
+  assert_eq(codec.decode(@signalr.HubValue::parse_json("2.50e1")), 25.0)
+  assert_eq(codec.decode(@signalr.HubValue::parse_json("1e300")), 1.0e300)
   assert_eq(codec.decode(codec.encode(0.25)), 0.25)
   assert_true(
     codec_error(() => ignore(codec.encode(@double.not_a_number)))

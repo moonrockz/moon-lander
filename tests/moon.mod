@@ -19,6 +19,7 @@ import {
   "moonrockz/moon-lander-actors@0.12.0",
   "moonrockz/openrpc@0.12.0",
   "moonrockz/sigstore@0.12.0",
+  "moonrockz/signalr@0.12.0",
   "moonrockz/ion@0.8.0",
   "moonrockz/moonspec@0.13.0",
   "moonrockz/expect@0.8.0",

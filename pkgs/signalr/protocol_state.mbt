@@ -185,11 +185,17 @@ pub struct ProtocolState {
   priv uploads_in : @hashmap.HashMap[StreamId, Unit]
   /// The upload streams that this endpoint sends and has not ended.
   priv uploads_out : @hashmap.HashMap[StreamId, Unit]
+  /// The maximum size of a received message, or `None` for no limit.
+  priv max_message_size : SizeLimit?
 }
 
 ///|
-fn ProtocolState::new(role : Role) -> ProtocolState {
+fn ProtocolState::new(
+  role : Role,
+  max_message_size : SizeLimit?,
+) -> ProtocolState {
   {
+    max_message_size,
     role,
     phase: Handshake,
     frames: FrameBuffer::empty(),
@@ -202,16 +208,25 @@ fn ProtocolState::new(role : Role) -> ProtocolState {
 }
 
 ///|
-/// A server end that waits for the handshake request.
-pub fn ProtocolState::server() -> ProtocolState {
-  ProtocolState::new(Server)
+/// A server end that waits for the handshake request. A received message with
+/// more bytes than `max_message_size` closes the connection with an error that
+/// names the limit.
+pub fn ProtocolState::server(
+  max_message_size~ : SizeLimit = SizeLimit::default_message_size(),
+) -> ProtocolState {
+  ProtocolState::new(Server, Some(max_message_size))
 }
 
 ///|
 /// A client end, and the output that sends the handshake request for the JSON
 /// protocol.
-pub fn ProtocolState::client() -> (ProtocolState, Array[Output]) {
-  (ProtocolState::new(Client), [Send(HandshakeRequest::json().to_frame())])
+pub fn ProtocolState::client(
+  max_message_size? : SizeLimit,
+) -> (ProtocolState, Array[Output]) {
+  (
+    ProtocolState::new(Client, max_message_size),
+    [Send(HandshakeRequest::json().to_frame())],
+  )
 }
 
 ///|
@@ -289,10 +304,30 @@ pub fn ProtocolState::receive(
   let mut state = { ..self, frames, }
   for message in messages {
     guard state.phase != Closed else { break }
+    if state.max_message_size is Some(limit) {
+      let size = utf8_length(message)
+      if size > limit.to_bytes() {
+        state = state.violation(
+          MessageTooLarge(limit=limit.to_bytes(), size~),
+          outputs,
+        )
+        break
+      }
+    }
     state = if state.phase == Handshake {
       state.receive_handshake(message, outputs)
     } else {
       state.receive_message(message, outputs)
+    }
+  }
+  // An incomplete message that is already over the limit cannot become valid.
+  if state.phase != Closed && state.max_message_size is Some(limit) {
+    let size = state.frames.pending_utf8_length()
+    if size > limit.to_bytes() {
+      state = state.violation(
+        MessageTooLarge(limit=limit.to_bytes(), size~),
+        outputs,
+      )
     }
   }
   (state, outputs)

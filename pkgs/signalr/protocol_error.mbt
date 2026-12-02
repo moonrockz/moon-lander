@@ -40,6 +40,8 @@ pub suberror ProtocolError {
   /// The endpoint does not accept a message of this type in its role, for
   /// example a StreamInvocation that a server sends to a client.
   UnexpectedMessage(message_type~ : Int32)
+  /// A message has more bytes than the maximum message size.
+  MessageTooLarge(limit~ : Int32, size~ : Int32)
 }
 
 ///|
@@ -75,5 +77,22 @@ pub fn ProtocolError::message(self : ProtocolError) -> String {
     MessageBeforeHandshake => "A hub message arrived before the handshake."
     UnexpectedMessage(message_type~) =>
       "A message of type \{message_type} is not expected by this endpoint."
+    MessageTooLarge(limit~, size~) =>
+      "The message has \{size} bytes; the maximum message size is \{limit} bytes."
   }
 }
+
+///|
+/// An error that a hub method raises to send its text to the caller. The
+/// Completion error holds the text as it is, also when detailed errors are off,
+/// as a `HubException` does in ASP.NET Core.
+#derive(Eq, Debug)
+pub(all) suberror HubError {
+  HubError(String)
+}
+
+///|
+pub extend HubError with Eq::{equal, not_equal}
+
+///|
+pub extend HubError with @debug.Debug::{to_repr}

@@ -274,6 +274,16 @@ with the disconnect cause "transport error".</p>
   "env": { "from_host": ["CHAT_*"] },
   "fs":  { "read": ["./config"] } }</code></pre>
 
+<p><strong>Spike result (task 3.1, 2026-12-01):</strong> the server serves one handshake, one invocation and one
+stream with core async <code>@http.Server</code> and <code>@websocket</code> on native and on wasm, in
+<code>moon test</code> and as the program <code>tests/signalr-calc-server</code> under Moonrun with the policy
+<code>{ "net": { "bind": ["127.0.0.1:5077"] } }</code>. A Node.js WebSocket client completed negotiate, the
+handshake, <code>add(2, 3)</code> and the stream <code>counter(3)</code>. With a policy that does not permit the
+address, Moonrun reports <code>Sandbox policy blocked network bind: "127.0.0.1:5078"</code> and
+<code>Server::bind</code> raises <code>BindFailed</code> with the address. <code>moonx</code> runs only registry
+packages and <code>.mbtx</code> files, so a workspace program runs with <code>moonrun --policy</code>, the runtime and
+policy engine that <code>moonx</code> uses; after publication, <code>moonx moonrockz/...</code> runs the same code. The
+server targets stay as planned.</p>
 <h3 id="srv-2">SRV-2. Connection IDs from platform entropy (Call)</h3>
 <p>The server takes an <code>Entropy</code> input: a function from a byte count to bytes. The default calls
 <code>@env.rand(16)</code> and encodes the bytes as Base64url, as ASP.NET Core does. When it returns

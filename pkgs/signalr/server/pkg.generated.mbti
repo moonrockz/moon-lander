@@ -1,0 +1,117 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/signalr/server"
+
+import {
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/debug",
+  "moonrockz/signalr",
+}
+
+// Values
+pub fn error_text(Error, @signalr.MethodName, Bool) -> String
+
+pub fn route(@signalr.EndpointPath, @http.RequestMethod, String) -> Route
+
+pub fn split_target(String) -> (String, Map[String, String])
+
+// Errors
+#derive(@debug.Debug)
+pub suberror ServerError {
+  NoEntropy
+  BindFailed(address~ : String, detail~ : String)
+}
+pub fn ServerError::message(Self) -> String
+pub fn ServerError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct Connection {
+  // private fields
+}
+pub async fn Connection::close(Self, error? : String) -> Unit
+pub fn Connection::connection_id(Self) -> @signalr.ConnectionId
+pub async fn Connection::read_upload(Self, @signalr.StreamId) -> @signalr.HubValue? raise @signalr.HubError
+pub async fn Connection::send(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DisconnectCause {
+  ClientClosed(String?)
+  TimedOut
+  HandshakeTimedOut
+  TransportError(String)
+  ProtocolViolation(String)
+  ClosedByServer
+  ServerStopped
+}
+pub fn DisconnectCause::equal(Self, Self) -> Bool
+pub fn DisconnectCause::not_equal(Self, Self) -> Bool
+pub fn DisconnectCause::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DrainReport {
+  connections : Int32
+  cancelled : Int32
+}
+pub fn DrainReport::equal(Self, Self) -> Bool
+pub fn DrainReport::not_equal(Self, Self) -> Bool
+pub fn DrainReport::to_repr(Self) -> @debug.Repr
+
+pub struct Entropy {
+  // private fields
+}
+pub fn Entropy::fixed(Array[Bytes]) -> Self
+pub fn Entropy::platform() -> Self
+
+pub struct HubService {
+  // private fields
+}
+pub fn HubService::contract(Self) -> @signalr.HubContract
+pub fn HubService::new(@signalr.HubContract, invoke~ : async (Connection, @signalr.Call) -> @signalr.HubValue?, stream? : async (Connection, @signalr.Call, async (@signalr.HubValue) -> Unit) -> Unit, connected? : async (Connection) -> Unit, disconnected? : async (Connection, DisconnectCause) -> Unit) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Lookup {
+  Found(@signalr.NegotiatedConnection)
+  NotFound
+  InUse
+}
+pub fn Lookup::equal(Self, Self) -> Bool
+pub fn Lookup::not_equal(Self, Self) -> Bool
+pub fn Lookup::to_repr(Self) -> @debug.Repr
+
+pub struct Negotiations {
+  // private fields
+}
+pub fn Negotiations::add(Self, @signalr.NegotiatedConnection, Int64) -> Self
+pub fn Negotiations::attach(Self, String, Int64) -> (Self, Lookup)
+pub fn Negotiations::expire(Self, Int64) -> Self
+pub fn Negotiations::length(Self) -> Int32
+pub fn Negotiations::new(@signalr.TimeLimit) -> Self
+pub fn Negotiations::remove(Self, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Route {
+  Negotiate(Int32)
+  Connect(String?)
+  NotFound
+  MethodNotAllowed
+}
+pub fn Route::equal(Self, Self) -> Bool
+pub fn Route::not_equal(Self, Self) -> Bool
+pub fn Route::to_repr(Self) -> @debug.Repr
+
+pub struct Server {
+  // private fields
+}
+pub fn Server::address(Self) -> String
+pub async fn Server::bind(String, ServerOptions, HubService, entropy? : Entropy) -> Self raise ServerError
+pub async fn Server::run(Self) -> Unit
+pub async fn Server::stop(Self, drain_limit? : @signalr.TimeLimit) -> DrainReport
+
+pub struct ServerOptions {
+  // private fields
+}
+pub fn ServerOptions::endpoint(Self) -> @signalr.EndpointPath
+pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, detailed_errors? : Bool) -> Self
+
+// Type aliases
+
+// Traits

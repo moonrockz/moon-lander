@@ -85,6 +85,8 @@ pub fn uint64_as_text() -> Codec[UInt64]
 
 pub fn unit() -> Codec[Unit]
 
+pub fn utf8_length(StringView) -> Int32
+
 // Errors
 #derive(@debug.Debug)
 pub suberror CodecError {
@@ -113,6 +115,14 @@ pub fn ContractError::not_equal(Self, Self) -> Bool
 pub fn ContractError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror HubError {
+  HubError(String)
+}
+pub fn HubError::equal(Self, Self) -> Bool
+pub fn HubError::not_equal(Self, Self) -> Bool
+pub fn HubError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror HubValueError {
   DuplicateKey(key~ : String)
   NotFinite(value~ : Double)
@@ -130,6 +140,16 @@ pub fn IdentifierError::equal(Self, Self) -> Bool
 pub fn IdentifierError::message(Self) -> String
 pub fn IdentifierError::not_equal(Self, Self) -> Bool
 pub fn IdentifierError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror LimitError {
+  NotPositiveTime(milliseconds~ : Int64)
+  NotPositiveSize(bytes~ : Int32)
+}
+pub fn LimitError::equal(Self, Self) -> Bool
+pub fn LimitError::message(Self) -> String
+pub fn LimitError::not_equal(Self, Self) -> Bool
+pub fn LimitError::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 pub suberror ProtocolError {
@@ -149,6 +169,7 @@ pub suberror ProtocolError {
   ResultAfterStreamItems(invocation_id~ : InvocationId)
   MessageBeforeHandshake
   UnexpectedMessage(message_type~ : Int32)
+  MessageTooLarge(limit~ : Int32, size~ : Int32)
 }
 pub fn ProtocolError::equal(Self, Self) -> Bool
 pub fn ProtocolError::message(Self) -> String
@@ -369,6 +390,7 @@ pub fn FrameBuffer::empty() -> Self
 pub fn FrameBuffer::equal(Self, Self) -> Bool
 pub fn FrameBuffer::not_equal(Self, Self) -> Bool
 pub fn FrameBuffer::pending_length(Self) -> Int32
+pub fn FrameBuffer::pending_utf8_length(Self) -> Int32
 pub fn FrameBuffer::push(Self, StringView) -> (Self, Array[String])
 pub fn FrameBuffer::to_repr(Self) -> @debug.Repr
 
@@ -587,6 +609,19 @@ pub fn Invoked::equal(Self, Self) -> Bool
 pub fn Invoked::not_equal(Self, Self) -> Bool
 pub fn Invoked::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct KeepAlive {
+  // private fields
+}
+pub fn KeepAlive::action(Self, Int64) -> TimerAction
+pub fn KeepAlive::equal(Self, Self) -> Bool
+pub fn KeepAlive::handshake_completed(Self, Int64) -> Self
+pub fn KeepAlive::new(Int64, interval? : TimeLimit, timeout? : TimeLimit, handshake_timeout? : TimeLimit) -> Self
+pub fn KeepAlive::not_equal(Self, Self) -> Bool
+pub fn KeepAlive::received(Self, Int64) -> Self
+pub fn KeepAlive::sent(Self, Int64) -> Self
+pub fn KeepAlive::to_repr(Self) -> @debug.Repr
+
 pub struct MemoryPair {
   // private fields
 }
@@ -702,7 +737,7 @@ pub struct ProtocolState {
 }
 pub fn ProtocolState::call(Self, CallMode, MethodName, ArrayView[HubValue], uploads? : Int32, headers? : Headers) -> (Self, Invoked, Array[Output]) raise UsageError
 pub fn ProtocolState::cancel(Self, InvocationId) -> (Self, Array[Output]) raise UsageError
-pub fn ProtocolState::client() -> (Self, Array[Output])
+pub fn ProtocolState::client(max_message_size? : SizeLimit) -> (Self, Array[Output])
 pub fn ProtocolState::close(Self, error? : String, allow_reconnect? : Bool) -> (Self, Array[Output])
 pub fn ProtocolState::complete(Self, InvocationId, Outcome) -> (Self, Array[Output]) raise UsageError
 pub fn ProtocolState::end_upload(Self, StreamId, error? : String) -> (Self, Array[Output]) raise UsageError
@@ -714,7 +749,7 @@ pub fn ProtocolState::ping(Self) -> (Self, Array[Output]) raise UsageError
 pub fn ProtocolState::receive(Self, StringView) -> (Self, Array[Output])
 pub fn ProtocolState::role(Self) -> Role
 pub fn ProtocolState::send_item(Self, InvocationId, HubValue) -> (Self, Array[Output]) raise UsageError
-pub fn ProtocolState::server() -> Self
+pub fn ProtocolState::server(max_message_size? : SizeLimit) -> Self
 pub fn ProtocolState::upload_item(Self, StreamId, HubValue) -> (Self, Array[Output]) raise UsageError
 
 #derive(Eq, @debug.Debug)
@@ -725,6 +760,23 @@ pub(all) enum Role {
 pub fn Role::equal(Self, Self) -> Bool
 pub fn Role::not_equal(Self, Self) -> Bool
 pub fn Role::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SizeLimit {
+  // private fields
+}
+pub fn SizeLimit::bytes(Int32) -> Self raise LimitError
+pub fn SizeLimit::compare(Self, Self) -> Int32
+pub fn SizeLimit::default_message_size() -> Self
+pub fn SizeLimit::equal(Self, Self) -> Bool
+pub fn SizeLimit::hash(Self) -> Int32
+pub fn SizeLimit::hash_combine(Self, Hasher) -> Unit
+pub fn SizeLimit::not_equal(Self, Self) -> Bool
+pub fn SizeLimit::output(Self, &Logger) -> Unit
+pub fn SizeLimit::to_bytes(Self) -> Int32
+pub fn SizeLimit::to_repr(Self) -> @debug.Repr
+pub fn SizeLimit::to_string(Self) -> String
+pub impl Show for SizeLimit
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct StreamId {
@@ -772,6 +824,37 @@ pub(all) enum TextFormat {
 pub fn TextFormat::equal(Self, Self) -> Bool
 pub fn TextFormat::not_equal(Self, Self) -> Bool
 pub fn TextFormat::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TimeLimit {
+  // private fields
+}
+pub fn TimeLimit::compare(Self, Self) -> Int32
+pub fn TimeLimit::default_client_timeout() -> Self
+pub fn TimeLimit::default_handshake_timeout() -> Self
+pub fn TimeLimit::default_keep_alive() -> Self
+pub fn TimeLimit::equal(Self, Self) -> Bool
+pub fn TimeLimit::hash(Self) -> Int32
+pub fn TimeLimit::hash_combine(Self, Hasher) -> Unit
+pub fn TimeLimit::milliseconds(Int64) -> Self raise LimitError
+pub fn TimeLimit::not_equal(Self, Self) -> Bool
+pub fn TimeLimit::output(Self, &Logger) -> Unit
+pub fn TimeLimit::seconds(Int32) -> Self raise LimitError
+pub fn TimeLimit::to_milliseconds(Self) -> Int64
+pub fn TimeLimit::to_repr(Self) -> @debug.Repr
+pub fn TimeLimit::to_string(Self) -> String
+pub impl Show for TimeLimit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimerAction {
+  WaitUntil(Int64)
+  SendPing
+  TimedOut
+  HandshakeTimedOut
+}
+pub fn TimerAction::equal(Self, Self) -> Bool
+pub fn TimerAction::not_equal(Self, Self) -> Bool
+pub fn TimerAction::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash)
 pub struct Timestamp {

@@ -57,3 +57,9 @@ pub fn FrameBuffer::pending_length(self : FrameBuffer) -> Int32 {
 pub fn frame(text : StringView) -> String {
   text.to_owned() + record_separator.to_string()
 }
+
+///|
+/// The length, in UTF-8 bytes, of the text that waits for its record separator.
+pub fn FrameBuffer::pending_utf8_length(self : FrameBuffer) -> Int32 {
+  utf8_length(self.pending)
+}

@@ -1,0 +1,73 @@
+///|
+test "routes of the hub endpoint" {
+  let endpoint = @signalr.EndpointPath::parse("/chat")
+  assert_eq(
+    @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=1"),
+    Negotiate(1),
+  )
+  assert_eq(
+    @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=2"),
+    Negotiate(1),
+  )
+  assert_eq(@server.route(endpoint, Post, "/chat/negotiate"), Negotiate(0))
+  assert_eq(
+    @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=x"),
+    Negotiate(0),
+  )
+  assert_eq(@server.route(endpoint, Get, "/chat/negotiate"), MethodNotAllowed)
+  assert_eq(@server.route(endpoint, Post, "/news/negotiate"), NotFound)
+  assert_eq(@server.route(endpoint, Get, "/chat?id=abc"), Connect(Some("abc")))
+  assert_eq(@server.route(endpoint, Get, "/chat"), Connect(None))
+  assert_eq(@server.route(endpoint, Get, "/chatty"), NotFound)
+  let (path, query) = @server.split_target(
+    "/chat?id=a%2Bb&access_token=x+y&id=second",
+  )
+  assert_eq(path, "/chat")
+  assert_eq(query.get("id"), Some("a+b"))
+  assert_eq(query.get("access_token"), Some("x y"))
+}
+
+///|
+test "negotiated connections are found by token, or by connection ID for version 0" {
+  let timeout = @signalr.TimeLimit::seconds(15)
+  let v1 : @signalr.NegotiatedConnection = {
+    connection_id: @signalr.ConnectionId::parse("c1"),
+    token: Token(version=1, token=@signalr.ConnectionToken::parse("t1")),
+    transports: ReadOnlyArray::from_array([]),
+  }
+  let v0 : @signalr.NegotiatedConnection = {
+    connection_id: @signalr.ConnectionId::parse("c0"),
+    token: Version0,
+    transports: ReadOnlyArray::from_array([]),
+  }
+  let registry = @server.Negotiations::new(timeout).add(v1, 0L).add(v0, 0L)
+  // A version 1 connection accepts only its token.
+  let (_, by_id) = registry.attach("c1", 1L)
+  assert_eq(by_id, NotFound)
+  let (registry, found) = registry.attach("t1", 1L)
+  assert_eq(found, Found(v1))
+  let (_, again) = registry.attach("t1", 2L)
+  assert_eq(again, InUse)
+  let (registry, zero) = registry.attach("c0", 1L)
+  assert_eq(zero, Found(v0))
+  assert_eq(registry.remove("t1").length(), 1)
+}
+
+///|
+test "a negotiated connection expires after the negotiate timeout" {
+  let connection : @signalr.NegotiatedConnection = {
+    connection_id: @signalr.ConnectionId::parse("c1"),
+    token: Token(version=1, token=@signalr.ConnectionToken::parse("t1")),
+    transports: ReadOnlyArray::from_array([]),
+  }
+  let registry = @server.Negotiations::new(@signalr.TimeLimit::seconds(15)).add(
+    connection, 1000L,
+  )
+  let (_, before) = registry.attach("t1", 15999L)
+  assert_eq(before, Found(connection))
+  let (after_registry, after) = registry.attach("t1", 16000L)
+  assert_eq(after, NotFound)
+  assert_eq(after_registry.length(), 0)
+  assert_eq(registry.expire(16000L).length(), 0)
+  assert_eq(registry.expire(15999L).length(), 1)
+}

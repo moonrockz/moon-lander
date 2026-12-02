@@ -104,13 +104,16 @@ pub fn ShutdownTimedOut::message(self : ShutdownTimedOut) -> String {
 }
 
 ///|
-/// The portable process exit code for this signal.
+/// The portable process exit code for this signal. `Unidentified` gives 1,
+/// because a driver that cannot name the signal ends the process by the real
+/// signal and not by this code.
 pub fn SignalKind::exit_code(self : SignalKind) -> ExitCode {
   {
     code: match self {
       Interrupt => 130
       Terminate => 143
       Quit => 131
+      Unidentified => 1
     },
   }
 }

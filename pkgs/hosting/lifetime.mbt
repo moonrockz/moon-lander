@@ -10,12 +10,16 @@ pub(all) enum StopReason {
 }
 
 ///|
-/// A signal whose identity the host knows.
+/// The kind of a signal that stopped the host.
 #derive(Eq, Debug)
 pub(all) enum SignalKind {
   Interrupt
   Terminate
   Quit
+  /// A signal that the driver cannot name. Only the Moonrun driver gives it,
+  /// because `moonbitlang/core/async` gives a signal on wasm only as the
+  /// cancellation of the event loop (interim, see `moonrockz/moon-lander-hosting/moonrun`).
+  Unidentified
 }
 
 ///|
@@ -23,6 +27,18 @@ pub extend SignalKind with Eq::{equal, not_equal}
 
 ///|
 pub extend SignalKind with @debug.Debug::{to_repr}
+
+///|
+/// The stop that `run` makes when the task that calls it is cancelled before
+/// the stop phase.
+pub(all) enum CancellationStop {
+  /// A stop request with the reason `Requested`. This is the default.
+  AsRequest
+  /// A stop request with the reason `Signal(Unidentified)`. The Moonrun driver
+  /// uses it, because on wasm a signal cancels the whole event loop and gives
+  /// no signal value (interim).
+  AsUnidentifiedSignal
+}
 
 ///|
 /// The signal read of a console driver. `run` reads it in each cancellation
@@ -234,8 +250,9 @@ pub fn StopToken::stop_requested(self : StopToken) -> Bool {
 
 ///|
 /// A handle with the same stop checks as its lifetime.
-/// During a run on native and js, use cancelled/check_cancelled inside an async
-/// task of the run. Use stop_requested in a synchronous foreign callback.
+/// During a run of `run` (native, js, and wasm under Moonrun), use
+/// cancelled/check_cancelled inside an async task of the run. Use
+/// stop_requested in a synchronous foreign callback.
 pub struct StopToken {
   priv lifetime : Lifetime
 }
@@ -274,7 +291,8 @@ pub fn StopToken::check_cancelled(self : StopToken) -> Unit raise StopRequested 
 
 ///|
 /// Read the lifetime's stop state and the current task's cancellation state.
-/// On native and js, read this check inside an async task of the run.
+/// Under `run` (native, js, and wasm under Moonrun), read this check inside an
+/// async task of the run.
 pub fn[S] Context::cancelled(self : Context[S]) -> Bool {
   self.lifetime.cancelled()
 }
@@ -291,7 +309,8 @@ pub fn[S] Context::check_cancelled(
 
 ///|
 /// Read stop requests, registered probes and the current task's cancellation.
-/// During a run on native and js, read this check inside an async task of the run.
+/// Under `run` (native, js, and wasm under Moonrun), read this check inside an
+/// async task of the run.
 /// Outside a running driver the token reads only its lifetime and probes.
 pub fn StopToken::cancelled(self : StopToken) -> Bool {
   self.lifetime.cancelled()

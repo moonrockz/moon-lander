@@ -3,19 +3,38 @@ import {
   "moonrockz/moon-lander-config" @config,
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/profiles",
-  "moonrockz/moon-lander-config/host",
   // Vendored moonbitlang/core/argparse until a pinned MoonBit has
   // Command::try_parse (lander-4us.5.18). The alias stays, so the return changes
   // only this line.
   "moonrockz/moon-lander-hosting/vendor/argparse",
-  "moonbitlang/core/env",
   "moonbitlang/core/immut/sorted_map",
   "moonbitlang/core/debug",
-  "moonbitlang/core/async",
-  "moonbitlang/core/async/stdio",
-  "moonbitlang/core/async/js_async",
   "moonbit-community/unicode-data/xid",
   "moonbit-community/unicode-data/case_mapping",
+}
+
+// Native and js read the process inputs and the configuration files from disk.
+#cfg(any(target="native", target="js"))
+import {
+  "moonrockz/moon-lander-config/host",
+  "moonbitlang/core/env",
+}
+
+// `run` runs on the `moonbitlang/core/async` event loop: on native, js, and on
+// wasm under Moonrun.
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/stdio",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
 }
 
 import {
@@ -35,19 +54,16 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/string",
   "moonrockz/expect",
-  "moonbitlang/core/quickcheck",
+} for "wbtest"
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
   "moonbitlang/core/async",
 } for "wbtest"
 
-// The pinned build system cannot condition imports by target, so the async and
-// config/host imports are unused on wasm and wasm-gc (29). Remove the override
-// when the imports can be conditional.
-
-warnings = "-29"
-
-// `run` needs the `moonbitlang/core/async` event loop, which wasm and wasm-gc do not
-// have. Its tests are async tests, which wasm-gc cannot run. `run_embedded`
-// replaces it on wasm and wasm-gc.
+// `run` needs the `moonbitlang/core/async` event loop. Native and js have it, and
+// wasm has it under Moonrun. wasm-gc does not have it, and it cannot run async
+// tests. `run_embedded` is the driver on wasm-gc and the default driver on wasm.
 
 options(
   targets: {
@@ -55,16 +71,18 @@ options(
     "settings.embedded.mbt": [ "wasm", "wasm-gc" ],
     "settings.process_wbtest.mbt": [ "native", "js" ],
     "settings.embedded_wbtest.mbt": [ "wasm", "wasm-gc" ],
-    "run.mbt": [ "native", "js" ],
+    "run.mbt": [ "native", "js", "wasm" ],
+    "report.stdio.mbt": [ "native", "wasm" ],
     "run.embedded.mbt": [ "wasm", "wasm-gc" ],
     "run.embedded_wbtest.mbt": [ "wasm", "wasm-gc" ],
     "report.js_wbtest.mbt": [ "js" ],
     "foreign_probe.js_wbtest.mbt": [ "js" ],
     "node_fixture.generated.js_wbtest.mbt": [ "js" ],
-    "run_test.mbt": [ "native", "js" ],
-    "enclosing_test.mbt": [ "native", "js" ],
-    "run_wbtest.mbt": [ "native", "js" ],
-    "shutdown_timeout_wbtest.mbt": [ "native", "js" ],
-    "signals_wbtest.mbt": [ "native", "js" ],
+    "run_test.mbt": [ "native", "js", "wasm" ],
+    "enclosing_test.mbt": [ "native", "js", "wasm" ],
+    "run_wbtest.mbt": [ "native", "js", "wasm" ],
+    "shutdown_timeout_wbtest.mbt": [ "native", "js", "wasm" ],
+    "signals_wbtest.mbt": [ "native", "js", "wasm" ],
+    "cancellation_wbtest.mbt": [ "native", "js", "wasm" ],
   },
 )

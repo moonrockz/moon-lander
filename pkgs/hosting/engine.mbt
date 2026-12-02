@@ -35,8 +35,8 @@ priv struct ServiceRef {
 }
 
 ///|
-// Debug supports white-box tests only, and only `run` (native, js) compares
-// actions with Eq, so wasm and wasm-gc do not use it. Remove when the build
+// Debug supports white-box tests only, and only `run` (native, js, wasm)
+// compares actions with Eq, so wasm-gc does not use it. Remove when the build
 // system can limit derived methods to tests and targets.
 #derive(Eq, Debug)
 #warnings("-1")
@@ -326,7 +326,7 @@ fn Pending::stop_requested(
 }
 
 ///|
-// Only `run` (native, js) calls this. wasm and wasm-gc have no timer, so it is
+// Only `run` (native, js, wasm) calls this. wasm-gc has no timer, so it is
 // unused there. Remove when the build system can limit a function to targets.
 #warnings("-1")
 fn Pending::timed_out(

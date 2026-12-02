@@ -16,12 +16,19 @@
 /// first hook, so each cancellation check reads it, and a watcher task reads it
 /// every 50 ms until the run ends. The first signal is a stop request with the
 /// reason `Signal(kind)`, and it cancels the command task.
+///
+/// `cancellation` names the stop that a cancellation of the calling task gives
+/// before the stop phase. The default is a stop request with the reason
+/// `Requested`. The Moonrun driver gives `AsUnidentifiedSignal`, because
+/// `moonbitlang/core/async` gives a signal on wasm only as the cancellation of
+/// the event loop (interim). The stop phase stays protected from cancellation.
 pub async fn[S] run(
   host : Host[S],
   command : Hook[S],
   signals? : SignalProbe,
+  cancellation~ : CancellationStop = AsRequest,
 ) -> RunOutcome {
-  run_with_directory_reader(host, command, signals?)
+  run_with_directory_reader(host, command, signals?, cancellation~)
 }
 
 ///|
@@ -34,8 +41,9 @@ async fn[S] run_with_directory_reader(
   command : Hook[S],
   read_directory~ : () -> @lander_core.AbsolutePath raise WorkingDirectoryError = process_directory,
   signals? : SignalProbe,
+  cancellation~ : CancellationStop = AsRequest,
 ) -> RunOutcome {
-  let result = execute(host, command, read_directory~, signals?)
+  let result = execute(host, command, read_directory~, signals?, cancellation~)
   @async.protect_from_cancel(() => {
     for error in result.failures {
       if error is ShutdownTimedOut(_) ||
@@ -65,6 +73,7 @@ async fn[S] execute(
   command : Hook[S],
   read_directory~ : () -> @lander_core.AbsolutePath raise WorkingDirectoryError,
   signals? : SignalProbe,
+  cancellation~ : CancellationStop,
 ) -> RunOutcome {
   let inputs = configuration_inputs(host, read_directory~) catch {
     DisplayRequested(text) => {
@@ -73,7 +82,7 @@ async fn[S] execute(
     }
     err => return with_signal(outcome(err), signals)
   }
-  let config = @host.load(inputs.sources) catch {
+  let config = load_configuration(host, inputs.sources) catch {
     err => return with_signal(outcome(err), signals)
   }
   let configured = finish_configuration(host, inputs, config) catch {
@@ -83,7 +92,7 @@ async fn[S] execute(
   let ctx = configured.context
   let lifetime = ctx.lifetime
   guard signals is Some(probe) else {
-    return run_engine(host, configured, command)
+    return run_engine(host, configured, command, cancellation~)
   }
   lifetime.register_stop_probe(probe.request)
   with_group(group => {
@@ -93,7 +102,7 @@ async fn[S] execute(
         ignore(lifetime.probe_stop())
       }
     })
-    run_engine(host, configured, command)
+    run_engine(host, configured, command, cancellation~)
   })
 }
 
@@ -112,6 +121,7 @@ async fn[S] run_engine(
   host : Host[S],
   configured : ConfiguredRun[S],
   command : Hook[S],
+  cancellation~ : CancellationStop,
 ) -> RunOutcome {
   let ctx = configured.context
   let lifetime = ctx.lifetime
@@ -124,10 +134,10 @@ async fn[S] run_engine(
     if action == Raise(Stopping) {
       break
     }
-    step = run_step(host, ctx, command, pending, action)
+    step = run_step(host, ctx, command, pending, action, cancellation~)
   }
   if @async.is_being_cancelled() {
-    lifetime.stop_application()
+    stop_after_cancellation(lifetime, cancellation)
   }
   @async.protect_from_cancel(() => {
     let mut interrupted = ActionResult::Interrupted
@@ -138,13 +148,20 @@ async fn[S] run_engine(
       configured.shutdown_timeout.to_millis(),
       () => {
         while step is Run(pending, action) {
-          let result = perform_step(host, ctx, command, pending, action)
+          let result = perform_step(
+            host,
+            ctx,
+            command,
+            pending,
+            action,
+            cancellation=AsRequest,
+          )
           // Keep the current token for timed_out, even if a hook absorbs cancellation.
           if @async.is_being_cancelled() {
             interrupted = result.unwrap_or(Interrupted)
             return false
           }
-          step = reply_step(ctx, pending, result)
+          step = reply_step(ctx, pending, result, cancellation=AsRequest)
         }
         true
       },
@@ -159,7 +176,14 @@ async fn[S] run_engine(
     }
     // The timeout reply skips hooks and leaves only the stopped event.
     while step is Run(pending, action) {
-      step = run_step(host, ctx, command, pending, action)
+      step = run_step(
+        host,
+        ctx,
+        command,
+        pending,
+        action,
+        cancellation=AsRequest,
+      )
     }
   })
   guard step is Finish(result) else {
@@ -187,8 +211,14 @@ async fn[S] run_step(
   command : Hook[S],
   pending : Pending,
   action : Action,
+  cancellation~ : CancellationStop,
 ) -> Step {
-  reply_step(ctx, pending, perform_step(host, ctx, command, pending, action))
+  reply_step(
+    ctx,
+    pending,
+    perform_step(host, ctx, command, pending, action, cancellation~),
+    cancellation~,
+  )
 }
 
 ///|
@@ -198,6 +228,7 @@ async fn[S] perform_step(
   command : Hook[S],
   pending : Pending,
   action : Action,
+  cancellation~ : CancellationStop,
 ) -> ActionResult? {
   let lifetime = ctx.lifetime
   if pending.engine.reason is Some(reason) {
@@ -210,13 +241,13 @@ async fn[S] perform_step(
           if host.services[reference.index].hook(phase) is Some(hook) {
             hook(ctx)
           }
-        RunCommand => run_command(ctx, command)
+        RunCommand => run_command(ctx, command, cancellation~)
         Raise(event) => lifetime.raise_event(event)
       }
       ActionResult::Returned
     } catch {
       StopRequested => {
-        lifetime.stop_application()
+        stop_after_cancellation(lifetime, cancellation)
         Interrupted
       }
       error => Failed(error)
@@ -229,15 +260,20 @@ fn[S] reply_step(
   ctx : Context[S],
   pending : Pending,
   completed : ActionResult?,
+  cancellation~ : CancellationStop,
 ) -> Step {
   if completed is None {
-    ctx.lifetime.stop_application()
+    stop_after_cancellation(ctx.lifetime, cancellation)
   }
   ctx.lifetime.reply(pending, completed.unwrap_or(Interrupted))
 }
 
 ///|
-async fn[S] run_command(ctx : Context[S], command : Hook[S]) -> Unit {
+async fn[S] run_command(
+  ctx : Context[S],
+  command : Hook[S],
+  cancellation~ : CancellationStop,
+) -> Unit {
   let lifetime = ctx.lifetime
   with_group(group => {
     let task = group.spawn(() => command(ctx), allow_failure=true)
@@ -249,10 +285,29 @@ async fn[S] run_command(ctx : Context[S], command : Hook[S]) -> Unit {
       task.cancel()
     }
     task.wait() catch {
-      @async.WaitedTaskAlreadyCancelled => lifetime.stop_application()
+      @async.WaitedTaskAlreadyCancelled =>
+        stop_after_cancellation(lifetime, cancellation)
       error => raise error
     }
   })
+}
+
+///|
+/// Make the stop request of a cancellation. Before the stop phase, a stop
+/// request cancels only the command task, so a cancellation of the task of the
+/// run comes from outside the run. With `AsUnidentifiedSignal`, that
+/// cancellation is a stop request with the reason `Signal(Unidentified)`. Any
+/// other cancellation, and every cancellation in the stop phase, is a stop
+/// request with the reason `Requested`.
+fn stop_after_cancellation(
+  lifetime : Lifetime,
+  cancellation : CancellationStop,
+) -> Unit {
+  match cancellation {
+    AsUnidentifiedSignal if @async.is_being_cancelled() =>
+      lifetime.request_stop(Signal(Unidentified), None)
+    _ => lifetime.stop_application()
+  }
 }
 
 ///|

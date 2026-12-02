@@ -118,6 +118,18 @@ tests then also run on wasm under Moonrun.</p>
 section. When dead-code removal drops every <code>moonbitlang/async</code> import, the plan stands. When it does not,
 the engine on wasm moves into the driver package, and the root package keeps only the pure engine parts.
 The spike records the result here.</p>
+<p><strong>Spike result (task 1.1, 2026-12-01, MoonBit 1.0.0-rc1+3c0520448).</strong> The plan stands.</p>
+<ul>
+<li><code>run.mbt</code> builds for wasm. On wasm, <code>run</code> reads the configuration from the injected
+  <code>FileTree</code> of the host, as <code>run_embedded</code> does, because <code>moonrockz/moon-lander-config/host</code>
+  is empty on wasm. A program under Moonrun thus needs no file system grant in its policy. The default error
+  report writes to standard error through <code>moonbitlang/core/async/stdio</code>, as on native.</li>
+<li>The embedded example <code>tests/embedded-host-program</code> then builds for wasm in debug and release
+  mode. Its import section has one import only: <code>wasi_snapshot_preview1.fd_write</code>. Dead-code removal
+  drops every import from <code>moonbitlang/async</code>, so the package plan of this decision stays.</li>
+<li>The async tests of <code>run</code> (232 tests of the hosting package) pass on wasm under Moonrun with no
+  change, except one test that reads a process directory, which exists only on native and js.</li>
+</ul>
 
 <h3 id="drv-3">DRV-3. Interim signal stop through loop cancellation (Owner, 2026-12-01)</h3>
 <p>Core async on wasm gives no signal handler and no readable signal value. When a cancellation signal
@@ -146,6 +158,24 @@ driver ends the process with <code>@env.exit</code> and the signal code. That ch
 alternatives: a parent process that relays the signal on a control channel (it needs a launcher for each
 program) and a frozen patched copy of async as in <code>pkgs/moonx/runtime</code> (the compiler always uses the
 canonical async for <code>async fn main</code>, and the two must not share an executable).</p>
+<p><strong>Spike result (task 1.2, 2026-12-01, Moonrun of MoonBit 1.0.0-rc1+3c0520448, macOS arm64).</strong> The
+interim plan works. A program called <code>@hosting.run</code> after
+<code>set_global_cancellation_signals([SIGINT, SIGTERM])</code>, with two services and a command that waits. Its
+second stop hook waits 1 s. A parent process sent signals after the ready line:</p>
+<table>
+<thead><tr><th>Signals</th><th>Observed</th><th>Wait status</th></tr></thead>
+<tbody>
+<tr><td>SIGINT</td><td>The command task is cancelled. Both stop hooks run in reverse order, and the second hook completes its 1 s wait. <code>run</code> returns. After the run, the root task is still cancelled.</td><td>killed by SIGINT (shell 130)</td></tr>
+<tr><td>SIGTERM</td><td>The same.</td><td>killed by SIGTERM (shell 143)</td></tr>
+<tr><td>SIGINT, then SIGINT 300 ms later</td><td>The second signal does not interrupt the stop phase. All stop hooks complete.</td><td>killed by SIGINT (shell 130)</td></tr>
+<tr><td>SIGTERM, then SIGINT 300 ms later</td><td>The same. The runtime keeps the number of the last signal.</td><td>killed by SIGINT (shell 130)</td></tr>
+</tbody>
+</table>
+<p>So the stop phase completes protected from cancellation after the root cancellation, and the process then
+ends by the signal. A later signal changes only which signal ends the process: the last one. Without the
+engine option, the stop reason was <code>Requested</code>; the option of this decision makes it
+<code>Signal(Unidentified)</code>. A process that inherits an ignored SIGINT, for example a background job of a
+non-interactive shell, does not see SIGINT. Moonrun keeps that disposition.</p>
 
 <h3 id="drv-4">DRV-4. Exit and reports (Call)</h3>
 <p>After a run with no signal, the driver calls <code>@env.exit</code> with the selected code, so a WASI runtime
@@ -159,6 +189,11 @@ callbacks as the console driver, so a program can move between the two with no o
 <code>pkgs/lander/moon.pkg</code> with <code>#cfg(any(target=...))</code> import blocks. When an import is still unused
 on some target, keep the override with a comment that names the import and the target, as AGENTS.md
 requires.</p>
+<p><strong>Result (task 1.3).</strong> All three overrides are gone, with no remaining one. The pinned build
+system accepts <code>#cfg</code> on import blocks, also on <code>for "test"</code> and <code>for "wbtest"</code>
+blocks. The removal showed one import that no file used, <code>moonbitlang/core/quickcheck</code> in the
+white-box tests of hosting, so it is removed. The black-box test import of <code>moonbitlang/core/async</code>
+in hosting stays for all targets, because the README example uses <code>@async.pause</code> on wasm-gc too.</p>
 
 <h3 id="qual-1">QUAL-1. Proof of portability and of signals (Call)</h3>
 <ul>
@@ -171,6 +206,20 @@ requires.</p>
 <li>The engine behavior under the driver (hook order, timeout, help) runs as async tests on wasm in
   <code>mise run test</code>, which uses Moonrun.</li>
 </ul>
+<p><strong>Fact found during the spike.</strong> <code>moonx</code> runs only a <code>.mbtx</code> file or a package from
+the Mooncakes registry; it cannot run a package of the workspace before its release. For a module,
+<code>moonx --experimental-policy &lt;file&gt;</code> runs <code>moonrun --policy &lt;file&gt; &lt;module&gt;.wasm --</code>
+(seen with <code>moonx -v</code>). <code>moon run --target wasm --wasm-policy &lt;file&gt;</code> gives the same
+policy to Moonrun for a package of a workspace. So the task script builds <code>tests/moonrun-host</code> and runs
+the module with that <code>moonrun --policy</code> command and the policy that it reads from the documentation.
+The documentation gives the <code>moonx</code> command for a published program and the
+<code>moonrun --policy</code> command for a program in a workspace. It does not give <code>moon run</code> for a
+signal stop: a signal to the <code>moon</code> process does not reach its Moonrun child.</p>
+<p>The scenario "Wrong target" uses the build rule of <code>moon</code>: a package that imports a package with
+<code>supported_targets = "wasm"</code> fails to build for wasm-gc ("Selected backend 'wasm-gc' is incompatible
+with the dependency graph"). The task script checks that <code>moon check --target wasm-gc</code> of the driver
+package fails, and <code>validate:packages</code> requires <code>supported_targets = "wasm"</code> in its
+<code>moon.pkg</code>.</p>
 
 <h3 id="qual-2">QUAL-2. CI placement (Call)</h3>
 <p><code>mise run check:moonrun-host</code> runs on Linux and macOS in a new CI job, and <code>ci-ok</code> depends on
@@ -210,7 +259,7 @@ roll back before a release, remove the driver package. The package publishes wit
 <li>Does Moonrun deliver Ctrl-C on Windows to the wasm program? The design does not depend on it; the
   documentation states the result.</li>
 <li>Does the engine complete the stop phase after a root cancellation, and does Moonrun end the process by the
-  signal afterwards? Task 1.2 answers it.</li>
+  signal afterwards? Answered by task 1.2: yes (see <a href="#drv-3">DRV-3</a>).</li>
 </ul>
 
 </main>

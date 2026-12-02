@@ -22,6 +22,8 @@ import {
 ///   code uses `moonbitlang/core/async` (openspec move-to-core-async, design ASYNC-3).
 /// - A standalone protocol module (`moonrockz/signalr`) imports no Moon-Lander module and no
 ///   external module (openspec add-signalr-hubs, framework-modules).
+/// - The hubs module imports only `moonrockz/signalr` externally, and only its `hosting` package
+///   imports a hosting package (openspec add-signalr-hubs, framework-modules).
 /// - No Moonx package, the frozen runtime included, imports `moonbitlang/core/async`, so the
 ///   frozen runtime never shares an executable with canonical async (framework-modules
 ///   scenario "Canonical runtime enters the Moonx module").
@@ -84,6 +86,14 @@ let framework : Array[(String, String, Array[String])] = [
   ),
   ("pkgs/moonx", "moonrockz/moon-lander-moonx", []),
   (
+    "pkgs/hubs",
+    "moonrockz/moon-lander-hubs",
+    [
+      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-actors",
+      "moonrockz/moon-lander-hosting",
+    ],
+  ),
+  (
     "pkgs/lander",
     "moonrockz/moon-lander",
     [
@@ -101,6 +111,7 @@ let framework : Array[(String, String, Array[String])] = [
 let external_limits : Array[(String, Array[String])] = [
   ("pkgs/actors", ["moonrockz/ion"]),
   ("pkgs/moonx", ["moonbitlang/x"]),
+  ("pkgs/hubs", ["moonrockz/signalr"]),
 ]
 
 ///|
@@ -299,6 +310,28 @@ fn actors_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The hosting module. From the hubs module, only the package `pkgs/hubs/hosting` can import it, so
+/// a program can run the hub runtime with no host.
+let hosting_module : String = "moonrockz/moon-lander-hosting"
+
+///|
+/// Report hosting imports in a package of the hubs module other than `pkgs/hubs/hosting`.
+fn hubs_package_errors(path : String, manifest : String) -> Array[String] {
+  guard path.has_prefix("pkgs/hubs/") && path != "pkgs/hubs/hosting/moon.pkg" else {
+    return []
+  }
+  imported_modules(manifest).filter_map(name => {
+    if name == hosting_module || name.has_prefix(hosting_module + "/") {
+      Some(
+        "\{path} imports \{name}; only pkgs/hubs/hosting can import a hosting package",
+      )
+    } else {
+      None
+    }
+  })
+}
+
+///|
 /// Canonical async: the async packages of the MoonBit core library.
 let canonical_async : String = "moonbitlang/core/async"
 
@@ -341,6 +374,13 @@ fn moonrun_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The modules with rules for their package manifests. A rule of a module that is not in this list
+/// does not run.
+let package_rules : Array[String] = [
+  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
+]
+
+///|
 /// Check every package below a module, including nested packages and test imports.
 async fn package_import_errors(dir : String) -> Array[String] {
   let errors = []
@@ -350,6 +390,7 @@ async fn package_import_errors(dir : String) -> Array[String] {
     errors.append(actors_package_errors(path, manifest))
     errors.append(moonx_package_errors(path, manifest))
     errors.append(moonrun_package_errors(path, manifest))
+    errors.append(hubs_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
     guard entry != "_build" && entry != ".mooncakes" else { continue }
@@ -448,7 +489,7 @@ async fn main {
     for message in standalone_errors(path, manifest) {
       error(message)
     }
-    if path == "pkgs/actors" || path == "pkgs/moonx" {
+    if package_rules.contains(path) {
       for message in package_import_errors(path) {
         error(message)
       }
@@ -741,7 +782,7 @@ test "the module name of a moon.mod" {
 test "each framework module folder is a member with its module name" {
   let active = [
     "pkgs/core", "pkgs/logging", "pkgs/config", "pkgs/mediator", "pkgs/logging-hosting-async",
-    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/lander",
+    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/lander",
   ]
   let names : Map[String, String] = Map([])
   for entry in framework {
@@ -786,14 +827,80 @@ test "each framework module folder is a member with its module name" {
       "pkgs/actors is a framework module folder but not an active member of moon.work",
     ],
   )
+  assert_eq(
+    framework_member_errors(active.filter(path => path != "pkgs/hubs"), names),
+    [
+      "pkgs/hubs is a framework module folder but not an active member of moon.work",
+    ],
+  )
 }
 
 ///|
-test "the framework has nine modules in the dependency direction" {
+test "the framework has ten modules in the dependency direction" {
   assert_eq(framework.map(entry => entry.0), [
     "pkgs/core", "pkgs/logging", "pkgs/config", "pkgs/mediator", "pkgs/logging-hosting-async",
-    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/lander",
+    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/lander",
   ])
+}
+
+///|
+test "hubs imports SignalR, core, logging, actors and hosting, and no other module imports hubs" {
+  let manifest =
+    #|import {
+    #|  "moonrockz/signalr@0.12.0",
+    #|  "moonrockz/moon-lander-core@0.12.0",
+    #|  "moonrockz/moon-lander-logging@0.12.0",
+    #|  "moonrockz/moon-lander-actors@0.12.0",
+    #|  "moonrockz/moon-lander-hosting@0.12.0",
+    #|}
+  assert_eq(dependency_errors("pkgs/hubs", manifest), [])
+  assert_eq(
+    dependency_errors(
+      "pkgs/hubs", "import {\n  \"moonrockz/moon-lander-moonx@0.12.0\",\n}\n",
+    ),
+    [
+      "moonrockz/moon-lander-hubs imports moonrockz/moon-lander-moonx, against the dependency direction of the framework modules",
+    ],
+  )
+  assert_eq(
+    dependency_errors("pkgs/hubs", "import {\n  \"moonrockz/ion@0.8.0\",\n}\n"),
+    [
+      "pkgs/hubs imports moonrockz/ion; moonrockz/moon-lander-hubs imports no external module except moonrockz/signalr",
+    ],
+  )
+  for
+    entry in [
+      ("pkgs/lander", "moonrockz/moon-lander"),
+      ("pkgs/hosting", "moonrockz/moon-lander-hosting"),
+    ] {
+    assert_eq(
+      dependency_errors(
+        entry.0,
+        "import {\n  \"moonrockz/moon-lander-hubs@0.12.0\",\n}\n",
+      ),
+      [
+        "\{entry.1} imports moonrockz/moon-lander-hubs, against the dependency direction of the framework modules",
+      ],
+    )
+  }
+}
+
+///|
+test "only the hosting package of hubs imports hosting" {
+  let manifest = "import { \"moonrockz/moon-lander-hosting\" @hosting, \"moonrockz/signalr\" }"
+  assert_eq(hubs_package_errors("pkgs/hubs/hosting/moon.pkg", manifest), [])
+  assert_eq(hubs_package_errors("pkgs/lander/moon.pkg", manifest), [])
+  for path in ["pkgs/hubs/moon.pkg", "pkgs/hubs/runtime/moon.pkg"] {
+    assert_eq(hubs_package_errors(path, manifest), [
+      "\{path} imports moonrockz/moon-lander-hosting; only pkgs/hubs/hosting can import a hosting package",
+    ])
+  }
+  assert_eq(
+    hubs_package_errors(
+      "pkgs/hubs/moon.pkg", "import { \"moonrockz/moon-lander-hosting/console\" }",
+    ).length(),
+    1,
+  )
 }
 
 ///|
@@ -1057,6 +1164,55 @@ async test "validation checks nested actor packages and names a forbidden Ion im
     output.contains(
       "pkgs/actors/nested/probe/moon.pkg imports moonrockz/ion/text",
     ),
+    msg=output,
+  )
+}
+
+///|
+async test "validation reads the package manifests of hubs and hosting" {
+  let script = @fs.realpath("validate-packages.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-package-rules")
+  defer @fs.rmdir(dir, recursive=true)
+  let work = StringBuilder()
+  work.write_string("members = [\n")
+  for (folder, name, _) in framework {
+    @fs.mkdir("\{dir}/\{folder}", recursive=true, allow_exist=true)
+    @fs.write_file("\{dir}/\{folder}/moon.mod", "name = \"\{name}\"\n")
+    @fs.write_file("\{dir}/\{folder}/moon.pkg", "")
+    work.write_string("  \"\{folder}\",\n")
+  }
+  work.write_string("]\n")
+  @fs.write_file("\{dir}/moon.work", work.to_string())
+  for
+    package_dir in [
+      "pkgs/hubs/hosting", "pkgs/hubs/runtime", "pkgs/hosting/moonrun",
+    ] {
+    @fs.mkdir("\{dir}/\{package_dir}", recursive=true)
+  }
+  let hosting = "import { \"moonrockz/moon-lander-hosting\" @hosting }"
+  let run = async fn() -> (Int32, String) {
+    let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
+    (code, out.text() + err.text())
+  }
+  @fs.write_file("\{dir}/pkgs/hubs/hosting/moon.pkg", hosting)
+  @fs.write_file(
+    "\{dir}/pkgs/hosting/moonrun/moon.pkg",
+    "supported_targets = \"wasm\"\n",
+  )
+  let (code, output) = run()
+  assert_eq(code, 0, msg=output)
+  @fs.write_file("\{dir}/pkgs/hubs/runtime/moon.pkg", hosting)
+  @fs.write_file("\{dir}/pkgs/hosting/moonrun/moon.pkg", "")
+  let (code, output) = run()
+  assert_true(code != 0, msg=output)
+  assert_true(
+    output.contains(
+      "pkgs/hubs/runtime/moon.pkg imports moonrockz/moon-lander-hosting",
+    ),
+    msg=output,
+  )
+  assert_true(
+    output.contains("pkgs/hosting/moonrun/moon.pkg must have"),
     msg=output,
   )
 }

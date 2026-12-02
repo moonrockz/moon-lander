@@ -278,6 +278,11 @@ script. Also update the assessed versions above.
   client (`moonrockz/signalr/client`) on native and js. It imports no Moon-Lander module and no external module. It
   stays private until the change `add-signalr-hubs` is complete
   (`openspec/changes/add-signalr-hubs/`).
+- `pkgs/hubs/` contains [`moonrockz/moon-lander-hubs`](pkgs/hubs/README.mbt.md),
+  the optional framework module for SignalR hubs: typed handlers of a contract,
+  addressing of connections, groups and users, a recorder for unit tests, the
+  groups actor, and a hub server as a host service. It stays private until the
+  change `add-signalr-hubs` is complete.
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.0`. It owns the Moon-Lander landing page and content adapters.

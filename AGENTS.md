@@ -177,16 +177,19 @@ skill. Report these as problems:
 
 ## Publishing
 
-The framework is nine modules: `moonrockz/moon-lander-core`,
+The framework is ten modules: `moonrockz/moon-lander-core`,
 `moonrockz/moon-lander-logging`, `moonrockz/moon-lander-config`, `moonrockz/moon-lander-mediator`,
 the optional `moonrockz/moon-lander-logging-hosting-async`, the optional
 `moonrockz/moon-lander-actors`, `moonrockz/moon-lander-hosting`, the optional
-parent-only `moonrockz/moon-lander-moonx`, and the umbrella
-`moonrockz/moon-lander`. Each imports only the modules below it
+parent-only `moonrockz/moon-lander-moonx`, the optional `moonrockz/moon-lander-hubs`,
+and the umbrella `moonrockz/moon-lander`. Each imports only the modules below it
 (`mise run validate` checks this). The logging module imports only the MoonBit core
 library; `logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
 config, mediator or hosting; `actors` imports only core, `moonbitlang/core/async` and
-`moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion.
+`moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion; `hubs` imports only
+core, logging, actors, hosting and `moonrockz/signalr`, with hosting only in its `hosting`
+package, and no other framework module imports it. The standalone `moonrockz/signalr`
+imports no module except the MoonBit core library.
 Moonx imports no framework module or canonical async, and no other framework
 module imports Moonx. Its `/launch` command is a process adapter, not an
 application command model. The module names are provisional.

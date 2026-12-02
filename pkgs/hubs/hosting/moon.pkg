@@ -1,0 +1,30 @@
+import {
+  "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/moon-lander-hubs/runtime" @hub_runtime,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/moon-lander-hubs/hosting" @hubs_hosting,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+// The server of `moonrockz/signalr` runs on these targets.
+
+supported_targets = "native+wasm"

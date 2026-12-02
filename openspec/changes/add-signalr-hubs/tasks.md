@@ -49,17 +49,17 @@ Bead: lander-oyb.4
 
 Bead: lander-oyb.5
 
-- [ ] 5.1 Add the module `moonrockz/moon-lander-hubs` in `pkgs/hubs`, register it in `moon.work` and the version script, keep it private until group 8, add its dependency rules to `scripts/validate-packages.mbtx`, and update the module list in AGENTS.md and README.md; verify the scenarios of the `framework-modules` delta with `mise run validate` and its script tests
-- [ ] 5.2 Add the handler binding with the missing-handler check (CON-1), `Target` addressing values, hub errors for clients and the recording hub context; verify a handler unit test that reads its targets with no connection, and the scenarios of "Complete handler binding", "Invalid arguments" and "Hub errors for clients"
-- [ ] 5.3 Add the runtime with one connection actor, the groups actor, bounded outgoing queues, calls to one client with a result and the connection lifecycle (HUB-1, HUB-2); verify the addressing, group, order, slow-connection and lifecycle scenarios on native and wasm
+- [x] 5.1 Add the module `moonrockz/moon-lander-hubs` in `pkgs/hubs`, register it in `moon.work` and the version script, keep it private until group 8, add its dependency rules to `scripts/validate-packages.mbtx`, and update the module list in AGENTS.md and README.md; verify the scenarios of the `framework-modules` delta with `mise run validate` and its script tests
+- [x] 5.2 Add the handler binding with the missing-handler check (CON-1), `Target` addressing values, hub errors for clients and the recording hub context; verify a handler unit test that reads its targets with no connection, and the scenarios of "Complete handler binding", "Invalid arguments" and "Hub errors for clients"
+- [x] 5.3 Add the runtime with one connection actor, the groups actor, bounded outgoing queues, calls to one client with a result and the connection lifecycle (HUB-1, HUB-2); verify the addressing, group, order, slow-connection and lifecycle scenarios on native and wasm
 - [ ] 5.4 Add the hosted service in `moon-lander-hubs/hosting` (HUB-3); verify the stop-request and port-in-use scenarios on native, and on wasm under `moonx` after `add-hosting-moonrun-driver` lands
-- [ ] 5.5 Write `pkgs/hubs/README.mbt.md` with the chat example; verify the examples run with `mise run test`
+- [x] 5.5 Write `pkgs/hubs/README.mbt.md` with the chat example; verify the examples run with `mise run test`
 
 ## 6. Authentication
 
 Bead: lander-oyb.6
 
-- [ ] 6.1 Add credentials from the bearer header and `access_token` with the header first, the injected authenticator, `Identity` and `401` and `403` replies (AUTH-1); verify the scenarios of "Credentials from the request", "Injected authenticator" and "Identity and user ID"
+- [x] 6.1 Add credentials from the bearer header and `access_token` with the header first, the injected authenticator, `Identity` and `401` and `403` replies (AUTH-1); verify the scenarios of "Credentials from the request", "Injected authenticator" and "Identity and user ID"
 - [ ] 6.2 Add method policies and the hub policy; verify the refused-method and refused-connection scenarios, also from the client of group 4
 - [ ] 6.3 Add token redaction in request logs, errors and debug views on server and client; verify the request-log scenario and a test that no log line holds a token
 - [ ] 6.4 Document authentication and the `access_token` exposure; verify the example authenticator compiles

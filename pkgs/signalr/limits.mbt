@@ -103,6 +103,12 @@ pub fn TimeLimit::default_handshake_timeout() -> TimeLimit {
 }
 
 ///|
+/// The default time that a graceful drain waits for the open calls: 5 seconds.
+pub fn TimeLimit::default_drain() -> TimeLimit {
+  TimeLimit::of_seconds(5)
+}
+
+///|
 /// A size limit of more than 0 bytes.
 #derive(Eq, Compare, Hash, Debug)
 pub struct SizeLimit {

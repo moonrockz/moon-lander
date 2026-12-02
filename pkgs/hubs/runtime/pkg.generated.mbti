@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-hubs/runtime"
+
+import {
+  "moonrockz/moon-lander-hubs",
+  "moonrockz/signalr/server",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct HubRuntime {
+  // private fields
+}
+pub fn HubRuntime::clients(Self) -> @moon-lander-hubs.Clients
+pub async fn HubRuntime::connection_count(Self) -> Int32
+pub fn HubRuntime::groups(Self) -> @moon-lander-hubs.GroupManager
+pub fn HubRuntime::service(Self) -> @server.HubService
+pub fn HubRuntime::start(@moonrockz/moon-lander-actors/runtime.Scope, @moon-lander-hubs.Hub) -> Self raise @moonrockz/moon-lander-actors/runtime.ActorError
+
+// Type aliases
+
+// Traits

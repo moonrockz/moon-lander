@@ -1,0 +1,22 @@
+import {
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+}
+
+import {
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/moon-lander-hubs/runtime" @hub_runtime,
+  "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+// The server of `moonrockz/signalr` runs on these targets.
+
+supported_targets = "native+wasm"

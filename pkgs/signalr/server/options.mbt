@@ -76,3 +76,20 @@ pub fn ServerOptions::new(
 pub fn ServerOptions::endpoint(self : ServerOptions) -> @signalr.EndpointPath {
   self.endpoint
 }
+
+///|
+/// The options with one more listener for the server events. It gets each event
+/// after the listeners that the options have.
+pub fn ServerOptions::with_listener(
+  self : ServerOptions,
+  listener : (ServerEvent) -> Unit,
+) -> ServerOptions {
+  let first = self.on_event
+  {
+    ..self,
+    on_event: event => {
+      first(event)
+      listener(event)
+    },
+  }
+}

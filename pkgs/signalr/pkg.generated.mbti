@@ -914,6 +914,7 @@ pub struct TimeLimit {
 }
 pub fn TimeLimit::compare(Self, Self) -> Int32
 pub fn TimeLimit::default_client_timeout() -> Self
+pub fn TimeLimit::default_drain() -> Self
 pub fn TimeLimit::default_handshake_timeout() -> Self
 pub fn TimeLimit::default_keep_alive() -> Self
 pub fn TimeLimit::equal(Self, Self) -> Bool

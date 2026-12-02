@@ -281,9 +281,7 @@ async fn Server::serve(
 /// that the drain cancelled.
 pub async fn Server::stop(
   self : Server,
-  drain_limit~ : @signalr.TimeLimit = @signalr.TimeLimit::seconds(5) catch {
-    _ => panic()
-  },
+  drain_limit~ : @signalr.TimeLimit = @signalr.TimeLimit::default_drain(),
 ) -> DrainReport {
   self.stopping.val = true
   let at = @async.now() + drain_limit.to_milliseconds()

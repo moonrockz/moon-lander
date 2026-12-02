@@ -116,6 +116,7 @@ pub struct ServerOptions {
 }
 pub fn ServerOptions::endpoint(Self) -> @signalr.EndpointPath
 pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, detailed_errors? : Bool, authenticate? : async (@signalr.Credentials) -> @signalr.Identity, authorize? : (@signalr.Identity) -> Bool, on_event? : (ServerEvent) -> Unit) -> Self
+pub fn ServerOptions::with_listener(Self, (ServerEvent) -> Unit) -> Self
 
 // Type aliases
 

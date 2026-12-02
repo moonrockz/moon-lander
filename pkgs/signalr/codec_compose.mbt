@@ -16,6 +16,7 @@ pub fn[T] option(codec : Codec[T]) -> Codec[T?] {
       }
     },
     absent: Some(None),
+    no_result: false,
   }
 }
 

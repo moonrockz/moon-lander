@@ -102,6 +102,8 @@ pub struct Codec[T] {
   /// The value when a record property is missing, or `None` when a missing
   /// property is an error.
   priv absent : T?
+  /// The codec of `unit()`, for a method with no result.
+  priv no_result : Bool
 }
 
 ///|
@@ -111,7 +113,14 @@ pub fn[T] Codec::new(
   encode~ : (T, Path) -> HubValue raise CodecError,
   decode~ : (HubValue, Path) -> T raise CodecError,
 ) -> Codec[T] {
-  { encoder: encode, decoder: decode, absent: None, }
+  { encoder: encode, decoder: decode, absent: None, no_result: false, }
+}
+
+///|
+/// True for `unit()`: a method with this result codec has no result, so its
+/// Completion holds none.
+pub fn[T] Codec::has_no_result(self : Codec[T]) -> Bool {
+  self.no_result
 }
 
 ///|
@@ -155,6 +164,7 @@ pub fn[A, B] Codec::parse(
       }
     },
     absent: None,
+    no_result: false,
   }
 }
 
@@ -169,6 +179,7 @@ pub fn[A, B] Codec::map(
     encoder: (value, path) => (self.encoder)(to(value), path),
     decoder: (value, path) => from((self.decoder)(value, path)),
     absent: self.absent.map(from),
+    no_result: false,
   }
 }
 
@@ -186,9 +197,14 @@ pub fn hub_value() -> Codec[HubValue] {
 ///|
 /// `()` as null. Use it for a method with no result.
 pub fn unit() -> Codec[Unit] {
-  Codec::new(encode=(_, _) => Null, decode=(value, path) => {
-    guard value is Null else { raise mismatch(path, Null, value) }
-  })
+  {
+    encoder: (_, _) => Null,
+    decoder: (value, path) => {
+      guard value is Null else { raise mismatch(path, Null, value) }
+    },
+    absent: None,
+    no_result: true,
+  }
 }
 
 ///|

@@ -1,0 +1,173 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-hubs"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/signalr",
+}
+
+// Values
+pub fn bind(@signalr.HubContract) -> HubBuilder
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror BindError {
+  MissingHandlers(Array[@signalr.MethodName])
+  NotInContract(@signalr.MethodName)
+  DuplicateHandler(@signalr.MethodName)
+}
+pub fn BindError::equal(Self, Self) -> Bool
+pub fn BindError::message(Self) -> String
+pub fn BindError::not_equal(Self, Self) -> Bool
+pub fn BindError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClientCallError {
+  Disconnected(@signalr.ConnectionId)
+  ClientFailed(String)
+}
+pub fn ClientCallError::equal(Self, Self) -> Bool
+pub fn ClientCallError::not_equal(Self, Self) -> Bool
+pub fn ClientCallError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct Backend {
+  // private fields
+}
+pub fn Backend::new(send~ : async (Target, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit, invoke~ : async (@signalr.ConnectionId, @signalr.MethodName, Array[@signalr.HubValue]) -> @signalr.Outcome, join~ : async (@signalr.ConnectionId, @signalr.GroupName) -> Unit, leave~ : async (@signalr.ConnectionId, @signalr.GroupName) -> Unit, read_upload~ : async (@signalr.StreamId) -> @signalr.HubValue?) -> Self
+
+pub struct CallerClients {
+  // private fields
+}
+pub fn CallerClients::all(Self) -> ClientProxy
+pub fn CallerClients::any(Self) -> Clients
+pub fn CallerClients::caller(Self) -> SingleClient
+pub fn CallerClients::client(Self, @signalr.ConnectionId) -> SingleClient
+pub fn CallerClients::group(Self, @signalr.GroupName) -> ClientProxy
+pub fn CallerClients::others(Self) -> ClientProxy
+pub fn CallerClients::others_in_group(Self, @signalr.GroupName) -> ClientProxy
+pub fn CallerClients::user(Self, @signalr.UserId) -> ClientProxy
+
+pub struct ClientProxy {
+  // private fields
+}
+pub async fn[A] ClientProxy::send(Self, @signalr.ClientMethod[A], A) -> Unit
+pub fn ClientProxy::target(Self) -> Target
+
+pub struct Clients {
+  // private fields
+}
+pub fn Clients::all(Self) -> ClientProxy
+pub fn Clients::all_except(Self, ArrayView[@signalr.ConnectionId]) -> ClientProxy
+pub fn Clients::client(Self, @signalr.ConnectionId) -> SingleClient
+pub fn Clients::clients(Self, ArrayView[@signalr.ConnectionId]) -> ClientProxy
+pub fn Clients::group(Self, @signalr.GroupName) -> ClientProxy
+pub fn Clients::group_except(Self, @signalr.GroupName, ArrayView[@signalr.ConnectionId]) -> ClientProxy
+pub fn Clients::groups(Self, ArrayView[@signalr.GroupName]) -> ClientProxy
+pub fn Clients::new(Backend) -> Self
+pub fn Clients::target(Self, Target) -> ClientProxy
+pub fn Clients::user(Self, @signalr.UserId) -> ClientProxy
+pub fn Clients::users(Self, ArrayView[@signalr.UserId]) -> ClientProxy
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GroupChange {
+  Added(@signalr.ConnectionId, @signalr.GroupName)
+  Removed(@signalr.ConnectionId, @signalr.GroupName)
+}
+pub fn GroupChange::equal(Self, Self) -> Bool
+pub fn GroupChange::not_equal(Self, Self) -> Bool
+pub fn GroupChange::to_repr(Self) -> @debug.Repr
+
+pub struct GroupManager {
+  // private fields
+}
+pub async fn GroupManager::add(Self, @signalr.ConnectionId, @signalr.GroupName) -> Unit
+pub fn GroupManager::new(Backend) -> Self
+pub async fn GroupManager::remove(Self, @signalr.ConnectionId, @signalr.GroupName) -> Unit
+
+pub struct Hub {
+  // private fields
+}
+pub async fn Hub::connected(Self, HubContext) -> Unit
+pub fn Hub::contract(Self) -> @signalr.HubContract
+pub async fn Hub::disconnected(Self, HubContext, @signalr.DisconnectCause) -> Unit
+pub async fn Hub::invoke(Self, HubContext, @signalr.Call) -> @signalr.HubValue?
+pub async fn Hub::stream(Self, HubContext, @signalr.Call, async (@signalr.HubValue) -> Unit) -> Unit
+
+pub struct HubBuilder {
+  // private fields
+}
+pub fn HubBuilder::build(Self) -> Hub raise BindError
+pub fn[A, R] HubBuilder::on(Self, @signalr.HubMethod[A, R], async (HubContext, A) -> R, policy? : (@signalr.Identity) -> Bool) -> Self raise BindError
+pub fn HubBuilder::on_connected(Self, async (HubContext) -> Unit) -> Self
+pub fn HubBuilder::on_disconnected(Self, async (HubContext, @signalr.DisconnectCause) -> Unit) -> Self
+pub fn[A, R] HubBuilder::on_stream(Self, @signalr.HubMethod[A, R], async (HubContext, A, async (R) -> Unit) -> Unit, policy? : (@signalr.Identity) -> Bool) -> Self raise BindError
+
+pub struct HubContext {
+  // private fields
+}
+pub fn HubContext::clients(Self) -> CallerClients
+pub fn HubContext::connection_id(Self) -> @signalr.ConnectionId
+pub fn HubContext::groups(Self) -> GroupManager
+pub fn HubContext::identity(Self) -> @signalr.Identity
+pub fn HubContext::new(@signalr.ConnectionId, @signalr.Identity, Backend, uploads? : ReadOnlyArray[@signalr.StreamId]) -> Self
+pub async fn[T] HubContext::read_upload(Self, @signalr.StreamId, @signalr.Codec[T]) -> T?
+pub fn HubContext::uploads(Self) -> ReadOnlyArray[@signalr.StreamId]
+pub fn HubContext::user_id(Self) -> @signalr.UserId?
+
+pub struct Membership {
+  // private fields
+}
+pub fn Membership::connect(Self, @signalr.ConnectionId, @signalr.UserId?) -> Self
+pub fn Membership::connection_count(Self) -> Int32
+pub fn Membership::disconnect(Self, @signalr.ConnectionId) -> Self
+pub fn Membership::empty() -> Self
+pub fn Membership::group_count(Self) -> Int32
+pub fn Membership::join(Self, @signalr.ConnectionId, @signalr.GroupName) -> Self
+pub fn Membership::leave(Self, @signalr.ConnectionId, @signalr.GroupName) -> Self
+pub fn Membership::resolve(Self, Target) -> Array[@signalr.ConnectionId]
+
+pub struct Recorder {
+  // private fields
+}
+pub fn Recorder::context(Self, @signalr.ConnectionId, identity? : @signalr.Identity) -> HubContext
+pub fn Recorder::group_changes(Self) -> Array[GroupChange]
+pub fn Recorder::new(results? : Array[@signalr.Outcome], uploads? : Array[(@signalr.StreamId, Array[@signalr.HubValue])]) -> Self
+pub fn Recorder::sent(Self) -> Array[Sent]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Sent {
+  target : Target
+  method_ : @signalr.MethodName
+  arguments : Array[@signalr.HubValue]
+}
+pub fn Sent::equal(Self, Self) -> Bool
+pub fn Sent::not_equal(Self, Self) -> Bool
+pub fn Sent::to_repr(Self) -> @debug.Repr
+
+pub struct SingleClient {
+  // private fields
+}
+pub async fn[A, R] SingleClient::invoke(Self, @signalr.ClientCall[A, R], A) -> R
+pub async fn[A] SingleClient::send(Self, @signalr.ClientMethod[A], A) -> Unit
+pub fn SingleClient::target(Self) -> Target
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Target {
+  All
+  Caller(@signalr.ConnectionId)
+  Others(@signalr.ConnectionId)
+  Connections(ReadOnlyArray[@signalr.ConnectionId])
+  AllExcept(ReadOnlyArray[@signalr.ConnectionId])
+  Groups(ReadOnlyArray[@signalr.GroupName])
+  GroupExcept(@signalr.GroupName, ReadOnlyArray[@signalr.ConnectionId])
+  OthersInGroup(@signalr.GroupName, @signalr.ConnectionId)
+  Users(ReadOnlyArray[@signalr.UserId])
+}
+pub fn Target::equal(Self, Self) -> Bool
+pub fn Target::not_equal(Self, Self) -> Bool
+pub fn Target::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

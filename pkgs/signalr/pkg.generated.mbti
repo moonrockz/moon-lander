@@ -314,6 +314,7 @@ pub struct Codec[T] {
 }
 pub fn[T] Codec::decode(Self[T], HubValue, path? : Path) -> T raise CodecError
 pub fn[T] Codec::encode(Self[T], T, path? : Path) -> HubValue raise CodecError
+pub fn[T] Codec::has_no_result(Self[T]) -> Bool
 pub fn[A, B] Codec::map(Self[A], (A) -> B, (B) -> A) -> Self[B]
 pub fn[T] Codec::new(encode~ : (T, Path) -> HubValue raise CodecError, decode~ : (HubValue, Path) -> T raise CodecError) -> Self[T]
 pub fn[A, B] Codec::parse(Self[A], (A) -> B raise?, (B) -> A) -> Self[B]

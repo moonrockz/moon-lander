@@ -36,7 +36,7 @@ priv enum SessionEvent {
   Finished(@signalr.InvocationId, @signalr.Outcome)
   Item(@signalr.InvocationId, @signalr.HubValue)
   Outgoing(@signalr.MethodName, Array[@signalr.HubValue])
-  CloseRequested(String?)
+  CloseRequested(String?, Bool)
   Tick
   TransportEnded(String)
   Drain(Int64)
@@ -71,9 +71,13 @@ pub async fn Connection::send(
 
 ///|
 /// Close the connection with a Close message, with `error` when the reason is
-/// an error.
-pub async fn Connection::close(self : Connection, error? : String) -> Unit {
-  self.events.put(CloseRequested(error)) catch {
+/// an error. `allow_reconnect` asks the client to connect again.
+pub async fn Connection::close(
+  self : Connection,
+  error? : String,
+  allow_reconnect~ : Bool = false,
+) -> Unit {
+  self.events.put(CloseRequested(error, allow_reconnect)) catch {
     _ => ()
   }
 }

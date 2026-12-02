@@ -1,0 +1,44 @@
+import {
+  "moonrockz/signalr",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/debug",
+}
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/encoding/utf8",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+}
+
+import {
+  "moonrockz/signalr",
+  "moonrockz/signalr/client",
+} for "test"
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async/websocket",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+supported_targets = "native+js"
+
+options(
+  targets: {
+    "transport.native.mbt": [ "native" ],
+    "transport.js.mbt": [ "js" ],
+    "websocket.generated.js.mbt": [ "js" ],
+    "client_native_test.mbt": [ "native" ],
+  },
+)

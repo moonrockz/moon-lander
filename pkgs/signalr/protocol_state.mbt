@@ -747,3 +747,31 @@ pub fn ProtocolState::close(
   outputs.push(Closed)
   ({ ..self, phase: Closed, }, outputs)
 }
+
+///|
+/// The server that a client talks to. It decides whether the client sends a
+/// CancelInvocation for a call with one result: .NET 10 servers do not accept
+/// one, .NET 11 servers and Moon-Lander servers do (design WIRE-2).
+#derive(Eq, Debug)
+pub(all) enum PeerProfile {
+  MoonLander
+  DotNet10
+  DotNet11
+}
+
+///|
+pub extend PeerProfile with Eq::{equal, not_equal}
+
+///|
+pub extend PeerProfile with @debug.Debug::{to_repr}
+
+///|
+/// True when the peer accepts a CancelInvocation for a call of `kind`. Every
+/// peer accepts one for a stream.
+pub fn PeerProfile::accepts_cancel(self : PeerProfile, kind : CallKind) -> Bool {
+  match (kind, self) {
+    (Stream, _) => true
+    (Single, DotNet10) => false
+    (Single, _) => true
+  }
+}

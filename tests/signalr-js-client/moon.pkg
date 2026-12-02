@@ -1,0 +1,8 @@
+import {
+  "moonrockz/signalr",
+  "moonrockz/signalr/client",
+}
+
+supported_targets = "js"
+
+pkgtype(kind: "executable")

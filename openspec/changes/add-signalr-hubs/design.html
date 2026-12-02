@@ -348,14 +348,19 @@ own key handling. A ready-made JWT authenticator can come later as one more valu
 <p>The client runs the same protocol state machine as the server. On native it uses core async
 <code>@http</code> for negotiate and <code>@websocket.Conn::connect</code>. On js it uses core async <code>@http</code> (over
 <code>fetch</code>) for negotiate, and a TypeScript adapter in <code>pkgs/signalr/adapters/websocket/</code> over the
-global <code>WebSocket</code>. The adapter has four operations: open, send text, close, and a callback for
-messages and the close event. Bun bundles it through moonx, with the same rules as the other adapters.
-A browser cannot set headers on a WebSocket, so the adapter puts the token in <code>access_token</code> on js.
-AGENTS.md gets one paragraph for this adapter.</p>
+global <code>WebSocket</code>. The adapter opens a WebSocket, sends text, closes, and gives the messages through a
+promise that resolves when a message waits or the WebSocket closed. Bun bundles it through moonx, with the same
+rules as the other adapters. AGENTS.md has one paragraph for this adapter.</p>
+<p><strong>Access token on js (tasks 4.3 and 4.4):</strong> a browser cannot set headers on a WebSocket, so there the
+token goes into <code>access_token</code>. The global <code>WebSocket</code> of Node.js and Bun takes headers as a
+non-standard option, so there the token goes into <code>Authorization</code>, as the spec requires where the runtime
+permits a header. The adapter selects the header only when the host is Node.js or Bun and has no
+<code>document</code>. Its errors never hold the URL, because the URL can hold the token.</p>
 
 <h3 id="cli-2">CLI-2. Calls as tasks, cancellation as task cancellation (Call)</h3>
-<p><code>invoke</code> is an async function that waits for the Completion. <code>stream</code> gives an async reader of
-typed items. When the program cancels the calling task, the client sends <code>CancelInvocation</code>
+<p><code>connect</code> is scoped: it runs a body with the connection and stops the connection at its end, so no
+task of the client outlives it. <code>invoke</code> is an async function that waits for the Completion.
+<code>stream</code> runs a function for each typed item until the stream ends. When the program cancels the calling task, the client sends <code>CancelInvocation</code>
 following <a href="#wire-2">WIRE-2</a>. Client method handlers are bound with the same <code>on</code> form as the
 hub, from the <code>ClientMethod</code> values of the contract.</p>
 

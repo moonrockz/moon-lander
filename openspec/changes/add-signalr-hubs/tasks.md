@@ -39,11 +39,11 @@ Bead: lander-oyb.3
 
 Bead: lander-oyb.4
 
-- [ ] 4.1 Add the client connection start with negotiate, redirect (at most 100), skip negotiation and the handshake on native; verify each start failure names its step, against the group 3 server
-- [ ] 4.2 Add invoke, send, stream, client method handlers, keep-alive, close and the `PeerProfile` rule for cancellation (WIRE-2, CLI-2); verify the scenarios of "Invocations from the client", "Client methods", "Cancellation from the client", "Client keep-alive" and "Close and disconnect" on native
-- [ ] 4.3 Add the TypeScript WebSocket adapter in `pkgs/signalr/adapters/websocket/`, its generation through a moonx build script with a staleness check, and the AGENTS.md paragraph for it; verify `mise run check` rejects a stale bundle
-- [ ] 4.4 Run the js client in Chromium, Node.js and Bun with the access token rules (header where the runtime permits, `access_token` in a browser); verify one program source completes the same invocation on the three hosts
-- [ ] 4.5 Document the client for native and js; verify the examples compile on native and js
+- [x] 4.1 Add the client connection start with negotiate, redirect (at most 100), skip negotiation and the handshake on native; verify each start failure names its step, against the group 3 server
+- [x] 4.2 Add invoke, send, stream, client method handlers, keep-alive, close and the `PeerProfile` rule for cancellation (WIRE-2, CLI-2); verify the scenarios of "Invocations from the client", "Client methods", "Cancellation from the client", "Client keep-alive" and "Close and disconnect" on native
+- [x] 4.3 Add the TypeScript WebSocket adapter in `pkgs/signalr/adapters/websocket/`, its generation through a moonx build script with a staleness check, and the AGENTS.md paragraph for it; verify `mise run check` rejects a stale bundle
+- [x] 4.4 Run the js client in Chromium, Node.js and Bun with the access token rules (header where the runtime permits, `access_token` in a browser); verify one program source completes the same invocation on the three hosts
+- [x] 4.5 Document the client for native and js; verify the examples compile on native and js
 
 ## 5. Hubs module and runtime
 

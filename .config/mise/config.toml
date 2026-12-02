@@ -225,6 +225,14 @@ run = "moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx
 description = "Prove browser assertion and missing-engine failures propagate"
 run = "moonx scripts/toolchain.mbtx scripts/browser.mbtx test --verify-failures"
 
+[tasks."build:websocket-adapter"]
+description = "Bundle the WebSocket adapter of the js SignalR client into pkgs/signalr/client/websocket.generated.js.mbt"
+run = "moonx scripts/toolchain.mbtx scripts/build-websocket-adapter.mbtx"
+
+[tasks."check:websocket-adapter"]
+description = "Fail when the generated WebSocket adapter of the js SignalR client is stale"
+run = "moonx scripts/toolchain.mbtx scripts/build-websocket-adapter.mbtx --check"
+
 [tasks."build:node-adapter"]
 description = "Bundle the TypeScript js host adapter with Bun"
 run = "moonx scripts/toolchain.mbtx scripts/build-node-adapter.mbtx"
@@ -238,7 +246,7 @@ description = "Test the console drivers with native, Node.js and Bun children, a
 run = "moonx scripts/toolchain.mbtx scripts/check-console.mbtx"
 
 [tasks."check:signalr-smoke"]
-description = "Run the stock @microsoft/signalr client in Node.js against the native SignalR hub server and the wasm server under a bind-only Moonrun policy"
+description = "Run the stock @microsoft/signalr client in Node.js against the native and wasm SignalR hub servers, and the js client in Node.js, Bun and Chromium"
 run = "moonx scripts/toolchain.mbtx scripts/check-signalr-smoke.mbtx"
 
 [tasks."check:embedded"]

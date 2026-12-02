@@ -132,8 +132,12 @@ async fn run_session(
         tasks[key] = task
       }
     }
-    let close_with = async fn(error : String?, why : DisconnectCause) -> Unit {
-      let (next, outputs) = state.close(error?)
+    let close_with = async fn(
+      error : String?,
+      why : DisconnectCause,
+      allow_reconnect : Bool,
+    ) -> Unit {
+      let (next, outputs) = state.close(error?, allow_reconnect~)
       state = next
       send(outputs)
       cause.val = why
@@ -158,6 +162,7 @@ async fn run_session(
                     close_with(
                       Some("The connection was refused."),
                       ClosedByServer,
+                      false,
                     )
                     break
                   }
@@ -225,7 +230,7 @@ async fn run_session(
           state = next
           send(outputs)
           if draining is Some(_) && state.open_calls() == 0 {
-            close_with(None, ServerStopped)
+            close_with(None, ServerStopped, false)
           }
         }
         Item(id, item) => {
@@ -250,7 +255,8 @@ async fn run_session(
           state = next
           send(outputs)
         }
-        CloseRequested(error) => close_with(error, ClosedByServer)
+        CloseRequested(error, allow_reconnect) =>
+          close_with(error, ClosedByServer, allow_reconnect)
         TransportEnded(text) => {
           cause.val = TransportError(text)
           break
@@ -258,7 +264,7 @@ async fn run_session(
         Drain(at) => {
           draining = Some(at)
           if state.open_calls() == 0 || !state.is_open() {
-            close_with(None, ServerStopped)
+            close_with(None, ServerStopped, false)
           }
         }
         Tick => {
@@ -269,7 +275,7 @@ async fn run_session(
               task.cancel()
             }
             tasks.clear()
-            close_with(None, ServerStopped)
+            close_with(None, ServerStopped, false)
           } else {
             match timers.action(now) {
               WaitUntil(at) => deadline.val = at
@@ -284,6 +290,7 @@ async fn run_session(
                     "Server timeout elapsed without receiving a message from the client.",
                   ),
                   TimedOut,
+                  false,
                 )
               HandshakeTimedOut => {
                 cause.val = HandshakeTimedOut

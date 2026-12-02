@@ -16,8 +16,7 @@ groups, connection actors and a hosted service) is in the optional module
 | `moonrockz/signalr` | wasm, wasm-gc, js, native | Domain types, `HubValue`, `Codec[T]`, hub messages, JSON reader and writer, framing, handshake, negotiate payloads, the protocol state machine, `HubMethod`, `ClientMethod`, `HubContract` |
 
 | `moonrockz/signalr/server` | native, wasm | The hub server: negotiate, the WebSocket transport, keep-alive, timeouts, the message size limit and the graceful drain |
-
-The client package comes in a later release.
+| `moonrockz/signalr/client` | native, js | The typed client; see [its guide](client/README.mbt.md) |
 
 ## Domain types
 

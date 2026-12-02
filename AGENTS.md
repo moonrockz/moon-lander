@@ -51,6 +51,12 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   terminal check, `mkdir`, exclusive create, append, write, close, `readdir`, `lstat`
   and `unlink`, because `moonbitlang/core/async` has no js `fs` or `stdio`;
   native uses `moonbitlang/core/async`. Do not use it for other Node.js I/O.
+- The js WebSocket of `moonrockz/signalr/client` uses a TypeScript adapter in
+  `pkgs/signalr/adapters/websocket/`, because `moonbitlang/core/async/websocket` has no js
+  client. It uses only the global `WebSocket` of browsers, Node.js and Bun, imports
+  nothing, and covers only open, send, receive and close. `scripts/build-websocket-adapter.mbtx`
+  bundles it with Bun; `mise run check:websocket-adapter` rejects a stale bundle. Use
+  `moonbitlang/core/async/http` for all HTTP requests of the client.
 - Native signal handlers in `pkgs/hosting/console` use a C stub
   (`signal_stub.c`, a `native-stub`), because `moonbitlang/core/async` gives no SIGQUIT,
   no signal identity and no handler that runs during code that never yields. The

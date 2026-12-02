@@ -27,7 +27,7 @@ pub fn ServerError::to_repr(Self) -> @debug.Repr
 pub struct Connection {
   // private fields
 }
-pub async fn Connection::close(Self, error? : String) -> Unit
+pub async fn Connection::close(Self, error? : String, allow_reconnect? : Bool) -> Unit
 pub fn Connection::connection_id(Self) -> @signalr.ConnectionId
 pub async fn Connection::read_upload(Self, @signalr.StreamId) -> @signalr.HubValue? raise @signalr.HubError
 pub async fn Connection::send(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit

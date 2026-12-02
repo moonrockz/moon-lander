@@ -732,6 +732,17 @@ pub fn Path::to_string(Self) -> String
 pub impl Show for Path
 pub impl @debug.Debug for Path
 
+#derive(Eq, @debug.Debug)
+pub(all) enum PeerProfile {
+  MoonLander
+  DotNet10
+  DotNet11
+}
+pub fn PeerProfile::accepts_cancel(Self, CallKind) -> Bool
+pub fn PeerProfile::equal(Self, Self) -> Bool
+pub fn PeerProfile::not_equal(Self, Self) -> Bool
+pub fn PeerProfile::to_repr(Self) -> @debug.Repr
+
 pub struct ProtocolState {
   // private fields
 }

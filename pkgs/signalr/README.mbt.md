@@ -11,10 +11,12 @@ The module imports no Moon-Lander module. The framework integration (addressing,
 groups, connection actors and a hosted service) is in the optional module
 `moonrockz/moon-lander-hubs`.
 
+New to SignalR? Build a chat with
+[the SignalR guides](../../docs/guides/signalr/index.md). This page is the reference.
+
 | Package | Targets | Contents |
 | --- | --- | --- |
 | `moonrockz/signalr` | wasm, wasm-gc, js, native | Domain types, `HubValue`, `Codec[T]`, hub messages, JSON reader and writer, framing, handshake, negotiate payloads, the protocol state machine, `HubMethod`, `ClientMethod`, `HubContract` |
-
 | `moonrockz/signalr/server` | native, wasm | The hub server: negotiate, the WebSocket transport, keep-alive, timeouts, the message size limit and the graceful drain |
 | `moonrockz/signalr/client` | native, js | The typed client; see [its guide](client/README.mbt.md) |
 

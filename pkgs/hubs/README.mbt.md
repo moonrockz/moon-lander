@@ -5,6 +5,9 @@ connections, groups and users, and a hub server inside a host. The clients are
 the stock SignalR clients (`@microsoft/signalr`, .NET) and
 [`moonrockz/signalr/client`](../signalr/client/README.mbt.md).
 
+New to hubs? Build a chat with [the SignalR guides](../../docs/guides/signalr/index.md).
+This page is the reference.
+
 The wire protocol, the codecs and the server are in
 [`moonrockz/signalr`](../signalr/README.mbt.md), which imports no Moon-Lander
 module. This module adds the framework part. It is not affiliated with Microsoft.

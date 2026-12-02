@@ -1,0 +1,22 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/moon-lander-hubs/hosting" @hubs_hosting,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+}
+
+#cfg(target="native")
+import {
+  "moonrockz/signalr/client",
+}
+
+supported_targets = "native+wasm"
+
+options(
+  targets: { "client_native.mbt": [ "native" ] },
+)

@@ -7,7 +7,7 @@ import { createHighlighter } from 'shiki';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const languages = ['moonbit', 'json', 'shellscript', 'toml', 'yaml', 'typescript', 'javascript'];
+const languages = ['moonbit', 'json', 'shellscript', 'toml', 'yaml', 'typescript', 'javascript', 'html', 'csharp'];
 const aliases: Record<string, string> = {
   mbt: 'moonbit',
   shell: 'shellscript',

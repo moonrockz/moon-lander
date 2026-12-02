@@ -8,11 +8,11 @@ Moonrun driver of `add-hosting-moonrun-driver` (`lander-991.2`).
 
 Bead: lander-oyb.1
 
-- [ ] 1.1 Add the module `moonrockz/signalr` in `pkgs/signalr` at the shared version, register it in `moon.work` and the version script, keep it private until group 8, and add its rule to `scripts/validate-packages.mbtx` (no Moon-Lander module, no external module); verify with `mise run validate` and a test of `validate-packages` that rejects a framework import
-- [ ] 1.2 Add the domain types `HubName`, `MethodName`, `InvocationId`, `StreamId`, `ConnectionId`, `ConnectionToken`, `UserId`, `GroupName` and `EndpointPath` with smart constructors and typed errors; verify each rule with values on each side of its limit, and that `ConnectionToken` prints `[REDACTED]`, on all four targets
-- [ ] 1.3 Add `HubValue` with ordered maps and unique keys; verify the duplicate-key error and the key order on all four targets
-- [ ] 1.4 Add `Codec[T]` with the scalar, bytes, timestamp, enum, array, tuple, record and `parse` combinators and the System.Text.Json Web defaults; verify the round trips, the decode paths, the smart-constructor errors, camelCase names, numeric enums, Base64 bytes and the safe-integer limit (9007199254740991 and 9007199254740992) on all four targets
-- [ ] 1.5 Write `pkgs/signalr/README.mbt.md` with runnable codec examples and the statement that the library is not affiliated with Microsoft; verify that `mise run test` runs the examples on all four targets and that `mise run lint` accepts the `pkg.generated.mbti`
+- [x] 1.1 Add the module `moonrockz/signalr` in `pkgs/signalr` at the shared version, register it in `moon.work` and the version script, keep it private until group 8, and add its rule to `scripts/validate-packages.mbtx` (no Moon-Lander module, no external module); verify with `mise run validate` and a test of `validate-packages` that rejects a framework import
+- [x] 1.2 Add the domain types `HubName`, `MethodName`, `InvocationId`, `StreamId`, `ConnectionId`, `ConnectionToken`, `UserId`, `GroupName` and `EndpointPath` with smart constructors and typed errors; verify each rule with values on each side of its limit, and that `ConnectionToken` prints `[REDACTED]`, on all four targets
+- [x] 1.3 Add `HubValue` with ordered maps and unique keys; verify the duplicate-key error and the key order on all four targets
+- [x] 1.4 Add `Codec[T]` with the scalar, bytes, timestamp, enum, array, tuple, record and `parse` combinators and the System.Text.Json Web defaults; verify the round trips, the decode paths, the smart-constructor errors, camelCase names, numeric enums, Base64 bytes and the safe-integer limit (9007199254740991 and 9007199254740992) on all four targets
+- [x] 1.5 Write `pkgs/signalr/README.mbt.md` with runnable codec examples and the statement that the library is not affiliated with Microsoft; verify that `mise run test` runs the examples on all four targets and that `mise run lint` accepts the `pkg.generated.mbti`
 
 ## 2. Protocol core
 

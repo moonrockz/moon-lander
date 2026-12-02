@@ -1,0 +1,435 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/signalr"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[T] array(Codec[T]) -> Codec[Array[T]]
+
+pub fn bool() -> Codec[Bool]
+
+pub fn bytes() -> Codec[Bytes]
+
+pub fn camel_case(String) -> String
+
+pub fn double() -> Codec[Double]
+
+pub fn[T : Eq + Show] enum_names(Array[(T, String)]) -> Codec[T]
+
+pub fn[T : Eq + Show] enum_numbers(Array[(T, Int32)]) -> Codec[T]
+
+pub fn[T : Eq + Show] enumeration(Array[T]) -> Codec[T]
+
+pub fn[R, F] field(String, Codec[F], (R) -> F, property? : String) -> Field[R, F]
+
+pub fn hub_value() -> Codec[HubValue]
+
+pub let id_length_limit : Int32
+
+pub fn int() -> Codec[Int32]
+
+pub fn int64() -> Codec[Int64]
+
+pub fn int64_as_text() -> Codec[Int64]
+
+pub let max_safe_integer : Int64
+
+pub let name_length_limit : Int32
+
+pub fn[T] option(Codec[T]) -> Codec[T?]
+
+pub fn[R, A] record1((A) -> R raise?, Field[R, A]) -> Codec[R]
+
+pub fn[R, A, B] record2((A, B) -> R raise?, Field[R, A], Field[R, B]) -> Codec[R]
+
+pub fn[R, A, B, C] record3((A, B, C) -> R raise?, Field[R, A], Field[R, B], Field[R, C]) -> Codec[R]
+
+pub fn[R, A, B, C, D] record4((A, B, C, D) -> R raise?, Field[R, A], Field[R, B], Field[R, C], Field[R, D]) -> Codec[R]
+
+pub fn[R, A, B, C, D, E] record5((A, B, C, D, E) -> R raise?, Field[R, A], Field[R, B], Field[R, C], Field[R, D], Field[R, E]) -> Codec[R]
+
+pub fn[R, A, B, C, D, E, F] record6((A, B, C, D, E, F) -> R raise?, Field[R, A], Field[R, B], Field[R, C], Field[R, D], Field[R, E], Field[R, F]) -> Codec[R]
+
+pub fn string() -> Codec[String]
+
+pub fn timestamp() -> Codec[Timestamp]
+
+pub fn[A, B] tuple2(Codec[A], Codec[B]) -> Codec[(A, B)]
+
+pub fn[A, B, C] tuple3(Codec[A], Codec[B], Codec[C]) -> Codec[(A, B, C)]
+
+pub fn[A, B, C, D] tuple4(Codec[A], Codec[B], Codec[C], Codec[D]) -> Codec[(A, B, C, D)]
+
+pub fn uint64() -> Codec[UInt64]
+
+pub fn uint64_as_text() -> Codec[UInt64]
+
+pub fn unit() -> Codec[Unit]
+
+// Errors
+#derive(@debug.Debug)
+pub suberror CodecError {
+  TypeMismatch(path~ : Path, expected~ : ValueKind, found~ : ValueKind)
+  LengthMismatch(path~ : Path, expected~ : Int32, found~ : Int32)
+  MissingProperty(path~ : Path, name~ : String)
+  NotAnInteger(path~ : Path, value~ : Double)
+  IntegerOutOfRange(path~ : Path, value~ : String, min~ : String, max~ : String)
+  NotFinite(path~ : Path, value~ : Double)
+  UnknownEnumValue(path~ : Path, value~ : String)
+  InvalidText(path~ : Path, format~ : TextFormat, text~ : String)
+  Rejected(path~ : Path, cause~ : Error)
+}
+pub fn CodecError::message(Self) -> String
+pub fn CodecError::path(Self) -> Path
+pub fn CodecError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror HubValueError {
+  DuplicateKey(key~ : String)
+  NotFinite(value~ : Double)
+}
+pub fn HubValueError::equal(Self, Self) -> Bool
+pub fn HubValueError::message(Self) -> String
+pub fn HubValueError::not_equal(Self, Self) -> Bool
+pub fn HubValueError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror IdentifierError {
+  InvalidIdentifier(kind~ : IdentifierKind, text~ : String, rule~ : IdentifierRule)
+}
+pub fn IdentifierError::equal(Self, Self) -> Bool
+pub fn IdentifierError::message(Self) -> String
+pub fn IdentifierError::not_equal(Self, Self) -> Bool
+pub fn IdentifierError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror TimestampError {
+  InvalidTimestamp(input~ : String, rule~ : TimestampRule)
+}
+pub fn TimestampError::equal(Self, Self) -> Bool
+pub fn TimestampError::message(Self) -> String
+pub fn TimestampError::not_equal(Self, Self) -> Bool
+pub fn TimestampError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+pub struct Codec[T] {
+  // private fields
+}
+pub fn[T] Codec::decode(Self[T], HubValue, path? : Path) -> T raise CodecError
+pub fn[T] Codec::encode(Self[T], T, path? : Path) -> HubValue raise CodecError
+pub fn[A, B] Codec::map(Self[A], (A) -> B, (B) -> A) -> Self[B]
+pub fn[T] Codec::new(encode~ : (T, Path) -> HubValue raise CodecError, decode~ : (HubValue, Path) -> T raise CodecError) -> Self[T]
+pub fn[A, B] Codec::parse(Self[A], (A) -> B raise?, (B) -> A) -> Self[B]
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct ConnectionId {
+  // private fields
+}
+pub fn ConnectionId::equal(Self, Self) -> Bool
+pub fn ConnectionId::hash(Self) -> Int32
+pub fn ConnectionId::hash_combine(Self, Hasher) -> Unit
+pub fn ConnectionId::not_equal(Self, Self) -> Bool
+pub fn ConnectionId::output(Self, &Logger) -> Unit
+pub fn ConnectionId::parse(String) -> Self raise IdentifierError
+pub fn ConnectionId::to_repr(Self) -> @debug.Repr
+pub fn ConnectionId::to_string(Self) -> String
+pub impl Show for ConnectionId
+
+pub struct ConnectionToken {
+  // private fields
+}
+pub fn ConnectionToken::equal(Self, Self) -> Bool
+pub fn ConnectionToken::expose(Self) -> String
+pub fn ConnectionToken::hash(Self) -> Int32
+pub fn ConnectionToken::hash_combine(Self, Hasher) -> Unit
+pub fn ConnectionToken::not_equal(Self, Self) -> Bool
+pub fn ConnectionToken::output(Self, &Logger) -> Unit
+pub fn ConnectionToken::parse(String) -> Self raise IdentifierError
+pub fn ConnectionToken::to_repr(Self) -> @debug.Repr
+pub fn ConnectionToken::to_string(Self) -> String
+pub impl Eq for ConnectionToken
+pub impl Hash for ConnectionToken
+pub impl Show for ConnectionToken
+pub impl @debug.Debug for ConnectionToken
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct EndpointPath {
+  // private fields
+}
+pub fn EndpointPath::equal(Self, Self) -> Bool
+pub fn EndpointPath::hash(Self) -> Int32
+pub fn EndpointPath::hash_combine(Self, Hasher) -> Unit
+pub fn EndpointPath::negotiate(Self) -> String
+pub fn EndpointPath::not_equal(Self, Self) -> Bool
+pub fn EndpointPath::output(Self, &Logger) -> Unit
+pub fn EndpointPath::parse(String) -> Self raise IdentifierError
+pub fn EndpointPath::to_repr(Self) -> @debug.Repr
+pub fn EndpointPath::to_string(Self) -> String
+pub impl Show for EndpointPath
+
+pub struct Field[R, F] {
+  // private fields
+}
+pub fn[R, F] Field::property(Self[R, F]) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FiniteDouble {
+  // private fields
+}
+pub fn FiniteDouble::compare(Self, Self) -> Int32
+pub fn FiniteDouble::equal(Self, Self) -> Bool
+pub fn FiniteDouble::hash(Self) -> Int32
+pub fn FiniteDouble::hash_combine(Self, Hasher) -> Unit
+pub fn FiniteDouble::not_equal(Self, Self) -> Bool
+pub fn FiniteDouble::parse(Double) -> Self raise HubValueError
+pub fn FiniteDouble::to_repr(Self) -> @debug.Repr
+pub fn FiniteDouble::value(Self) -> Double
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct GroupName {
+  // private fields
+}
+pub fn GroupName::equal(Self, Self) -> Bool
+pub fn GroupName::hash(Self) -> Int32
+pub fn GroupName::hash_combine(Self, Hasher) -> Unit
+pub fn GroupName::not_equal(Self, Self) -> Bool
+pub fn GroupName::output(Self, &Logger) -> Unit
+pub fn GroupName::parse(String) -> Self raise IdentifierError
+pub fn GroupName::to_repr(Self) -> @debug.Repr
+pub fn GroupName::to_string(Self) -> String
+pub impl Show for GroupName
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct HubMap {
+  // private fields
+}
+pub fn HubMap::add(Self, String, HubValue) -> Self raise HubValueError
+pub fn HubMap::empty() -> Self
+pub fn HubMap::equal(Self, Self) -> Bool
+pub fn HubMap::get(Self, String) -> HubValue?
+pub fn HubMap::get_ignore_case(Self, String) -> HubValue?
+pub fn HubMap::hash(Self) -> Int32
+pub fn HubMap::hash_combine(Self, Hasher) -> Unit
+pub fn HubMap::iter(Self) -> Iter[(String, HubValue)]
+pub fn HubMap::keys(Self) -> Array[String]
+pub fn HubMap::length(Self) -> Int32
+pub fn HubMap::new(ArrayView[(String, HubValue)]) -> Self raise HubValueError
+pub fn HubMap::not_equal(Self, Self) -> Bool
+pub fn HubMap::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct HubName {
+  // private fields
+}
+pub fn HubName::equal(Self, Self) -> Bool
+pub fn HubName::hash(Self) -> Int32
+pub fn HubName::hash_combine(Self, Hasher) -> Unit
+pub fn HubName::not_equal(Self, Self) -> Bool
+pub fn HubName::output(Self, &Logger) -> Unit
+pub fn HubName::parse(String) -> Self raise IdentifierError
+pub fn HubName::to_repr(Self) -> @debug.Repr
+pub fn HubName::to_string(Self) -> String
+pub impl Show for HubName
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum HubValue {
+  Null
+  Bool(Bool)
+  Int(Int64)
+  UInt(UInt64)
+  Double(FiniteDouble)
+  String(String)
+  Bytes(Bytes)
+  Timestamp(Timestamp)
+  Array(ReadOnlyArray[HubValue])
+  Map(HubMap)
+}
+pub fn HubValue::array(ArrayView[Self]) -> Self
+pub fn HubValue::equal(Self, Self) -> Bool
+pub fn HubValue::hash(Self) -> Int32
+pub fn HubValue::hash_combine(Self, Hasher) -> Unit
+pub fn HubValue::kind(Self) -> ValueKind
+pub fn HubValue::not_equal(Self, Self) -> Bool
+pub fn HubValue::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdentifierKind {
+  HubName
+  MethodName
+  InvocationId
+  StreamId
+  ConnectionId
+  ConnectionToken
+  UserId
+  GroupName
+  EndpointPath
+}
+pub fn IdentifierKind::equal(Self, Self) -> Bool
+pub fn IdentifierKind::not_equal(Self, Self) -> Bool
+pub fn IdentifierKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IdentifierRule {
+  Empty
+  TooLong(limit~ : Int32, length~ : Int32)
+  FirstCharNotAllowed(Char)
+  CharNotAllowed(Char)
+  NoLeadingSlash
+  EmptySegment
+}
+pub fn IdentifierRule::equal(Self, Self) -> Bool
+pub fn IdentifierRule::not_equal(Self, Self) -> Bool
+pub fn IdentifierRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct InvocationId {
+  // private fields
+}
+pub fn InvocationId::equal(Self, Self) -> Bool
+pub fn InvocationId::from_counter(UInt64) -> Self
+pub fn InvocationId::hash(Self) -> Int32
+pub fn InvocationId::hash_combine(Self, Hasher) -> Unit
+pub fn InvocationId::not_equal(Self, Self) -> Bool
+pub fn InvocationId::output(Self, &Logger) -> Unit
+pub fn InvocationId::parse(String) -> Self raise IdentifierError
+pub fn InvocationId::to_repr(Self) -> @debug.Repr
+pub fn InvocationId::to_string(Self) -> String
+pub impl Show for InvocationId
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct MethodName {
+  // private fields
+}
+pub fn MethodName::equal(Self, Self) -> Bool
+pub fn MethodName::hash(Self) -> Int32
+pub fn MethodName::hash_combine(Self, Hasher) -> Unit
+pub fn MethodName::not_equal(Self, Self) -> Bool
+pub fn MethodName::output(Self, &Logger) -> Unit
+pub fn MethodName::parse(String) -> Self raise IdentifierError
+pub fn MethodName::to_repr(Self) -> @debug.Repr
+pub fn MethodName::to_string(Self) -> String
+pub impl Show for MethodName
+
+#derive(Eq)
+pub struct Path {
+  // private fields
+}
+pub fn Path::equal(Self, Self) -> Bool
+pub fn Path::index(Self, Int32) -> Self
+pub fn Path::key(Self, String) -> Self
+pub fn Path::named(String) -> Self
+pub fn Path::not_equal(Self, Self) -> Bool
+pub fn Path::output(Self, &Logger) -> Unit
+pub fn Path::root() -> Self
+pub fn Path::to_repr(Self) -> @debug.Repr
+pub fn Path::to_string(Self) -> String
+pub impl Show for Path
+pub impl @debug.Debug for Path
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct StreamId {
+  // private fields
+}
+pub fn StreamId::equal(Self, Self) -> Bool
+pub fn StreamId::from_counter(UInt64) -> Self
+pub fn StreamId::hash(Self) -> Int32
+pub fn StreamId::hash_combine(Self, Hasher) -> Unit
+pub fn StreamId::not_equal(Self, Self) -> Bool
+pub fn StreamId::output(Self, &Logger) -> Unit
+pub fn StreamId::parse(String) -> Self raise IdentifierError
+pub fn StreamId::to_repr(Self) -> @debug.Repr
+pub fn StreamId::to_string(Self) -> String
+pub impl Show for StreamId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TextFormat {
+  Base64
+  Timestamp
+  Integer
+}
+pub fn TextFormat::equal(Self, Self) -> Bool
+pub fn TextFormat::not_equal(Self, Self) -> Bool
+pub fn TextFormat::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash)
+pub struct Timestamp {
+  // private fields
+}
+pub fn Timestamp::compare(Self, Self) -> Int32
+pub fn Timestamp::equal(Self, Self) -> Bool
+pub fn Timestamp::from_unix(Int64, nanoseconds? : Int32) -> Self raise TimestampError
+pub fn Timestamp::hash(Self) -> Int32
+pub fn Timestamp::hash_combine(Self, Hasher) -> Unit
+pub fn Timestamp::nanoseconds(Self) -> Int32
+pub fn Timestamp::not_equal(Self, Self) -> Bool
+pub fn Timestamp::output(Self, &Logger) -> Unit
+pub fn Timestamp::parse(String) -> Self raise TimestampError
+pub fn Timestamp::to_repr(Self) -> @debug.Repr
+pub fn Timestamp::to_string(Self) -> String
+pub fn Timestamp::unix_seconds(Self) -> Int64
+pub impl Show for Timestamp
+pub impl @debug.Debug for Timestamp
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimestampField {
+  Year
+  Month
+  Day
+  Hour
+  Minute
+  Second
+  OffsetHour
+  OffsetMinute
+}
+pub fn TimestampField::equal(Self, Self) -> Bool
+pub fn TimestampField::not_equal(Self, Self) -> Bool
+pub fn TimestampField::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TimestampRule {
+  Syntax
+  FieldOutOfRange(TimestampField)
+  TooPrecise
+  InvalidNanoseconds(Int32)
+  OutOfRange
+}
+pub fn TimestampRule::equal(Self, Self) -> Bool
+pub fn TimestampRule::not_equal(Self, Self) -> Bool
+pub fn TimestampRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct UserId {
+  // private fields
+}
+pub fn UserId::equal(Self, Self) -> Bool
+pub fn UserId::hash(Self) -> Int32
+pub fn UserId::hash_combine(Self, Hasher) -> Unit
+pub fn UserId::not_equal(Self, Self) -> Bool
+pub fn UserId::output(Self, &Logger) -> Unit
+pub fn UserId::parse(String) -> Self raise IdentifierError
+pub fn UserId::to_repr(Self) -> @debug.Repr
+pub fn UserId::to_string(Self) -> String
+pub impl Show for UserId
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ValueKind {
+  Null
+  Bool
+  Integer
+  Double
+  String
+  Bytes
+  Timestamp
+  Array
+  Map
+}
+pub fn ValueKind::equal(Self, Self) -> Bool
+pub fn ValueKind::label(Self) -> String
+pub fn ValueKind::not_equal(Self, Self) -> Bool
+pub fn ValueKind::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

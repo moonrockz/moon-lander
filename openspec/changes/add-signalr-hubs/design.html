@@ -169,8 +169,9 @@ fields and big integers that no SignalR encoding can carry, and it adds <code>@b
 bundles); the core <code>Json</code> type (it has no bytes, no timestamps and no exact 64-bit integers).</p>
 
 <h3 id="cdc-2">CDC-2. <code>Codec[T]</code> combinators with System.Text.Json Web defaults (Owner, 2026-12-01; Call: API)</h3>
-<p>A codec is a pair of functions, <code>encode : (T) -&gt; HubValue</code> and
-<code>decode : (HubValue, Path) -&gt; T raise CodecError</code>. Combinators build the codecs for the journey:</p>
+<p>A codec is a pair of functions, <code>encode : (T, Path) -&gt; HubValue raise CodecError</code> and
+<code>decode : (HubValue, Path) -&gt; T raise CodecError</code>. Encode can fail, because the safe-integer rule
+and the finite-double rule apply when a value is written. Combinators build the codecs for the journey:</p>
 <pre><code class="language-moonbit">let user_name : Codec[UserName] = @signalr.string().parse(UserName::parse, UserName::to_string)
 let text : Codec[Text] = @signalr.string().parse(Text::parse, Text::to_string)
 let send_args : Codec[(UserName, Text)] = @signalr.tuple2(user_name, text)
@@ -186,6 +187,26 @@ bytes as Base64 text, timestamps as ISO 8601 text, and 64-bit integers only in t
 A program changes a default only by an explicit codec choice.</p>
 <p><strong>Alternatives:</strong> <code>derive(ToJson, FromJson)</code>. Rejected: <code>FromJson</code> builds values field by field
 and skips the smart constructors, and it is tied to JSON, so MessagePack would need a second definition.</p>
+<p><strong>Rules of the identifiers (Call, task 1.2):</strong> the spec gives only the invocation ID limit and the
+leading <code>/</code> of an endpoint path. The other rules follow what real peers send. Names that the program
+chooses are strict; IDs that a peer gives are liberal, with a length limit and no control characters.</p>
+<table>
+<thead><tr><th>Type</th><th>Rules</th></tr></thead>
+<tbody>
+<tr><td><code>HubName</code></td><td>ASCII letter first, then letters, digits, <code>-</code> and <code>_</code>; 1 to 128 characters</td></tr>
+<tr><td><code>MethodName</code></td><td>1 to 128 characters, no control or space characters</td></tr>
+<tr><td><code>InvocationId</code>, <code>StreamId</code></td><td>1 to 128 characters, no control characters (PROTO-2)</td></tr>
+<tr><td><code>ConnectionId</code>, <code>ConnectionToken</code></td><td>1 to 256 characters, no control or space characters</td></tr>
+<tr><td><code>UserId</code>, <code>GroupName</code></td><td>1 to 256 characters, no control characters</td></tr>
+<tr><td><code>EndpointPath</code></td><td><code>/</code> first, nonempty segments of ASCII letters, digits, <code>-</code>, <code>.</code>, <code>_</code> and <code>~</code>; at most 256 characters</td></tr>
+</tbody>
+</table>
+<p>One <code>IdentifierError</code> names the kind, the text and the rule. For a connection token the text is
+<code>[REDACTED]</code>. A <code>Timestamp</code> has the range and the 100-nanosecond precision of .NET
+<code>DateTime</code>; a text with more than 7 fraction digits or with no offset is an error, not a rounded value.
+A <code>HubValue</code> double is a <code>FiniteDouble</code>, so that each encoding can write every tree.
+<code>Codec::parse</code> takes a constructor with any error type (<code>raise?</code>), so a smart constructor
+such as <code>UserId::parse</code> passes as it is.</p>
 
 <h3 id="con-1">CON-1. A code-first contract with a binding check (Owner: code first, 2026-12-01; Call: check at bind)</h3>
 <pre><code class="language-moonbit">let send_message : HubMethod[(RoomName, UserName, Text), Unit] =

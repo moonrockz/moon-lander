@@ -20,6 +20,8 @@ import {
 ///   model package (openspec add-actor-runtime-events).
 /// - No module except the docs tool imports the standalone `moonbitlang/async` module; async
 ///   code uses `moonbitlang/core/async` (openspec move-to-core-async, design ASYNC-3).
+/// - A standalone protocol module (`moonrockz/signalr`) imports no Moon-Lander module and no
+///   external module (openspec add-signalr-hubs, framework-modules).
 /// - No Moonx package, the frozen runtime included, imports `moonbitlang/core/async`, so the
 ///   frozen runtime never shares an executable with canonical async (framework-modules
 ///   scenario "Canonical runtime enters the Moonx module").
@@ -98,6 +100,30 @@ let external_limits : Array[(String, Array[String])] = [
   ("pkgs/actors", ["moonrockz/ion"]),
   ("pkgs/moonx", ["moonbitlang/x"]),
 ]
+
+///|
+/// The standalone protocol modules: the folder and the module name. Each imports no module
+/// except the MoonBit core library, so a program can use it with no Moon-Lander module.
+let standalone : Array[(String, String)] = [
+  ("pkgs/signalr", "moonrockz/signalr"),
+]
+
+///|
+/// One error for each import of the standalone module at `path`. An import of a Moon-Lander
+/// module names both modules. A member that is not a standalone module gives no error.
+fn standalone_errors(path : String, manifest : String) -> Array[String] {
+  guard standalone.search_by(entry => entry.0 == path) is Some(index) else {
+    return []
+  }
+  let own = standalone[index].1
+  imported_modules(manifest).map(name => {
+    if name.has_prefix("moonrockz/moon-lander") {
+      "\{own} imports \{name}; \{own} imports no Moon-Lander module"
+    } else {
+      "\{path} imports \{name}; \{own} imports no module except moonbitlang/core"
+    }
+  })
+}
 
 ///|
 /// The module names that the `moon.mod` text `manifest` imports: each quoted string in each
@@ -395,6 +421,9 @@ async fn main {
     for message in standalone_async_errors(path, manifest) {
       error(message)
     }
+    for message in standalone_errors(path, manifest) {
+      error(message)
+    }
     if path == "pkgs/actors" || path == "pkgs/moonx" {
       for message in package_import_errors(path) {
         error(message)
@@ -599,6 +628,36 @@ test "hosting and the umbrella can import the logging runtime" {
   assert_eq(dependency_errors("pkgs/config", manifest).length(), 1)
   assert_eq(dependency_errors("pkgs/mediator", manifest).length(), 1)
   assert_eq(dependency_errors("pkgs/logging", manifest).length(), 1)
+}
+
+///|
+test "SignalR imports no Moon-Lander module and no external module" {
+  assert_eq(
+    standalone_errors(
+      "pkgs/signalr",
+      (
+        #|import {
+        #|  "moonrockz/moon-lander-core@0.12.0",
+        #|  "moonrockz/ion@0.8.0",
+        #|}
+      ),
+    ),
+    [
+      "moonrockz/signalr imports moonrockz/moon-lander-core; moonrockz/signalr imports no Moon-Lander module",
+      "pkgs/signalr imports moonrockz/ion; moonrockz/signalr imports no module except moonbitlang/core",
+    ],
+  )
+  assert_eq(
+    standalone_errors("pkgs/signalr", "name = \"moonrockz/signalr\"\n"),
+    [],
+  )
+  // Another member is not a standalone module.
+  assert_eq(
+    standalone_errors(
+      "pkgs/openrpc", "import {\n  \"moonrockz/moon-lander-core@0.12.0\",\n}\n",
+    ),
+    [],
+  )
 }
 
 ///|

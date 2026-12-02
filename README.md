@@ -266,6 +266,13 @@ script. Also update the assessed versions above.
   module. Its requirements are in `openspec/specs/sigstore-bundle-verification/`,
   `openspec/specs/sigstore-signed-timestamps/`, `openspec/specs/sigstore-trusted-root/`
   and `openspec/specs/sigstore-identity-policy/`.
+- `pkgs/signalr/` contains [`moonrockz/signalr`](pkgs/signalr/README.mbt.md),
+  imported as `@signalr`. It gives wire compatibility with the ASP.NET Core
+  SignalR hub protocol. Now it has the protocol domain types, the `HubValue`
+  payload tree and `Codec[T]` with the System.Text.Json defaults of SignalR, on
+  all four targets. It imports no Moon-Lander module and no external module. It
+  stays private until the change `add-signalr-hubs` is complete
+  (`openspec/changes/add-signalr-hubs/`).
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.0`. It owns the Moon-Lander landing page and content adapters.

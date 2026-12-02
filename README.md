@@ -83,6 +83,7 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:mediator` | Fail when the mediator package or its acceptance suite runs zero tests on a target |
 | `mise run check:actors` | Fail when the actor policy root, the actor runtime or the actor acceptance suite runs zero tests on a target |
 | `mise run bench:actors` | Run the local actor receive benchmark in release mode. A manual tool: `check`, CI and the release workflow never run it |
+| `mise run check:signalr-smoke` | Run the stock `@microsoft/signalr` 11.x client in Node.js against the native SignalR hub server and the wasm server under a bind-only Moonrun policy |
 | `mise run check:sigstore` | Fail when the sigstore root package or one of its internal packages runs zero tests on a target |
 | `mise run bench:sigstore` | Time one Sigstore bundle verification in release mode on all four targets. A manual tool: `check`, CI and the release workflow never run it |
 | `mise run check:logging` | Fail when a portable logging package (root, formatting, rolling, sink settings) or the acceptance suite runs zero tests on a target |
@@ -268,9 +269,10 @@ script. Also update the assessed versions above.
   and `openspec/specs/sigstore-identity-policy/`.
 - `pkgs/signalr/` contains [`moonrockz/signalr`](pkgs/signalr/README.mbt.md),
   imported as `@signalr`. It gives wire compatibility with the ASP.NET Core
-  SignalR hub protocol. Now it has the protocol domain types, the `HubValue`
-  payload tree and `Codec[T]` with the System.Text.Json defaults of SignalR, on
-  all four targets. It imports no Moon-Lander module and no external module. It
+  SignalR hub protocol: the protocol domain types, `HubValue` and `Codec[T]`
+  with the System.Text.Json defaults of SignalR, the hub messages and the pure
+  protocol state machine on all four targets, and the hub server
+  (`moonrockz/signalr/server`) on native and on wasm under Moonrun. It imports no Moon-Lander module and no external module. It
   stays private until the change `add-signalr-hubs` is complete
   (`openspec/changes/add-signalr-hubs/`).
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It

@@ -1,0 +1,9 @@
+{
+  "name": "moon-lander-signalr-js-tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "signalr-10": "npm:@microsoft/signalr@10.0.11",
+    "signalr-11": "npm:@microsoft/signalr@11.0.0"
+  }
+}

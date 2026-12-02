@@ -1,0 +1,136 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Smoke-test the SignalR hub server with the stock `@microsoft/signalr` client (openspec
+/// add-signalr-hubs, task 3.5).
+///
+/// The check builds `tests/signalr-calc-server` for native and wasm, installs the pinned
+/// JavaScript clients of `tests/signalr-js`, and runs `tests/signalr-js/smoke.mjs` in Node.js with
+/// `@microsoft/signalr` 11.x against two servers: the native program, and the wasm program under
+/// Moonrun with a policy that permits only its bind address. Each leg invokes `add`, `echo` and
+/// the stream `counter`. A failed leg exits nonzero and names the leg.
+///
+/// Usage: `mise run check:signalr-smoke`, or
+/// `moonx scripts/toolchain.mbtx scripts/check-signalr-smoke.mbtx`.
+
+///|
+/// The bind address of the wasm server. The policy permits only this address.
+let wasm_address : String = "127.0.0.1:5187"
+
+///|
+/// The bind address of the native server.
+let native_address : String = "127.0.0.1:5188"
+
+///|
+let program : String = "tests/signalr-calc-server"
+
+///|
+fn fail_with(message : String) -> Unit {
+  println("❌ \{message}")
+  @env.exit(1)
+}
+
+///|
+/// Run a command and stop the check when it fails.
+async fn must(label : String, command : String, args : Array[String]) -> Unit {
+  let (code, out, err) = @process.collect_output(command, args)
+  guard code == 0 else {
+    println(out.text() + err.text())
+    fail_with("\{label} failed with exit code \{code}")
+  }
+}
+
+///|
+/// The policy text that permits a bind to `address` and nothing else.
+fn bind_only_policy(address : String) -> String {
+  "{ \"net\": { \"bind\": [\"\{address}\"] } }\n"
+}
+
+///|
+test "the policy permits only the bind address" {
+  assert_eq(
+    bind_only_policy("127.0.0.1:5187"),
+    "{ \"net\": { \"bind\": [\"127.0.0.1:5187\"] } }\n",
+  )
+}
+
+///|
+/// True when the hub at `address` answers a negotiate request.
+async fn ready(address : String) -> Bool {
+  let probe = "fetch('http://\{address}/calc/negotiate?negotiateVersion=1',{method:'POST'})" +
+    ".then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  let (code, _, _) = @process.collect_output("node", ["-e", probe])
+  code == 0
+}
+
+///|
+/// Start a server with `command` and `args`, wait until it answers negotiate, run the smoke
+/// client against it, and stop the server.
+async fn leg(
+  label : String,
+  command : String,
+  args : Array[String],
+  address : String,
+) -> Unit {
+  @async.with_task_group(group => {
+    let server = @process.spawn(group, command, args, no_wait=true)
+    let mut up = false
+    for _ in 0..<60 {
+      if ready(address) {
+        up = true
+        break
+      }
+      @async.sleep(500)
+    }
+    guard up else {
+      server.cancel()
+      fail_with("\{label}: the server did not start")
+      return
+    }
+    let (code, out, err) = @process.collect_output("node", [
+      "tests/signalr-js/smoke.mjs",
+      "http://\{address}/calc",
+      "signalr-11",
+    ])
+    server.cancel()
+    guard code == 0 else {
+      println(out.text() + err.text())
+      fail_with("\{label}: the stock client failed")
+    }
+    println("✅ \{label}: \{out.text().trim_end(chars="\n")}")
+  })
+}
+
+///|
+async fn main {
+  must("Build of the native server", "moon", [
+    "build", program, "--target", "native",
+  ])
+  must("Build of the wasm server", "moon", [
+    "build", program, "--target", "wasm",
+  ])
+  must("Install of the JavaScript clients", "bun", [
+    "install", "--frozen-lockfile", "--cwd", "tests/signalr-js",
+  ])
+  let build = "_build/{target}/debug/build/moonrockz/moon-lander-tests/signalr-calc-server/signalr-calc-server"
+  let native = build.replace(old="{target}", new="native") + ".exe"
+  let wasm = build.replace(old="{target}", new="wasm") + ".wasm"
+  let dir = @fs.tmpdir(prefix="signalr-smoke")
+  defer @fs.rmdir(dir, recursive=true)
+  let policy = "\{dir}/policy.json"
+  @fs.write_file(policy, bind_only_policy(wasm_address))
+  leg("native server", native, [native_address], native_address)
+  leg(
+    "wasm server under a bind-only Moonrun policy",
+    "moonrun",
+    ["--policy", policy, wasm, wasm_address],
+    wasm_address,
+  )
+}

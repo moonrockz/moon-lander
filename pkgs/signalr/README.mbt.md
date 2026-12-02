@@ -15,7 +15,9 @@ groups, connection actors and a hosted service) is in the optional module
 | --- | --- | --- |
 | `moonrockz/signalr` | wasm, wasm-gc, js, native | Domain types, `HubValue`, `Codec[T]`, hub messages, JSON reader and writer, framing, handshake, negotiate payloads, the protocol state machine, `HubMethod`, `ClientMethod`, `HubContract` |
 
-The server and the client packages come in later releases.
+| `moonrockz/signalr/server` | native, wasm | The hub server: negotiate, the WebSocket transport, keep-alive, timeouts, the message size limit and the graceful drain |
+
+The client package comes in a later release.
 
 ## Domain types
 
@@ -292,3 +294,84 @@ the handshake and the negotiate payloads. The negotiate reader ignores
 properties that it does not know. A negotiate response of version 1 holds a
 `ConnectionToken`; version 0 has no token, so a client connects with the
 connection ID. The debug view of a negotiate result never shows the token.
+
+## Server
+
+`moonrockz/signalr/server` serves one hub on `moonbitlang/core/async` HTTP and
+WebSocket, on native and on wasm under Moonrun. Stock SignalR clients connect
+to it: `@microsoft/signalr` 10.x and 11.x and the .NET client.
+
+```text
+POST /calc/negotiate?negotiateVersion=1   -> connectionId, connectionToken, WebSockets
+GET  /calc?id=<connectionToken>  (upgrade) -> WebSocket, then the handshake
+```
+
+A `HubService` holds the contract and the handlers. `invoke` runs a call with
+one result; `stream` sends the items of a streaming call. A handler that raises
+`HubError` sends its text to the caller. Another error sends the text
+`An unexpected error occurred invoking '<method>' on the server.`, and the
+error text is added only when `ServerOptions` turns on detailed errors.
+
+```moonbit notest
+///|
+async fn main {
+  let add : @signalr.HubMethod[(Int32, Int32), Int32] = @signalr.HubMethod::call(
+    @signalr.MethodName::parse("add"),
+    @signalr.args2(@signalr.int(), @signalr.int()),
+    @signalr.int(),
+  )
+  let contract = @signalr.HubContract::new(@signalr.HubName::parse("calc")).server(
+    add,
+  )
+  let service = @server.HubService::new(contract, invoke=(_, call) => {
+    let (a, b) = add.arguments().decode(call.arguments)
+    Some(add.result().encode(a + b))
+  })
+  let options = @server.ServerOptions::new(
+    @signalr.EndpointPath::parse("/calc"),
+  )
+  let server = @server.Server::bind("127.0.0.1:5000", options, service)
+  server.run()
+}
+```
+
+The program `tests/signalr-calc-server` is a full example with a stream.
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `keep_alive` | 15 s | Send a Ping when the server sent nothing for this time |
+| `client_timeout` | 30 s | Close a connection that sent nothing for this time |
+| `handshake_timeout` | 15 s | Close a WebSocket with no complete handshake in this time |
+| `negotiate_timeout` | 15 s | Remove a negotiated connection that gets no WebSocket in this time |
+| `max_message_size` | 32768 bytes | Close a connection that sends a larger hub message |
+| `detailed_errors` | off | Put the error text in Completion errors |
+
+The timers are the pure value `KeepAlive`, which takes the time as an input, so
+tests check each timeout with no real clock. `Server::stop` refuses new
+connections and calls, waits for the open calls until the drain time limit,
+sends a Close message to each connection and gives a `DrainReport` with the
+number of calls that it cancelled.
+
+### Under Moonrun with a policy
+
+The server needs only a bind permission. This experimental Moonrun policy
+permits a bind to one address and nothing else:
+
+```json
+{ "net": { "bind": ["127.0.0.1:5000"] } }
+```
+
+Build the wasm program and run it with the policy:
+
+```text
+moon build tests/signalr-calc-server --target wasm
+moonrun --policy policy.json \
+  _build/wasm/debug/build/moonrockz/moon-lander-tests/signalr-calc-server/signalr-calc-server.wasm \
+  127.0.0.1:5000
+```
+
+`moonx --experimental-policy policy.json <package>` runs a published package
+with the same runtime and policy engine. A bind that the policy does not
+permit fails with `ServerError::BindFailed`, which names the address.
+`mise run check:signalr-smoke` runs this policy and the stock JavaScript client
+on each change.

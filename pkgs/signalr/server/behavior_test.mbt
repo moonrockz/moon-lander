@@ -2,7 +2,7 @@
 /// A service with methods that fail, wait or never end, and a record of the
 /// disconnect causes.
 fn behavior_service(
-  causes : Array[@server.DisconnectCause],
+  causes : Array[@signalr.DisconnectCause],
 ) -> @server.HubService raise {
   let names = ["fail", "hub", "slow", "forever"]
   let mut contract = @signalr.HubContract::new(@signalr.HubName::parse("test"))

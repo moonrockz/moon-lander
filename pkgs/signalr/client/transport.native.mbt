@@ -10,7 +10,13 @@ async fn open_transport(url : String, access_token : String?) -> Transport {
   if access_token is Some(token) {
     headers[@http.CaseInsensitiveString("Authorization")] = "Bearer \{token}"
   }
-  let ws = @websocket.Conn::connect(url, headers~)
+  let ws = @websocket.Conn::connect(url, headers~) catch {
+    @websocket.WebSocketError::HandshakeRejected(_, response) =>
+      raise TransportFailed(
+        "the server replied HTTP \{response.code} \{response.reason}",
+      )
+    error => raise error
+  }
   {
     send: text => ws.send_text(text),
     receive: () => {

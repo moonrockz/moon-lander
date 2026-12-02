@@ -15,6 +15,14 @@ pub fn route(@signalr.EndpointPath, @http.RequestMethod, String) -> Route
 pub fn split_target(String) -> (String, Map[String, String])
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ConnectionLost {
+  ConnectionLost(@signalr.ConnectionId)
+}
+pub fn ConnectionLost::equal(Self, Self) -> Bool
+pub fn ConnectionLost::not_equal(Self, Self) -> Bool
+pub fn ConnectionLost::to_repr(Self) -> @debug.Repr
+
 #derive(@debug.Debug)
 pub suberror ServerError {
   NoEntropy
@@ -27,24 +35,11 @@ pub fn ServerError::to_repr(Self) -> @debug.Repr
 pub struct Connection {
   // private fields
 }
-pub async fn Connection::close(Self, error? : String, allow_reconnect? : Bool) -> Unit
+pub fn Connection::close(Self, error? : String, allow_reconnect? : Bool) -> Unit
 pub fn Connection::connection_id(Self) -> @signalr.ConnectionId
-pub async fn Connection::read_upload(Self, @signalr.StreamId) -> @signalr.HubValue? raise @signalr.HubError
-pub async fn Connection::send(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit
-
-#derive(Eq, @debug.Debug)
-pub(all) enum DisconnectCause {
-  ClientClosed(String?)
-  TimedOut
-  HandshakeTimedOut
-  TransportError(String)
-  ProtocolViolation(String)
-  ClosedByServer
-  ServerStopped
-}
-pub fn DisconnectCause::equal(Self, Self) -> Bool
-pub fn DisconnectCause::not_equal(Self, Self) -> Bool
-pub fn DisconnectCause::to_repr(Self) -> @debug.Repr
+pub async fn Connection::invoke(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> @signalr.Outcome
+pub async fn Connection::read_upload(Self, @signalr.StreamId) -> @signalr.HubValue?
+pub fn Connection::send(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) struct DrainReport {
@@ -65,7 +60,7 @@ pub struct HubService {
   // private fields
 }
 pub fn HubService::contract(Self) -> @signalr.HubContract
-pub fn HubService::new(@signalr.HubContract, invoke~ : async (Connection, @signalr.Call) -> @signalr.HubValue?, stream? : async (Connection, @signalr.Call, async (@signalr.HubValue) -> Unit) -> Unit, connected? : async (Connection) -> Unit, disconnected? : async (Connection, DisconnectCause) -> Unit) -> Self
+pub fn HubService::new(@signalr.HubContract, invoke~ : async (Connection, @signalr.Call) -> @signalr.HubValue?, stream? : async (Connection, @signalr.Call, async (@signalr.HubValue) -> Unit) -> Unit, connected? : async (Connection) -> Unit, disconnected? : async (Connection, @signalr.DisconnectCause) -> Unit) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Lookup {
@@ -110,7 +105,7 @@ pub struct ServerOptions {
   // private fields
 }
 pub fn ServerOptions::endpoint(Self) -> @signalr.EndpointPath
-pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, detailed_errors? : Bool) -> Self
+pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, detailed_errors? : Bool) -> Self
 
 // Type aliases
 

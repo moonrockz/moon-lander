@@ -343,7 +343,14 @@ The program `tests/signalr-calc-server` is a full example with a stream.
 | `handshake_timeout` | 15 s | Close a WebSocket with no complete handshake in this time |
 | `negotiate_timeout` | 15 s | Remove a negotiated connection that gets no WebSocket in this time |
 | `max_message_size` | 32768 bytes | Close a connection that sends a larger hub message |
+| `outgoing_messages` | 128 | End a connection with the cause `SlowClient` when this many calls to the client wait |
+| `parallel_calls` | 1 | The calls of one connection that run at the same time |
 | `detailed_errors` | off | Put the error text in Completion errors |
+
+The calls of one connection run in the order of arrival, one at a time, after
+the connect handler. `Connection::send` calls a client method with no wait;
+`Connection::invoke` waits for the result of the client. A stream handler waits
+when the client reads slowly.
 
 The timers are the pure value `KeepAlive`, which takes the time as an input, so
 tests check each timeout with no real clock. `Server::stop` refuses new

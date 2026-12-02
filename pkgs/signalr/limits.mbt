@@ -4,6 +4,8 @@
 pub suberror LimitError {
   /// A time limit must be more than 0 milliseconds.
   NotPositiveTime(milliseconds~ : Int64)
+  /// A count limit must be more than 0.
+  NotPositiveCount(count~ : Int32)
   /// A size limit must be more than 0 bytes.
   NotPositiveSize(bytes~ : Int32)
 }
@@ -20,6 +22,8 @@ pub fn LimitError::message(self : LimitError) -> String {
   match self {
     NotPositiveTime(milliseconds~) =>
       "Invalid time limit \{milliseconds} ms: it must be more than 0"
+    NotPositiveCount(count~) =>
+      "Invalid count limit \{count}: it must be more than 0"
     NotPositiveSize(bytes~) =>
       "Invalid size limit \{bytes} bytes: it must be more than 0"
   }
@@ -144,6 +148,51 @@ pub impl Show for SizeLimit with fn output(self, logger) {
 
 ///|
 pub extend SizeLimit with Show::{output, to_string}
+
+///|
+/// A limit of a number of items, 1 or more: queued messages or parallel calls.
+#derive(Eq, Compare, Hash, Debug)
+pub struct CountLimit {
+  priv count : Int32
+}
+
+///|
+pub extend CountLimit with Eq::{equal, not_equal}
+
+///|
+pub extend CountLimit with Compare::{compare}
+
+///|
+pub extend CountLimit with Hash::{hash, hash_combine}
+
+///|
+pub extend CountLimit with @debug.Debug::{to_repr}
+
+///|
+/// A limit of `count` items.
+pub fn CountLimit::of(count : Int32) -> CountLimit raise LimitError {
+  guard count > 0 else { raise NotPositiveCount(count~) }
+  { count, }
+}
+
+///|
+/// The limit as a number.
+pub fn CountLimit::to_int(self : CountLimit) -> Int32 {
+  self.count
+}
+
+///|
+/// The default number of calls of one connection that run at the same time, as
+/// in ASP.NET Core SignalR: 1, so that the calls run in the order of arrival.
+pub fn CountLimit::default_parallel_calls() -> CountLimit {
+  { count: 1, }
+}
+
+///|
+/// The default number of outgoing messages that wait for one connection: 128.
+pub fn CountLimit::default_outgoing_messages() -> CountLimit {
+  { count: 128, }
+}
 
 ///|
 /// The number of UTF-8 bytes of `text`.

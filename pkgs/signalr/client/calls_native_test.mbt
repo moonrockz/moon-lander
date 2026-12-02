@@ -1,0 +1,152 @@
+///|
+let confirm : @signalr.ClientCall[String, Bool] = @signalr.ClientCall::new(
+  name("confirm"),
+  @signalr.args1(@signalr.string()),
+  @signalr.bool(),
+)
+
+///|
+let ask : @signalr.HubMethod[Unit, String] = @signalr.HubMethod::call(
+  name("ask"),
+  @signalr.args0(),
+  @signalr.string(),
+)
+
+///|
+/// Serve a hub whose method `ask` asks the caller to `confirm`, and gives the
+/// outcome as text.
+async fn with_asking_hub(body : async (String) -> Unit) -> Unit {
+  let contract = @signalr.HubContract::new(@signalr.HubName::parse("test"))
+    .server(ask)
+    .client_call(confirm)
+  let service = @server.HubService::new(contract, invoke=(connection, _) => {
+    let outcome = connection.invoke(
+      confirm.name(),
+      confirm.arguments().encode("sure?"),
+    )
+    Some(
+      String(
+        match outcome {
+          Result(value) => "result \{confirm.result().decode(value)}"
+          NoResult => "no result"
+          Error(text) => "error \{text}"
+        },
+      ),
+    )
+  })
+  let server = @server.Server::bind(
+    "127.0.0.1:0",
+    @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
+    service,
+  )
+  @async.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => server.run())
+    body("http://\{server.address()}/test")
+    group.return_immediately()
+  })
+}
+
+///|
+async test "a client method with a result" {
+  with_asking_hub(hub => {
+    @client.connect(hub, connection => {
+      connection.on_call(confirm, text => text == "sure?")
+      assert_eq(connection.invoke(ask, ()), "result true")
+    })
+  })
+}
+
+///|
+async test "a failed client handler sends only the text of a hub error" {
+  let reported = []
+  let options = @client.ClientOptions::new(on_handler_error=(method_, _) => {
+    reported.push(method_.to_string())
+  })
+  with_asking_hub(hub => {
+    @client.connect(hub, options~, connection => {
+      connection.on_call(confirm, _ => raise @signalr.HubError("not now"))
+      assert_eq(connection.invoke(ask, ()), "error not now")
+      connection.on_call(confirm, _ => fail("secret detail"))
+      assert_eq(
+        connection.invoke(ask, ()),
+        "error The client handler of 'confirm' failed.",
+      )
+    })
+    // A client with no handler.
+    @client.connect(hub, connection => {
+      assert_eq(
+        connection.invoke(ask, ()),
+        "error Client didn't provide a result.",
+      )
+    })
+  })
+  assert_eq(reported, ["confirm", "confirm"])
+}
+
+///|
+async test "no handshake response in the handshake timeout" {
+  let handler = async fn(
+    request : @http.RequestHeader,
+    conn : @http.ServerConnection,
+  ) -> Unit {
+    let ws = @websocket.Conn::from_http_server(request, conn)
+    ignore(ws.recv().read_all())
+    @async.sleep(2000)
+    ws.close()
+  }
+  with_raw(handler, address => {
+    let options = @client.ClientOptions::new(
+      skip_negotiation=true,
+      handshake_timeout=@signalr.TimeLimit::milliseconds(100L),
+    )
+    let failed = @client.connect("http://\{address}/chat", options~, _ => false) catch {
+      @client.ClientError::HandshakeFailed(text) => text.contains("in time")
+      _ => false
+    }
+    assert_true(failed)
+  })
+}
+
+///|
+async test "a refused WebSocket gives its status and not the connection token" {
+  let handler = async fn(
+    request : @http.RequestHeader,
+    conn : @http.ServerConnection,
+  ) -> Unit {
+    if request.path.contains("negotiate") {
+      reply_json(
+        conn, "{\"negotiateVersion\":1,\"connectionId\":\"c\",\"connectionToken\":\"secret-id\"}",
+      )
+    } else {
+      conn.skip_request_body()
+      conn.send_response(404, "Not Found")
+      conn.end_response()
+    }
+  }
+  with_raw(handler, address => {
+    let text = @client.connect("http://\{address}/chat", _ => "connected") catch {
+      @client.ClientError::TransportFailed(_) as error => error.message()
+      _ => "other error"
+    }
+    assert_true(text.contains("404"))
+    assert_false(text.contains("secret-id"))
+  })
+}
+
+///|
+async test "an error of the body closes the connection and is raised" {
+  let seen = new_seen()
+  with_hub(seen, hub => {
+    let closes = []
+    let options = @client.ClientOptions::new(on_close=info => closes.push(info))
+    let text = try {
+      @client.connect(hub, options~, _ => raise @signalr.HubError("body"))
+      "none"
+    } catch {
+      @signalr.HubError(text) => text
+      _ => "other"
+    }
+    assert_eq(text, "body")
+    assert_eq(closes, [{ error: None, allow_reconnect: false, }])
+  })
+}

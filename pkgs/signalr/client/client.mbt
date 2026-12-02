@@ -59,7 +59,9 @@ pub struct ClientOptions {
   priv peer : @signalr.PeerProfile
   priv keep_alive : @signalr.TimeLimit
   priv server_timeout : @signalr.TimeLimit
+  priv handshake_timeout : @signalr.TimeLimit
   priv on_unknown_method : (@signalr.MethodName) -> Unit
+  priv on_handler_error : (@signalr.MethodName, Error) -> Unit
   priv on_close : (CloseInfo) -> Unit
 }
 
@@ -73,7 +75,9 @@ pub fn ClientOptions::new(
   peer~ : @signalr.PeerProfile = DotNet10,
   keep_alive~ : @signalr.TimeLimit = @signalr.TimeLimit::default_keep_alive(),
   server_timeout~ : @signalr.TimeLimit = @signalr.TimeLimit::default_client_timeout(),
+  handshake_timeout~ : @signalr.TimeLimit = @signalr.TimeLimit::default_handshake_timeout(),
   on_unknown_method~ : (@signalr.MethodName) -> Unit = _ => (),
+  on_handler_error~ : (@signalr.MethodName, Error) -> Unit = (_, _) => (),
   on_close~ : (CloseInfo) -> Unit = _ => (),
 ) -> ClientOptions {
   {
@@ -82,7 +86,9 @@ pub fn ClientOptions::new(
     peer,
     keep_alive,
     server_timeout,
+    handshake_timeout,
     on_unknown_method,
+    on_handler_error,
     on_close,
   }
 }
@@ -95,16 +101,20 @@ priv enum Reply {
 }
 
 ///|
+/// A handler of a client method: it decodes the arguments, and gives the result
+/// of a method with a result.
+priv struct Handler {
+  run : async (ReadOnlyArray[@signalr.HubValue]) -> @signalr.HubValue?
+}
+
+///|
 /// A client connection to a hub. Make one with `connect`; it lives while the
 /// body of `connect` runs.
 pub struct HubConnection {
   priv state : Ref[@signalr.ProtocolState]
   priv outbox : @aqueue.Queue[String]
   priv waiters : Map[@signalr.InvocationId, @aqueue.Queue[Reply]]
-  priv handlers : Map[
-    @signalr.MethodName,
-    async (ReadOnlyArray[@signalr.HubValue]) -> Unit,
-  ]
+  priv handlers : Map[@signalr.MethodName, Handler]
   priv options : ClientOptions
   priv closed : Ref[CloseInfo?]
   priv connection_id : @signalr.ConnectionId?
@@ -112,20 +122,23 @@ pub struct HubConnection {
 }
 
 ///|
-async fn token(options : ClientOptions) -> String? noraise {
+/// The access token that the program gives now. An error of the program's
+/// function ends the start, so a client never connects without its token.
+async fn token(options : ClientOptions) -> String? {
   match options.access_token {
-    Some(get) => get() catch { _ => None }
+    Some(get) => get()
     None => None
   }
 }
 
 ///|
 /// Negotiate at `hub` and follow at most 100 redirects. Gives the hub URL to
-/// connect to, the negotiated connection and the access token to use.
+/// connect to, the negotiated connection and the access token of the last
+/// redirect.
 async fn negotiate(
   hub : String,
   options : ClientOptions,
-) -> (String, @signalr.NegotiatedConnection, String?) raise ClientError {
+) -> (String, @signalr.NegotiatedConnection, String?) {
   let mut url = hub
   let mut redirect_token : String? = None
   for redirects = 0; ; redirects = redirects + 1 {
@@ -156,7 +169,7 @@ async fn negotiate(
       error => raise NegotiateFailed(error.message())
     }
     match parsed {
-      Connection(connection) => return (url, connection, bearer)
+      Connection(connection) => return (url, connection, redirect_token)
       Refused(error) => raise NegotiateFailed(error)
       Redirect(url=next, access_token~) => {
         url = next
@@ -167,61 +180,102 @@ async fn negotiate(
 }
 
 ///|
-/// Start a connection to the hub at `hub`, for example
-/// `http://127.0.0.1:5000/chat`, run `body` with it, and stop it. The start
-/// negotiates (unless the options skip it), opens the WebSocket and completes
-/// the handshake; a failure raises `ClientError` with the failed step.
-pub async fn[X] connect(
-  hub : String,
-  body : async (HubConnection) -> X,
-  options~ : ClientOptions = ClientOptions::new(),
-) -> X {
-  let (target, transport_id, bearer, connection_id) = if options.skip_negotiation {
-    (hub, None, token(options), None)
-  } else {
-    let (url, connection, bearer) = negotiate(hub, options)
-    (
-      url,
-      Some(connection.transport_id()),
-      bearer,
-      Some(connection.connection_id),
-    )
-  }
-  let ws_token = if token_in_query() { bearer } else { None }
-  let url = match (transport_id, ws_token) {
-    (Some(id), Some(text)) => websocket_url(target, id~, access_token=text)
-    (Some(id), None) => websocket_url(target, id~)
-    (None, Some(text)) => websocket_url(target, access_token=text)
-    (None, None) => websocket_url(target)
-  }
-  let header_token = if token_in_query() { None } else { bearer }
-  let transport = open_transport(url, header_token) catch {
-    error => raise TransportFailed(error.to_string())
-  }
+/// Send the handshake request and read until the handshake response. Gives the
+/// open state and the outputs of hub messages that came with the response.
+async fn handshake(
+  transport : Transport,
+) -> (@signalr.ProtocolState, Array[@signalr.Output]) {
   let (state, outputs) = @signalr.ProtocolState::client()
+  let mut state = state
   for output in outputs {
     if output is Send(text) {
       (transport.send)(text) catch {
-        error => raise TransportFailed(error.to_string())
+        error => raise HandshakeFailed(error.to_string())
       }
     }
   }
-  // Read until the handshake response.
-  let mut state = state
-  while !state.is_open() {
-    guard (transport.receive)() is Some(text) else {
+  for ;; {
+    let text = (transport.receive)() catch {
+      error => raise HandshakeFailed(error.to_string())
+    }
+    guard text is Some(text) else {
       raise HandshakeFailed("The server ended the connection.")
     }
-    let (next, outs) = state.receive(text)
+    let (next, outputs) = state.receive(text)
     state = next
-    for output in outs {
+    for i, output in outputs {
       match output {
         HandshakeFailed(error) => raise HandshakeFailed(error)
+        HandshakeCompleted => return (state, outputs[i + 1:].to_owned())
         Violation(error) => raise HandshakeFailed(error.message())
         _ => ()
       }
     }
   }
+}
+
+///|
+/// The limit as a timeout of `moonbitlang/core/async`.
+fn timeout_of(limit : @signalr.TimeLimit) -> Int32 {
+  let milliseconds = limit.to_milliseconds()
+  if milliseconds > 2147483647L {
+    2147483647
+  } else {
+    milliseconds.to_int()
+  }
+}
+
+///|
+/// The time that the Close message has to reach the server.
+let flush_milliseconds : Int32 = 1000
+
+///|
+/// Start a connection to the hub at `hub`, for example
+/// `http://127.0.0.1:5000/chat`, run `body` with it, and stop it. The start
+/// negotiates (unless the options skip it), opens the WebSocket and completes
+/// the handshake; a failure raises `ClientError` with the failed step. Register
+/// the client methods at the start of `body`, before its first wait, so that no
+/// call from the server comes before its handler.
+pub async fn[X] connect(
+  hub : String,
+  body : async (HubConnection) -> X,
+  options~ : ClientOptions = ClientOptions::new(),
+) -> X {
+  let (target, negotiated, redirect_token) = if options.skip_negotiation {
+    (hub, None, None)
+  } else {
+    let (url, connection, redirect_token) = negotiate(hub, options)
+    (url, Some(connection), redirect_token)
+  }
+  let bearer = match redirect_token {
+    Some(text) => Some(text)
+    None => token(options)
+  }
+  let in_query = token_in_query()
+  let url = websocket_url(
+    target,
+    id?=negotiated.map(connection => connection.transport_id()),
+    access_token?=if in_query { bearer } else { None },
+  )
+  let transport = open_transport(url, if in_query { None } else { bearer }) catch {
+    TransportFailed(_) as error => raise error
+    // The text of a platform error can hold the URL, and the URL holds secrets.
+    error => {
+      let secrets = match negotiated {
+        Some(connection) => [url, connection.transport_id()]
+        None => [url]
+      }
+      raise TransportFailed(hide(error.to_string(), secrets, bearer))
+    }
+  }
+  defer (transport.close)()
+  let opened = @async.with_timeout_opt(timeout_of(options.handshake_timeout), () => {
+    handshake(transport)
+  })
+  guard opened is Some((state, early)) else {
+    raise HandshakeFailed("The server sent no handshake response in time.")
+  }
+  let now = @async.now()
   let connection : HubConnection = {
     state: Ref(state),
     outbox: @aqueue.Queue(kind=Unbounded),
@@ -229,27 +283,44 @@ pub async fn[X] connect(
     handlers: Map([]),
     options,
     closed: Ref(None),
-    connection_id,
+    connection_id: negotiated.map(connection => connection.connection_id),
     timers: Ref(
       @signalr.KeepAlive::new(
-        @async.now(),
+        now,
         interval=options.keep_alive,
         timeout=options.server_timeout,
-      ).handshake_completed(@async.now()),
+      ).handshake_completed(now),
     ),
   }
   let result : Ref[X?] = Ref(None)
   @async.with_task_group(group => {
-    group.spawn_bg(no_wait=true, () => connection.write_loop(transport))
-    group.spawn_bg(no_wait=true, () => connection.read_loop(group, transport))
+    let writer = group.spawn(no_wait=true, () => {
+      connection.write_loop(transport)
+    })
+    group.spawn_bg(no_wait=true, () => {
+      connection.handle(group, early)
+      connection.read_loop(group, transport)
+    })
     group.spawn_bg(no_wait=true, () => connection.timer_loop())
-    result.val = Some(body(connection))
+    let failure = try {
+      result.val = Some(body(connection))
+      None
+    } catch {
+      error => Some(error)
+    }
     connection.stop()
-    // Let the writer send the Close message.
-    @async.sleep(10)
+    // Let the writer send the last messages and the Close message.
+    connection.outbox.close()
+    ignore(
+      @async.with_timeout_opt(flush_milliseconds, () => writer.wait()) catch {
+        _ => None
+      },
+    )
+    if failure is Some(error) {
+      raise error
+    }
     group.return_immediately()
   })
-  (transport.close)()
   result.val.unwrap()
 }
 
@@ -325,29 +396,7 @@ async fn HubConnection::read_loop(
     self.timers.val = self.timers.val.received(@async.now())
     let (next, outputs) = self.state.val.receive(text)
     self.state.val = next
-    self.queue(outputs)
-    for output in outputs {
-      match output {
-        ItemReceived(id, item) =>
-          if self.waiters.get(id) is Some(waiter) {
-            put_now(waiter, Item(item))
-          }
-        Completed(id, outcome) =>
-          if self.waiters.get(id) is Some(waiter) {
-            self.waiters.remove(id)
-            put_now(waiter, Done(outcome))
-          }
-        Dispatch(call) => self.dispatch(group, call)
-        CloseReceived(close) =>
-          self.lose({
-            error: close.error,
-            allow_reconnect: close.allow_reconnect,
-          })
-        Violation(error) =>
-          self.lose({ error: Some(error.message()), allow_reconnect: false, })
-        _ => ()
-      }
-    }
+    self.handle(group, outputs)
     if self.closed.val is Some(_) {
       return
     }
@@ -355,44 +404,84 @@ async fn HubConnection::read_loop(
 }
 
 ///|
+/// Handle the outputs of one step of the protocol state.
+fn HubConnection::handle(
+  self : HubConnection,
+  group : @async.TaskGroup,
+  outputs : Array[@signalr.Output],
+) -> Unit {
+  self.queue(outputs)
+  for output in outputs {
+    match output {
+      ItemReceived(id, item) =>
+        if self.waiters.get(id) is Some(waiter) {
+          put_now(waiter, Item(item))
+        }
+      Completed(id, outcome) =>
+        if self.waiters.get(id) is Some(waiter) {
+          self.waiters.remove(id)
+          put_now(waiter, Done(outcome))
+        }
+      Dispatch(call) => self.dispatch(group, call)
+      CloseReceived(close) =>
+        self.lose({
+          error: close.error,
+          allow_reconnect: close.allow_reconnect,
+        })
+      Violation(error) =>
+        self.lose({ error: Some(error.message()), allow_reconnect: false, })
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Send the Completion of a call from the server, when it wants one.
+fn HubConnection::complete(
+  self : HubConnection,
+  id : @signalr.InvocationId?,
+  outcome : @signalr.Outcome,
+) -> Unit {
+  guard id is Some(id) else { return }
+  let (next, outputs) = self.state.val.complete(id, outcome) catch {
+    // The connection ended.
+    _ => return
+  }
+  self.state.val = next
+  self.queue(outputs)
+}
+
+///|
 /// Run the handler of a call from the server. A method with no handler is
-/// reported and ignored; the connection stays open.
+/// reported and ignored; the connection stays open. The server gets the text of
+/// a `HubError` only, so another error shows nothing of the program.
 fn HubConnection::dispatch(
   self : HubConnection,
   group : @async.TaskGroup,
   call : @signalr.Call,
 ) -> Unit {
-  match self.handlers.get(call.target) {
-    None => {
-      (self.options.on_unknown_method)(call.target)
-      if call.invocation_id is Some(id) {
-        let (next, outputs) = self.state.val.complete(
-          id,
-          Error("Client didn't provide a result."),
-        ) catch {
-          _ => (self.state.val, [])
+  guard self.handlers.get(call.target) is Some(handler) else {
+    (self.options.on_unknown_method)(call.target)
+    self.complete(call.invocation_id, Error("Client didn't provide a result."))
+    return
+  }
+  group.spawn_bg(allow_failure=true, () => {
+    let outcome : @signalr.Outcome = try {
+      match (handler.run)(call.arguments) {
+        Some(value) => Result(value)
+        None => NoResult
+      }
+    } catch {
+      error => {
+        (self.options.on_handler_error)(call.target, error)
+        match error {
+          @signalr.HubError(text) => Error(text)
+          _ => Error("The client handler of '\{call.target}' failed.")
         }
-        self.state.val = next
-        self.queue(outputs)
       }
     }
-    Some(handler) =>
-      group.spawn_bg(allow_failure=true, () => {
-        let outcome : @signalr.Outcome = try {
-          handler(call.arguments)
-          NoResult
-        } catch {
-          error => Error(error.to_string())
-        }
-        if call.invocation_id is Some(id) {
-          let (next, outputs) = self.state.val.complete(id, outcome) catch {
-            _ => (self.state.val, [])
-          }
-          self.state.val = next
-          self.queue(outputs)
-        }
-      })
-  }
+    self.complete(call.invocation_id, outcome)
+  })
 }
 
 ///|
@@ -580,8 +669,26 @@ pub fn[A] HubConnection::on(
   method_ : @signalr.ClientMethod[A],
   handler : async (A) -> Unit,
 ) -> Unit {
-  self.handlers[method_.name()] = values => {
-    handler(method_.arguments().decode(values))
+  self.handlers[method_.name()] = {
+    run: values => {
+      handler(method_.arguments().decode(values))
+      None
+    },
+  }
+}
+
+///|
+/// Run `handler` for each call of the client method `call` from the server, and
+/// send its result. A handler that raises `HubError` sends that text.
+pub fn[A, R] HubConnection::on_call(
+  self : HubConnection,
+  call : @signalr.ClientCall[A, R],
+  handler : async (A) -> R,
+) -> Unit {
+  self.handlers[call.name()] = {
+    run: values => {
+      Some(call.result().encode(handler(call.arguments().decode(values))))
+    },
   }
 }
 
@@ -607,4 +714,18 @@ pub fn HubConnection::stop(self : HubConnection) -> Unit {
 /// Put `value` into `queue` with no wait. A closed queue drops it.
 fn[X] put_now(queue : @aqueue.Queue[X], value : X) -> Unit {
   ignore(queue.try_put(value) catch { _ => false })
+}
+
+///|
+/// `text` with each secret replaced by `[REDACTED]`.
+fn hide(text : String, secrets : Array[String], token : String?) -> String {
+  let mut shown = text
+  for secret in secrets {
+    shown = shown.replace_all(old=secret, new="[REDACTED]")
+  }
+  match token {
+    Some(secret) if !secret.is_empty() =>
+      shown.replace_all(old=secret, new="[REDACTED]")
+    _ => shown
+  }
 }

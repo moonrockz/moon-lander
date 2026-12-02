@@ -306,27 +306,38 @@ always sent as its message, as ASP.NET does. The drain order is in
 holds no error. Whether it permits a reconnect is checked against ASP.NET in the fixtures (see
 <a href="#open-questions">Open questions</a>).</p>
 
-<h3 id="hub-1">HUB-1. One actor for each connection, one for the groups (Call)</h3>
-<p>In the journey, the browser and the .NET client each get a <code>ConnectionActor</code>. Its mailbox holds the
-hub method invocations of that connection, so they run in arrival order, one at a time
-(<a href="specs/signalr-hubs/spec.md">signalr-hubs</a>, "Order of messages for one connection"). The
-<code>GroupsActor</code> owns the maps group to connections and user to connections. A send to
-<code>others_in_group(room1)</code> asks the <code>GroupsActor</code> for the members, removes the caller and puts the
-encoded message into the outgoing queue of each member.</p>
-<pre><code>browser --sendMessage--&gt; ConnectionActor(A) --handler--&gt; Target::OthersInGroup(room1)
+<h3 id="hub-1">HUB-1. One event loop for each connection, one actor for the groups (Call; revised in task 5.3)</h3>
+<p>The first version of this decision gave each connection an actor in <code>moon-lander-hubs</code>. The session of
+<code>moonrockz/signalr/server</code> already handles every event of its connection in one loop with one queue, and it
+owns the protocol state, the timers and the handler tasks. So the session is the actor of the connection: it keeps the
+waiting calls in arrival order, starts at most <code>parallel_calls</code> of them (default 1), and cancels a call
+that waits or runs. A second actor would hold a copy of the same order and would have to pass each cancellation on.
+A program that uses only the server gets the order rule too.</p>
+<p>The <code>GroupsActor</code> of <code>moon-lander-hubs/runtime</code> owns the pure value <code>Membership</code>:
+the maps group to connections and user to connections. A send to <code>others_in_group(room1)</code> is one message to
+this actor. It resolves the members, removes the caller and puts the call into the outgoing queue of each member.</p>
+<pre><code>browser --sendMessage--&gt; session A --handler--&gt; Target::OthersInGroup(room1, A)
                                                       |
                               GroupsActor: room1 = {A, B}  --&gt; members minus A = {B}
                                                       |
                               outgoing queue of B --&gt; .NET client: receiveMessage("ana","hi")</code></pre>
-<p>The handler sends to a <code>Target</code> value. A recording hub context collects the targets and the
-messages, so a unit test runs a handler with no actor and no connection.</p>
+<p>The connect handler is the first work of a connection; the calls wait for it. It is a task, so it can call the
+client and the keep-alive goes on. A stream frees its place when it starts, as in ASP.NET Core. The handler sends to a
+<code>Target</code> value. A recording hub context collects the targets and the messages, so a unit test runs a handler
+with no actor and no connection.</p>
 <p><strong>Alternative:</strong> one shared lock-protected registry. Rejected: the actor model gives ordering and
 testable receives, and the project already uses it.</p>
 
-<h3 id="hub-2">HUB-2. Bounded outgoing queues (Call)</h3>
-<p>Each connection has an outgoing queue with a <code>MailboxPolicy</code> bound, default 128 messages. A send uses
-<code>try_send</code>. When the queue of one connection is full, that connection closes with an error and the
-send continues to the other members. One slow browser never blocks the group.</p>
+<h3 id="hub-2">HUB-2. Bounded outgoing queues (Call; details from task 5.3)</h3>
+<p>One writer task sends the texts of a connection. <code>Connection::send</code> never waits: when
+<code>outgoing_messages</code> calls (default 128) already wait for the WebSocket, it ends that connection with the
+cause <code>SlowClient</code>, and the send to the other members goes on. One slow browser never blocks the group. The
+client does not read, so a Close message cannot reach it; the disconnect handler gets the cause.</p>
+<p>The other texts wait for room instead. A stream handler waits while 32 of its items wait, so a long stream does not
+end a healthy connection. A reply that finds no room for the client timeout ends the connection. The session reads at
+most 64 messages ahead, and no new message while 1024 calls wait, so a client that sends faster than the hub works is
+read more slowly. A hub that sends more than 128 messages to one client with no pause needs a larger
+<code>outgoing_messages</code>.</p>
 
 <h3 id="hub-3">HUB-3. The hosted service (Call)</h3>
 <p><code>moon-lander-hubs/hosting</code> adds a service with the hosting builder. Its <code>start</code> hook binds the

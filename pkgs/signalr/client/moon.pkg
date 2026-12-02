@@ -40,5 +40,6 @@ options(
     "transport.js.mbt": [ "js" ],
     "websocket.generated.js.mbt": [ "js" ],
     "client_native_test.mbt": [ "native" ],
+    "calls_native_test.mbt": [ "native" ],
   },
 )

@@ -83,6 +83,43 @@ pub fn[A] ClientMethod::arguments(self : ClientMethod[A]) -> Arguments[A] {
 }
 
 ///|
+/// A client method with a result: the hub calls it on one client and waits for
+/// the result.
+pub struct ClientCall[A, R] {
+  priv name : MethodName
+  priv arguments : Arguments[A]
+  priv result : Codec[R]
+}
+
+///|
+/// A client method with a result.
+pub fn[A, R] ClientCall::new(
+  name : MethodName,
+  arguments : Arguments[A],
+  result : Codec[R],
+) -> ClientCall[A, R] {
+  { name, arguments, result, }
+}
+
+///|
+/// The method name.
+pub fn[A, R] ClientCall::name(self : ClientCall[A, R]) -> MethodName {
+  self.name
+}
+
+///|
+/// The codecs of the arguments.
+pub fn[A, R] ClientCall::arguments(self : ClientCall[A, R]) -> Arguments[A] {
+  self.arguments
+}
+
+///|
+/// The codec of the result.
+pub fn[A, R] ClientCall::result(self : ClientCall[A, R]) -> Codec[R] {
+  self.result
+}
+
+///|
 /// A fault in a hub contract.
 #derive(Eq, Debug)
 pub suberror ContractError {
@@ -194,6 +231,16 @@ pub fn[A] HubContract::client(
     parameters: method_.arguments.count,
   }
   { ..self, client_methods: added(self.client_methods, info), }
+}
+
+///|
+/// Add a client method with a result. Its name is in the same set as the names
+/// of the client methods with no result.
+pub fn[A, R] HubContract::client_call(
+  self : HubContract,
+  call : ClientCall[A, R],
+) -> HubContract raise ContractError {
+  self.client(ClientMethod::new(call.name, call.arguments))
 }
 
 ///|

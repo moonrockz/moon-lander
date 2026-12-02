@@ -159,22 +159,20 @@ async fn Server::handle(
       let ws = @websocket.Conn::from_http_server(request, conn)
       let number = self.next_session.val
       self.next_session.val += 1
-      let events : @aqueue.Queue[SessionEvent] = @aqueue.Queue(kind=Unbounded)
-      self.sessions[number] = events
-      let end = run_session(
-        ws,
+      let connection = Connection::new(
         connection_id,
-        self.options,
-        self.service,
-        events,
+        self.options.outgoing_messages,
       )
-      self.sessions.remove(number)
-      if id is Some(key) {
-        self.negotiations.val = self.negotiations.val.remove(key)
+      self.sessions[number] = connection.events
+      let end = Ref({ cancelled: 0, })
+      defer {
+        self.sessions.remove(number)
+        if id is Some(key) {
+          self.negotiations.val = self.negotiations.val.remove(key)
+        }
+        put_now(self.ends, end.val)
       }
-      self.ends.put(end) catch {
-        _ => ()
-      }
+      end.val = run_session(ws, connection, self.options, self.service)
     }
   }
 }

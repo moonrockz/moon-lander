@@ -144,6 +144,7 @@ pub fn IdentifierError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub suberror LimitError {
   NotPositiveTime(milliseconds~ : Int64)
+  NotPositiveCount(count~ : Int32)
   NotPositiveSize(bytes~ : Int32)
 }
 pub fn LimitError::equal(Self, Self) -> Bool
@@ -273,6 +274,14 @@ pub fn CancelInvocation::equal(Self, Self) -> Bool
 pub fn CancelInvocation::not_equal(Self, Self) -> Bool
 pub fn CancelInvocation::to_repr(Self) -> @debug.Repr
 
+pub struct ClientCall[A, R] {
+  // private fields
+}
+pub fn[A, R] ClientCall::arguments(Self[A, R]) -> Arguments[A]
+pub fn[A, R] ClientCall::name(Self[A, R]) -> MethodName
+pub fn[A, R] ClientCall::new(MethodName, Arguments[A], Codec[R]) -> Self[A, R]
+pub fn[A, R] ClientCall::result(Self[A, R]) -> Codec[R]
+
 pub struct ClientMethod[A] {
   // private fields
 }
@@ -339,6 +348,36 @@ pub impl Eq for ConnectionToken
 pub impl Hash for ConnectionToken
 pub impl Show for ConnectionToken
 pub impl @debug.Debug for ConnectionToken
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CountLimit {
+  // private fields
+}
+pub fn CountLimit::compare(Self, Self) -> Int32
+pub fn CountLimit::default_outgoing_messages() -> Self
+pub fn CountLimit::default_parallel_calls() -> Self
+pub fn CountLimit::equal(Self, Self) -> Bool
+pub fn CountLimit::hash(Self) -> Int32
+pub fn CountLimit::hash_combine(Self, Hasher) -> Unit
+pub fn CountLimit::not_equal(Self, Self) -> Bool
+pub fn CountLimit::of(Int32) -> Self raise LimitError
+pub fn CountLimit::to_int(Self) -> Int32
+pub fn CountLimit::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DisconnectCause {
+  ClientClosed(String?)
+  TimedOut
+  HandshakeTimedOut
+  TransportError(String)
+  ProtocolViolation(String)
+  ClosedByServer
+  SlowClient
+  ServerStopped
+}
+pub fn DisconnectCause::equal(Self, Self) -> Bool
+pub fn DisconnectCause::not_equal(Self, Self) -> Bool
+pub fn DisconnectCause::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct EndpointPath {
@@ -452,6 +491,7 @@ pub struct HubContract {
 }
 pub fn HubContract::check_call(Self, Call) -> Result[MethodInfo, String]
 pub fn[A] HubContract::client(Self, ClientMethod[A]) -> Self raise ContractError
+pub fn[A, R] HubContract::client_call(Self, ClientCall[A, R]) -> Self raise ContractError
 pub fn HubContract::client_methods(Self) -> Array[MethodInfo]
 pub fn HubContract::hub_methods(Self) -> Array[MethodInfo]
 pub fn HubContract::name(Self) -> HubName

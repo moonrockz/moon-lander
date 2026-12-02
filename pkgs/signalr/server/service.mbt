@@ -1,41 +1,31 @@
 ///|
-/// Why a connection ended.
-#derive(Eq, Debug)
-pub(all) enum DisconnectCause {
-  /// The client sent a Close message, with its error text when it has one.
-  ClientClosed(String?)
-  /// The client sent nothing for the client timeout.
-  TimedOut
-  /// The client sent no complete handshake in the handshake timeout.
-  HandshakeTimedOut
-  /// The transport failed or the client ended it.
-  TransportError(String)
-  /// The client broke the protocol; the text names the fault.
-  ProtocolViolation(String)
-  /// The program closed the connection.
-  ClosedByServer
-  /// The server stopped with a drain.
-  ServerStopped
-}
-
-///|
-pub extend DisconnectCause with Eq::{equal, not_equal}
-
-///|
-pub extend DisconnectCause with @debug.Debug::{to_repr}
-
-///|
 priv enum UploadEvent {
   Item(@signalr.HubValue)
   Ended(String?)
 }
 
 ///|
+/// The end of a call to the client.
+priv enum ClientReply {
+  Done(@signalr.Outcome)
+  /// The connection ended first.
+  Lost
+}
+
+///|
 priv enum SessionEvent {
   Text(String)
-  Finished(@signalr.InvocationId, @signalr.Outcome)
+  /// The connect handler completed, with an error text when it refused the
+  /// connection.
+  Connected(String?)
+  Finished(Int32, @signalr.Outcome)
   Item(@signalr.InvocationId, @signalr.HubValue)
   Outgoing(@signalr.MethodName, Array[@signalr.HubValue])
+  ClientCall(
+    @signalr.MethodName,
+    Array[@signalr.HubValue],
+    @aqueue.Queue[ClientReply],
+  )
   CloseRequested(String?, Bool)
   Tick
   TransportEnded(String)
@@ -43,11 +33,53 @@ priv enum SessionEvent {
 }
 
 ///|
+/// Put `value` into `queue` with no wait. A closed queue drops it.
+fn[X] put_now(queue : @aqueue.Queue[X], value : X) -> Unit {
+  ignore(queue.try_put(value) catch { _ => false })
+}
+
+///|
+/// The connection ended before the client gave a result.
+#derive(Eq, Debug)
+pub(all) suberror ConnectionLost {
+  ConnectionLost(@signalr.ConnectionId)
+}
+
+///|
+pub extend ConnectionLost with Eq::{equal, not_equal}
+
+///|
+pub extend ConnectionLost with @debug.Debug::{to_repr}
+
+///|
 /// One connection of a hub server, as the hub handlers see it.
 pub struct Connection {
   priv id : @signalr.ConnectionId
   priv events : @aqueue.Queue[SessionEvent]
   priv uploads : Map[@signalr.StreamId, @aqueue.Queue[UploadEvent]]
+  /// The calls to the client that wait for the WebSocket.
+  priv outgoing : Ref[Int32]
+  priv outgoing_limit : Int32
+  /// Ends the connection at once, also when the client reads nothing.
+  priv abort : Ref[(@signalr.DisconnectCause) -> Unit]
+  /// The connect handler accepted the connection.
+  priv accepted : Ref[Bool]
+}
+
+///|
+fn Connection::new(
+  id : @signalr.ConnectionId,
+  outgoing : @signalr.CountLimit,
+) -> Connection {
+  {
+    id,
+    events: @aqueue.Queue(kind=Unbounded),
+    uploads: Map([]),
+    outgoing: Ref(0),
+    outgoing_limit: outgoing.to_int(),
+    abort: Ref(_ => ()),
+    accepted: Ref(false),
+  }
 }
 
 ///|
@@ -57,29 +89,63 @@ pub fn Connection::connection_id(self : Connection) -> @signalr.ConnectionId {
 }
 
 ///|
+/// Take a place in the queue of calls to the client. When the queue is full,
+/// end this connection, so a client that does not read never slows the others.
+fn Connection::take_place(self : Connection) -> Bool {
+  if self.outgoing.val >= self.outgoing_limit {
+    (self.abort.val)(SlowClient)
+    return false
+  }
+  self.outgoing.val += 1
+  true
+}
+
+///|
 /// Call the client method `target` with `arguments` on this connection, with
-/// no reply. The message goes out after the messages that are already queued.
-pub async fn Connection::send(
+/// no reply and no wait. Calls reach the client in the order of the sends. When
+/// the queue of outgoing messages is full, the connection ends with the cause
+/// `SlowClient`. A send to an ended connection has no effect.
+pub fn Connection::send(
   self : Connection,
   target : @signalr.MethodName,
   arguments : Array[@signalr.HubValue],
 ) -> Unit {
-  self.events.put(Outgoing(target, arguments)) catch {
-    _ => ()
+  if self.take_place() {
+    put_now(self.events, Outgoing(target, arguments))
+  }
+}
+
+///|
+/// Call the client method `target` with `arguments` on this connection, and
+/// wait for its Completion. When the connection ends first, raise
+/// `ConnectionLost`.
+pub async fn Connection::invoke(
+  self : Connection,
+  target : @signalr.MethodName,
+  arguments : Array[@signalr.HubValue],
+) -> @signalr.Outcome {
+  let reply : @aqueue.Queue[ClientReply] = @aqueue.Queue(kind=Unbounded)
+  guard self.take_place() &&
+    (self.events.try_put(ClientCall(target, arguments, reply)) catch {
+      _ => false
+    }) else {
+    raise ConnectionLost(self.id)
+  }
+  match reply.get() {
+    Done(outcome) => outcome
+    Lost => raise ConnectionLost(self.id)
   }
 }
 
 ///|
 /// Close the connection with a Close message, with `error` when the reason is
 /// an error. `allow_reconnect` asks the client to connect again.
-pub async fn Connection::close(
+pub fn Connection::close(
   self : Connection,
   error? : String,
   allow_reconnect~ : Bool = false,
 ) -> Unit {
-  self.events.put(CloseRequested(error, allow_reconnect)) catch {
-    _ => ()
-  }
+  put_now(self.events, CloseRequested(error, allow_reconnect))
 }
 
 ///|
@@ -89,13 +155,17 @@ pub async fn Connection::close(
 pub async fn Connection::read_upload(
   self : Connection,
   stream_id : @signalr.StreamId,
-) -> @signalr.HubValue? raise @signalr.HubError {
+) -> @signalr.HubValue? {
   guard self.uploads.get(stream_id) is Some(queue) else { return None }
-  let event = queue.get() catch { _ => return None }
-  match event {
+  match queue.get() {
     Item(value) => Some(value)
-    Ended(None) => None
-    Ended(Some(error)) => raise HubError(error)
+    Ended(error) => {
+      self.uploads.remove(stream_id)
+      match error {
+        None => None
+        Some(text) => raise @signalr.HubError(text)
+      }
+    }
   }
 }
 
@@ -114,7 +184,7 @@ pub struct HubService {
     async (@signalr.HubValue) -> Unit,
   ) -> Unit
   priv connected : async (Connection) -> Unit
-  priv disconnected : async (Connection, DisconnectCause) -> Unit
+  priv disconnected : async (Connection, @signalr.DisconnectCause) -> Unit
 }
 
 ///|
@@ -124,7 +194,7 @@ pub fn HubService::new(
   invoke~ : async (Connection, @signalr.Call) -> @signalr.HubValue?,
   stream? : async (Connection, @signalr.Call, async (@signalr.HubValue) -> Unit) -> Unit,
   connected? : async (Connection) -> Unit,
-  disconnected? : async (Connection, DisconnectCause) -> Unit,
+  disconnected? : async (Connection, @signalr.DisconnectCause) -> Unit,
 ) -> HubService {
   {
     contract,

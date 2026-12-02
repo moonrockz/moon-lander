@@ -9,6 +9,7 @@ native and on wasm under Moonrun and `moonx`.
 ```text
 POST /chat/negotiate?negotiateVersion=1   -> connectionId, connectionToken, transports
 GET  /chat?id=<connectionToken>  (upgrade) -> WebSocket, then the handshake
+GET  /chat?id=<connectionId>     (upgrade, negotiate version 0 only)
 GET  /chat                       (upgrade) -> WebSocket with no negotiate
 ```
 
@@ -55,7 +56,7 @@ request with no version MUST get version 0, which has no connection token.
 ### Requirement: Unpredictable connection identifiers
 
 A connection ID and a connection token SHALL come from a cryptographically secure
-random source, with at least 128 random bits each. The token MUST be different from
+random source, with at least 128 random bits each. A token MUST be different from
 the connection ID. The random source MUST be an input of the server so that tests
 can give fixed values.
 
@@ -72,14 +73,25 @@ can give fixed values.
 ### Requirement: WebSocket transport
 
 A WebSocket upgrade at the endpoint path SHALL start the transport. With an `id`
-query value, the server MUST attach the connection that has that token. Without it,
-the server MUST make a new connection. Each WebSocket message MUST carry text that
-the hub protocol reads.
+query value, the server MUST attach the connection that has that connection token.
+A version 0 connection has no token, so for it the server MUST look up `id` as the
+connection ID. Without `id`, the server MUST make a new connection. Each WebSocket
+message MUST carry text that the hub protocol reads.
 
 #### Scenario: Connect after negotiate
 
 - **WHEN** a client negotiates and then opens a WebSocket with `?id=<connectionToken>`
 - **THEN** the server attaches that connection and waits for the handshake
+
+#### Scenario: Connect after negotiate version 0
+
+- **WHEN** a client sends `POST /chat/negotiate` with no version and then opens a WebSocket with `?id=<connectionId>`
+- **THEN** the server attaches that connection and waits for the handshake
+
+#### Scenario: Connection ID of a version 1 connection
+
+- **WHEN** a client negotiates version 1 and then opens a WebSocket with `?id=<connectionId>`
+- **THEN** the server replies `404 Not Found`, because a version 1 connection accepts only its token
 
 #### Scenario: Connect with no negotiate
 

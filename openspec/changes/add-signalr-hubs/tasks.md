@@ -29,7 +29,7 @@ Bead: lander-oyb.2
 Bead: lander-oyb.3
 
 - [ ] 3.1 Spike: serve one handshake and one invocation with core async `@http.Server` and `@websocket` on native and on wasm under `moonx` with a bind-only policy; record the result in design.html (SRV-1) and revise the server targets before 3.2 if wasm cannot serve
-- [ ] 3.2 Add endpoint routing, negotiate (versions 0 and 1), connection IDs and tokens from `@env.rand` through an `Entropy` input (SRV-2), and the WebSocket transport with `404` and `409` cases; verify with fixed entropy and with real sockets on native and wasm
+- [ ] 3.2 Add endpoint routing, negotiate (versions 0 and 1), connection IDs and tokens from `@env.rand` through an `Entropy` input (SRV-2), and the WebSocket transport with the `id` lookup by token (version 1) or by connection ID (version 0) and the `404` and `409` cases; verify with fixed entropy, the version 0 negotiate then upgrade, and real sockets on native and wasm
 - [ ] 3.3 Add the `Clock` input (SRV-3) with keep-alive, client timeout, handshake timeout and negotiate expiry, and the maximum message size; verify the timeout scenarios on a manual clock and the 32768 and 32769 byte cases
 - [ ] 3.4 Add error texts with detailed errors off by default, and the graceful drain with its report (SRV-4); verify the drain scenarios and both error forms
 - [ ] 3.5 Add a smoke test where `@microsoft/signalr` 11.x in Node.js invokes a method on the native server and on the server under `moonx`; verify it passes through a mise task, with process lifecycle in a MoonBit task script

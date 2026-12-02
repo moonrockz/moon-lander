@@ -37,6 +37,7 @@ pub struct Connection {
 }
 pub fn Connection::close(Self, error? : String, allow_reconnect? : Bool) -> Unit
 pub fn Connection::connection_id(Self) -> @signalr.ConnectionId
+pub fn Connection::identity(Self) -> @signalr.Identity
 pub async fn Connection::invoke(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> @signalr.Outcome
 pub async fn Connection::read_upload(Self, @signalr.StreamId) -> @signalr.HubValue?
 pub fn Connection::send(Self, @signalr.MethodName, Array[@signalr.HubValue]) -> Unit
@@ -64,7 +65,7 @@ pub fn HubService::new(@signalr.HubContract, invoke~ : async (Connection, @signa
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Lookup {
-  Found(@signalr.NegotiatedConnection)
+  Found(@signalr.NegotiatedConnection, @signalr.Identity)
   NotFound
   InUse
 }
@@ -75,7 +76,7 @@ pub fn Lookup::to_repr(Self) -> @debug.Repr
 pub struct Negotiations {
   // private fields
 }
-pub fn Negotiations::add(Self, @signalr.NegotiatedConnection, Int64) -> Self
+pub fn Negotiations::add(Self, @signalr.NegotiatedConnection, @signalr.Identity, Int64) -> Self
 pub fn Negotiations::attach(Self, String, Int64) -> (Self, Lookup)
 pub fn Negotiations::expire(Self, Int64) -> Self
 pub fn Negotiations::length(Self) -> Int32
@@ -101,11 +102,20 @@ pub async fn Server::bind(String, ServerOptions, HubService, entropy? : Entropy)
 pub async fn Server::run(Self) -> Unit
 pub async fn Server::stop(Self, drain_limit? : @signalr.TimeLimit) -> DrainReport
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ServerEvent {
+  Replied(method_~ : String, target~ : String, status~ : Int32)
+  Refused(target~ : String, reason~ : String)
+}
+pub fn ServerEvent::equal(Self, Self) -> Bool
+pub fn ServerEvent::not_equal(Self, Self) -> Bool
+pub fn ServerEvent::to_repr(Self) -> @debug.Repr
+
 pub struct ServerOptions {
   // private fields
 }
 pub fn ServerOptions::endpoint(Self) -> @signalr.EndpointPath
-pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, detailed_errors? : Bool) -> Self
+pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, detailed_errors? : Bool, authenticate? : async (@signalr.Credentials) -> @signalr.Identity, authorize? : (@signalr.Identity) -> Bool, on_event? : (ServerEvent) -> Unit) -> Self
 
 // Type aliases
 

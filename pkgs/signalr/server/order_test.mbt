@@ -55,8 +55,6 @@ fn order_service(
             for target in all {
               target.send(note, [Int(n.to_int64()), String(text)])
             }
-            // Give a client that reads the time to read.
-            @async.sleep(2)
           }
           None
         }
@@ -252,16 +250,26 @@ async test "a client that does not read is closed, and the others get each messa
     while all.length() < 2 {
       @async.sleep(5)
     }
-    // 400 messages of 100 kB do not fit the socket buffers of the slow client.
-    healthy.send_text(call_text("1", "flood", 400))
-    for n in 0..<400 {
-      assert_true(
-        next_text(healthy).has_prefix(
-          "{\"type\":1,\"target\":\"note\",\"arguments\":[\{n},",
-        ),
+    // The healthy client reads each batch before it asks for the next one, so
+    // its queue never holds more than one batch. The slow client reads
+    // nothing, so its socket buffers and then its queue become full.
+    let mut batches = 0
+    while causes.is_empty() {
+      batches += 1
+      assert_true(batches <= 200)
+      healthy.send_text(call_text("\{batches}", "flood", 10))
+      for n in 0..<10 {
+        assert_true(
+          next_text(healthy).has_prefix(
+            "{\"type\":1,\"target\":\"note\",\"arguments\":[\{n},",
+          ),
+        )
+      }
+      assert_eq(
+        next_text(healthy),
+        "{\"type\":3,\"invocationId\":\"\{batches}\"}\u{1E}",
       )
     }
-    assert_eq(next_text(healthy), "{\"type\":3,\"invocationId\":\"1\"}\u{1E}")
     assert_eq(causes, [SlowClient])
     slow.close()
     healthy.close()

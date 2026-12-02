@@ -55,6 +55,7 @@ pub extend ConnectionLost with @debug.Debug::{to_repr}
 /// One connection of a hub server, as the hub handlers see it.
 pub struct Connection {
   priv id : @signalr.ConnectionId
+  priv identity : @signalr.Identity
   priv events : @aqueue.Queue[SessionEvent]
   priv uploads : Map[@signalr.StreamId, @aqueue.Queue[UploadEvent]]
   /// The calls to the client that wait for the WebSocket.
@@ -69,10 +70,12 @@ pub struct Connection {
 ///|
 fn Connection::new(
   id : @signalr.ConnectionId,
+  identity : @signalr.Identity,
   outgoing : @signalr.CountLimit,
 ) -> Connection {
   {
     id,
+    identity,
     events: @aqueue.Queue(kind=Unbounded),
     uploads: Map([]),
     outgoing: Ref(0),
@@ -86,6 +89,12 @@ fn Connection::new(
 /// The connection ID.
 pub fn Connection::connection_id(self : Connection) -> @signalr.ConnectionId {
   self.id
+}
+
+///|
+/// Who the connection belongs to.
+pub fn Connection::identity(self : Connection) -> @signalr.Identity {
+  self.identity
 }
 
 ///|

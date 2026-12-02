@@ -30,6 +30,8 @@ test "routes of the hub endpoint" {
 ///|
 test "negotiated connections are found by token, or by connection ID for version 0" {
   let timeout = @signalr.TimeLimit::seconds(15)
+  let nobody = @signalr.Identity::anonymous()
+  let ana = @signalr.Identity::user(@signalr.UserId::parse("ana"))
   let v1 : @signalr.NegotiatedConnection = {
     connection_id: @signalr.ConnectionId::parse("c1"),
     token: Token(version=1, token=@signalr.ConnectionToken::parse("t1")),
@@ -40,31 +42,34 @@ test "negotiated connections are found by token, or by connection ID for version
     token: Version0,
     transports: ReadOnlyArray::from_array([]),
   }
-  let registry = @server.Negotiations::new(timeout).add(v1, 0L).add(v0, 0L)
+  let registry = @server.Negotiations::new(timeout)
+    .add(v1, ana, 0L)
+    .add(v0, nobody, 0L)
   // A version 1 connection accepts only its token.
   let (_, by_id) = registry.attach("c1", 1L)
   assert_eq(by_id, NotFound)
   let (registry, found) = registry.attach("t1", 1L)
-  assert_eq(found, Found(v1))
+  assert_eq(found, Found(v1, ana))
   let (_, again) = registry.attach("t1", 2L)
   assert_eq(again, InUse)
   let (registry, zero) = registry.attach("c0", 1L)
-  assert_eq(zero, Found(v0))
+  assert_eq(zero, Found(v0, nobody))
   assert_eq(registry.remove("t1").length(), 1)
 }
 
 ///|
 test "a negotiated connection expires after the negotiate timeout" {
+  let nobody = @signalr.Identity::anonymous()
   let connection : @signalr.NegotiatedConnection = {
     connection_id: @signalr.ConnectionId::parse("c1"),
     token: Token(version=1, token=@signalr.ConnectionToken::parse("t1")),
     transports: ReadOnlyArray::from_array([]),
   }
   let registry = @server.Negotiations::new(@signalr.TimeLimit::seconds(15)).add(
-    connection, 1000L,
+    connection, nobody, 1000L,
   )
   let (_, before) = registry.attach("t1", 15999L)
-  assert_eq(before, Found(connection))
+  assert_eq(before, Found(connection, nobody))
   let (after_registry, after) = registry.attach("t1", 16000L)
   assert_eq(after, NotFound)
   assert_eq(after_registry.length(), 0)

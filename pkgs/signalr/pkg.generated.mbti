@@ -69,6 +69,8 @@ pub fn[R, A, B, C, D, E, F] record6((A, B, C, D, E, F) -> R raise?, Field[R, A],
 
 pub let record_separator : Char
 
+pub fn redact_target(String) -> String
+
 pub fn string() -> Codec[String]
 
 pub fn timestamp() -> Codec[Timestamp]
@@ -88,6 +90,14 @@ pub fn unit() -> Codec[Unit]
 pub fn utf8_length(StringView) -> Int32
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AuthRejected {
+  AuthRejected(String)
+}
+pub fn AuthRejected::equal(Self, Self) -> Bool
+pub fn AuthRejected::not_equal(Self, Self) -> Bool
+pub fn AuthRejected::to_repr(Self) -> @debug.Repr
+
 #derive(@debug.Debug)
 pub suberror CodecError {
   TypeMismatch(path~ : Path, expected~ : ValueKind, found~ : ValueKind)
@@ -365,6 +375,14 @@ pub fn CountLimit::to_int(Self) -> Int32
 pub fn CountLimit::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) struct Credentials {
+  token : AccessToken?
+}
+pub fn Credentials::equal(Self, Self) -> Bool
+pub fn Credentials::not_equal(Self, Self) -> Bool
+pub fn Credentials::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DisconnectCause {
   ClientClosed(String?)
   TimedOut
@@ -612,6 +630,19 @@ pub(all) enum IdentifierRule {
 pub fn IdentifierRule::equal(Self, Self) -> Bool
 pub fn IdentifierRule::not_equal(Self, Self) -> Bool
 pub fn IdentifierRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Identity {
+  // private fields
+}
+pub fn Identity::anonymous() -> Self
+pub fn Identity::claims(Self) -> Iter[(String, String)]
+pub fn Identity::equal(Self, Self) -> Bool
+pub fn Identity::has_claim(Self, String, String) -> Bool
+pub fn Identity::not_equal(Self, Self) -> Bool
+pub fn Identity::to_repr(Self) -> @debug.Repr
+pub fn Identity::user(UserId, claims? : ArrayView[(String, String)]) -> Self
+pub fn Identity::user_id(Self) -> UserId?
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Invocation {

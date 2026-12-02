@@ -3,7 +3,7 @@
 #derive(Eq, Debug)
 pub(all) enum Lookup {
   /// A negotiated connection that has no WebSocket yet.
-  Found(@signalr.NegotiatedConnection)
+  Found(@signalr.NegotiatedConnection, @signalr.Identity)
   /// No negotiated connection has this ID, or its negotiate timeout ended.
   NotFound
   /// The connection already has a WebSocket.
@@ -19,6 +19,7 @@ pub extend Lookup with @debug.Debug::{to_repr}
 ///|
 priv struct Pending {
   connection : @signalr.NegotiatedConnection
+  identity : @signalr.Identity
   expires_at : Int64
   attached : Bool
 }
@@ -40,14 +41,16 @@ pub fn Negotiations::new(timeout : @signalr.TimeLimit) -> Negotiations {
 }
 
 ///|
-/// Add a connection that was negotiated at `now`.
+/// Add a connection of `identity` that was negotiated at `now`.
 pub fn Negotiations::add(
   self : Negotiations,
   connection : @signalr.NegotiatedConnection,
+  identity : @signalr.Identity,
   now : Int64,
 ) -> Negotiations {
   let pending = {
     connection,
+    identity,
     expires_at: now + self.timeout.to_milliseconds(),
     attached: false,
   }
@@ -70,7 +73,7 @@ pub fn Negotiations::attach(
   }
   (
     { ..self, pending: self.pending.insert(id, { ..entry, attached: true, }), },
-    Found(entry.connection),
+    Found(entry.connection, entry.identity),
   )
 }
 

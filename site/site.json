@@ -35,6 +35,12 @@
   ],
   "nav": [
     {
+      "group": "Guides",
+      "items": [
+        "guides/"
+      ]
+    },
+    {
       "group": "Design",
       "items": [
         "design/"

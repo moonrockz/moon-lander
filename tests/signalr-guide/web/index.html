@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Chat</title>
+  <form id="form">
+    <input id="user" value="ana" aria-label="Name" />
+    <input id="text" placeholder="Message" aria-label="Message" />
+    <button>Send</button>
+  </form>
+  <ul id="messages"></ul>
+  <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@10.0.11/dist/browser/signalr.min.js"></script>
+  <script>
+    const connection = new signalR.HubConnectionBuilder()
+      .withUrl("http://127.0.0.1:5080/chat", {
+        skipNegotiation: true,
+        transport: signalR.HttpTransportType.WebSockets,
+      })
+      .withAutomaticReconnect()
+      .build();
+
+    connection.on("receiveMessage", (user, text) => {
+      const item = document.createElement("li");
+      item.textContent = `${user}: ${text}`;
+      document.getElementById("messages").append(item);
+    });
+
+    document.getElementById("form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const text = document.getElementById("text");
+      await connection.invoke("sendMessage", document.getElementById("user").value, text.value);
+      text.value = "";
+    });
+
+    connection.start().catch((error) => console.error(error));
+  </script>
+</html>

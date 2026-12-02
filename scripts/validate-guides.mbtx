@@ -1,0 +1,127 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Check that the code of the user guides is the code that the workspace compiles.
+///
+/// The site build does not compile a page below `docs/`. So each `moonbit notest` and `html` block
+/// of a guide must be a run of lines of one file below the source directory of the guide. Indentation,
+/// empty lines and `///` lines do not count.
+///
+/// Usage: `mise run validate:guides`, or `moonx scripts/toolchain.mbtx scripts/validate-guides.mbtx`.
+
+///|
+/// Each guide directory and the directory of its compiled code.
+let guides : Array[(String, String)] = [
+  ("docs/guides/signalr", "tests/signalr-guide"),
+]
+
+///|
+let checked_fences : Array[String] = ["```moonbit notest", "```html"]
+
+///|
+/// The lines that the comparison uses.
+fn code_lines(text : String) -> Array[String] {
+  text
+  .split("\n")
+  .map(line => line.trim().to_owned())
+  .filter(line => !line.is_empty() && !line.has_prefix("///"))
+  .collect()
+}
+
+///|
+/// The checked blocks of a page, each with the line number of its fence.
+fn blocks(page : String) -> Array[(Int32, String)] {
+  let found = []
+  let mut open : (Int32, Array[String])? = None
+  for
+    i, line in page
+    .split("\n")
+    .map(line => line.trim_end().to_owned())
+    .collect() {
+    match open {
+      Some((start, lines)) =>
+        if line == "```" {
+          found.push((start, lines.join("\n")))
+          open = None
+        } else {
+          lines.push(line)
+        }
+      None => if checked_fences.contains(line) { open = Some((i + 1, [])) }
+    }
+  }
+  found
+}
+
+///|
+/// True when `part` is a run of items of `whole`.
+fn is_run_of(part : Array[String], whole : Array[String]) -> Bool {
+  for start in 0..<(whole.length() - part.length() + 1) {
+    if whole[start:start + part.length()] == part[:] {
+      return true
+    }
+  }
+  false
+}
+
+///|
+async fn source_files(dir : String) -> Array[Array[String]] {
+  let files = []
+  for name in @fs.readdir(dir, sort=true) {
+    let path = "\{dir}/\{name}"
+    if @fs.kind(path) is Directory {
+      files.append(source_files(path))
+    } else if name.has_suffix(".mbt") || name.has_suffix(".html") {
+      files.push(code_lines(@fs.read_file(path).text()))
+    }
+  }
+  files
+}
+
+///|
+async fn main {
+  let mut count = 0
+  let mut failed = false
+  for guide in guides {
+    let (pages, sources) = guide
+    let files = source_files(sources)
+    for name in @fs.readdir(pages, sort=true) {
+      guard name.has_suffix(".md") else { continue }
+      for block in blocks(@fs.read_file("\{pages}/\{name}").text()) {
+        count += 1
+        let code = code_lines(block.1)
+        guard !code.is_empty() &&
+          files.iter().any(file => is_run_of(code, file)) else {
+          println(
+            "❌ \{pages}/\{name}:\{block.0}: no file below \{sources} has this code",
+          )
+          failed = true
+          continue
+        }
+      }
+    }
+  }
+  if failed || count == 0 {
+    println("❌ Copy the code from a compiled file, or correct that file.")
+    @env.exit(1)
+  }
+  println("✅ \{count} code blocks of the guides are compiled code")
+}
+
+///|
+test "a block is a run of lines of its source" {
+  let page = "text\n```moonbit notest\nlet a = 1\n\nlet b = 2\n```\n```shell\nls\n```\n"
+  let found = blocks(page)
+  assert_eq(found, [(2, "let a = 1\n\nlet b = 2")])
+  let code = code_lines(found[0].1)
+  assert_true(
+    is_run_of(code, code_lines("///|\n  let a = 1\n  let b = 2\nlet c = 3")),
+  )
+  assert_false(is_run_of(code, code_lines("let a = 1\nlet c = 3\nlet b = 2")))
+  assert_false(is_run_of(code, code_lines("let a = 1")))
+}

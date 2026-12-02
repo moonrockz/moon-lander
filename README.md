@@ -79,6 +79,7 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run format` | Format the workspace |
 | `mise run lint` | Check YAML, MoonBit formatting, compiler warnings, and checked-in `pkg.generated.mbti` interfaces |
 | `mise run validate` | Check workspace membership and shared versions |
+| `mise run validate:guides` | Check that the code blocks in `docs/guides/` are code that the workspace compiles |
 | `mise run test:scripts` | Test the build tooling |
 | `mise run check:mediator` | Fail when the mediator package or its acceptance suite runs zero tests on a target |
 | `mise run check:actors` | Fail when the actor policy root, the actor runtime or the actor acceptance suite runs zero tests on a target |
@@ -280,7 +281,8 @@ script. Also update the assessed versions above.
 - `pkgs/hubs/` contains [`moonrockz/moon-lander-hubs`](pkgs/hubs/README.mbt.md),
   the optional framework module for SignalR hubs: typed handlers of a contract,
   addressing of connections, groups and users, a recorder for unit tests, the
-  groups actor, and a hub server as a host service.
+  groups actor, and a hub server as a host service. The
+  [SignalR guides](docs/guides/signalr/index.md) build a chat step by step.
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.0`. It owns the Moon-Lander landing page and content adapters.

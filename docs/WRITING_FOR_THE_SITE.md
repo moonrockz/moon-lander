@@ -245,6 +245,12 @@ let config = @config.build(sources)
 ```
 ````
 
+A guide below `docs/guides/` copies its `moonbit notest` and `html` blocks from a package that
+the workspace compiles, for example `tests/signalr-guide` for `docs/guides/signalr`.
+`mise run validate:guides` fails when a block is not in that package. Change the package first,
+run `mise run format`, and then copy the lines. Add a new guide directory to `guides` in
+`scripts/validate-guides.mbtx`.
+
 ## Planning documents
 
 Design and implementation plans in `docs/superpowers/` are local agent documents.

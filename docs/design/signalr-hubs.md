@@ -1,9 +1,9 @@
 ---
-title: SignalR hubs
+title: How SignalR hubs work
 summary: How a Moon-Lander hub talks to browsers, .NET and MoonBit programs in real time.
 order: 2
 ---
-# SignalR hubs
+# How SignalR hubs work
 
 A hub is a place where a server and its clients call each other. A browser calls
 `post` on the hub, and the hub calls `posted` on the other browsers in the same
@@ -92,16 +92,14 @@ time limit. Each client then gets a Close message that permits a reconnect, so a
 stock client with automatic reconnect comes back when the new server is up. A
 reconnect is a new connection: it must join its groups again.
 
-## Start here
+## Read next
 
-- [The hubs guide](../../pkgs/hubs/README.mbt.md): a chat hub, unit tests with a
-  recorder, and the targets.
-- [The hosting guide](../../pkgs/hubs/hosting/README.mbt.md): a hub in a host,
-  authentication and policies.
-- [The client guide](../../pkgs/signalr/client/README.mbt.md): connect, call and
-  stream from native, a browser, Node.js or Bun.
-- [The protocol guide](../../pkgs/signalr/README.mbt.md): codecs, messages and the
-  standalone server.
+The [SignalR guides](../guides/signalr/index.md) are the place to start: they build a chat
+and then take one task at a time. For all options and types, read the package references:
+
+- [Hubs](../../pkgs/hubs/README.mbt.md) and [hosting](../../pkgs/hubs/hosting/README.mbt.md)
+- [Client](../../pkgs/signalr/client/README.mbt.md)
+- [Protocol, codecs and the standalone server](../../pkgs/signalr/README.mbt.md)
 
 > [!IMPORTANT]
 > A browser sends its access token in the URL of the WebSocket. Use tokens with a

@@ -11,10 +11,12 @@ The module imports no Moon-Lander module. The framework integration (addressing,
 groups, connection actors and a hosted service) is in the optional module
 `moonrockz/moon-lander-hubs`.
 
+New to SignalR? Build a chat with
+[the SignalR guides](../../docs/guides/signalr/index.md). This page is the reference.
+
 | Package | Targets | Contents |
 | --- | --- | --- |
 | `moonrockz/signalr` | wasm, wasm-gc, js, native | Domain types, `HubValue`, `Codec[T]`, hub messages, JSON reader and writer, framing, handshake, negotiate payloads, the protocol state machine, `HubMethod`, `ClientMethod`, `HubContract` |
-
 | `moonrockz/signalr/server` | native, wasm | The hub server: negotiate, the WebSocket transport, keep-alive, timeouts, the message size limit and the graceful drain |
 | `moonrockz/signalr/client` | native, js | The typed client; see [its guide](client/README.mbt.md) |
 
@@ -348,7 +350,7 @@ The program `tests/signalr-calc-server` is a full example with a stream.
 | `negotiate_timeout` | 15 s | Remove a negotiated connection that gets no WebSocket in this time |
 | `max_message_size` | 32768 bytes | Close a connection that sends a larger hub message |
 | `outgoing_messages` | 128 | End a connection with the cause `SlowClient` when this many calls to the client wait |
-| `parallel_calls` | 1 | The calls of one connection that run at the same time |
+| `parallel_calls` | 1 | The calls of one connection that run at the same time; a stream to the client frees its place when it starts |
 | `max_connections` | 1000 | The TCP connections at the same time; more wait |
 | `clock` | the platform | The time of each limit; a test gives its own clock |
 | `detailed_errors` | off | Put the error text in Completion errors |

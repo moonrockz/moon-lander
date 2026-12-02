@@ -1,0 +1,24 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/moon-lander-hubs/hosting" @hubs_hosting,
+  "moonrockz/moon-lander-tests/signalr-guide/contract",
+  "moonrockz/signalr",
+  "moonrockz/signalr/server",
+  "moonbitlang/core/async",
+}
+
+#cfg(target="native")
+import {
+  "moonrockz/moon-lander-hosting/console" @driver,
+}
+
+#cfg(target="wasm")
+import {
+  "moonrockz/moon-lander-hosting/moonrun" @driver,
+}
+
+supported_targets = "native+wasm"
+
+pkgtype(kind: "executable")

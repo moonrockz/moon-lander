@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-tests/signalr-guide/contract"
+
+import {
+  "moonrockz/signalr",
+}
+
+// Values
+pub fn contract() -> @signalr.HubContract raise
+
+pub let receive_message : @signalr.ClientMethod[(String, String)]
+
+pub let send_message : @signalr.HubMethod[(String, String), Unit]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

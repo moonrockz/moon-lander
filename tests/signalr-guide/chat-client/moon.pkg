@@ -1,0 +1,9 @@
+import {
+  "moonrockz/moon-lander-tests/signalr-guide/contract",
+  "moonrockz/signalr/client",
+  "moonbitlang/core/async",
+}
+
+supported_targets = "native+js"
+
+pkgtype(kind: "executable")

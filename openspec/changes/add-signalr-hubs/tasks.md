@@ -33,7 +33,7 @@ Bead: lander-oyb.3
 - [x] 3.3 Add the `Clock` input (SRV-3) with keep-alive, client timeout, handshake timeout and negotiate expiry, and the maximum message size; verify the timeout scenarios on a manual clock and the 32768 and 32769 byte cases
 - [x] 3.4 Add error texts with detailed errors off by default, and the graceful drain with its report (SRV-4); verify the drain scenarios and both error forms
 - [x] 3.5 Add a smoke test where `@microsoft/signalr` 11.x in Node.js invokes a method on the native server and on the server under `moonx`; verify it passes through a mise task, with process lifecycle in a MoonBit task script
-- [x] 3.6 Document the server and the minimal Moonrun policy; verify the documented `moonx` command runs as written
+- [x] 3.6 Document the server and the minimal Moonrun policy; verify the documented policy and `moonrun` command run as written (SRV-1)
 
 ## 4. Client
 
@@ -69,7 +69,7 @@ Bead: lander-oyb.6
 Bead: lander-oyb.7
 
 - [x] 7.1 Pin `dotnet = ["11.0.100", "10.0.403"]` through `core:dotnet` and add `global.json` with SDK 11.0.100 (QUAL-2); verify `mise install` gives both runtimes and that `check:signalr` fails on SDK drift
-- [x] 7.2 Add the C# hub and client fixtures for `net10.0` and `net11.0` under `tests/signalr-dotnet` as private test code, and the AGENTS.md rule for them; verify each runs on its own runtime with `DOTNET_ROLL_FORWARD=Disable`
+- [x] 7.2 Add the C# hub and client fixtures for `net10.0` and `net11.0` under `tests/signalr-dotnet` as private test code, and the AGENTS.md rule for them; verify each runs on its own runtime with `DOTNET_ROLL_FORWARD=LatestPatch` (QUAL-2)
 - [x] 7.3 Add the scenario list as data in `tests/signalr-scenarios` with the lowest .NET version of each scenario, and the drivers for the MoonBit client, the .NET client and `@microsoft/signalr` 10.x and 11.x on Node.js and Bun; verify each driver runs every scenario ID that the list gives it
 - [x] 7.4 Add `scripts/check-signalr.mbtx` and `mise run check:signalr` with the full matrix of QUAL-1, including the server under `moonx`; verify that every supported pair passes, that a missing pair fails, and that a forced scenario failure exits nonzero and names the pair and the scenario
 - [x] 7.5 Record in design.html the answers to the open questions (Close on a graceful stop, ID form), and update SRV-2 and SRV-4 if ASP.NET differs; verify the matching scenarios pass

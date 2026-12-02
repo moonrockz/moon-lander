@@ -108,6 +108,11 @@ fn log_event(
         Json::string(target),
         Json::number(status.to_double()),
       ])
+    AcceptFailed(reason) =>
+      logger.warn("{Service} cannot accept a connection: {Reason}", [
+        Json::string(service.to_string()),
+        Json::string(reason),
+      ])
     Refused(target~, reason~) =>
       logger.warn("{Service} refused {Target}: {Reason}", [
         Json::string(service.to_string()),
@@ -118,9 +123,9 @@ fn log_event(
 }
 
 ///|
-/// Add a hub server to a host. The start hook binds `address`, for example
-/// `127.0.0.1:5000`, and starts the server; a bind failure raises
-/// `HubStartError` with the service name and the address. The stop hook runs the
+/// Add a hub server to a host. The start hook binds `address` and starts the
+/// server; a bind failure raises `HubStartError` with the service name and the
+/// address. When the server fails later, the host stops with the exit code 1. The stop hook runs the
 /// graceful drain: it waits for the open calls until `drain_limit`, and for
 /// not more than the shutdown timeout of the host. `started` gets the running
 /// hub. `logger` gets the replies and the refusals of the server.
@@ -128,7 +133,7 @@ pub fn[S] hub_service(
   builder : @hosting.HostBuilder[S],
   hubs : HubScope,
   name : &@hosting.IntoServiceName,
-  address : String,
+  address : @server.BindAddress,
   options : @server.ServerOptions,
   hub : @hubs.Hub,
   drain_limit~ : @signalr.TimeLimit = @signalr.TimeLimit::default_drain(),
@@ -145,16 +150,33 @@ pub fn[S] hub_service(
   @hosting.service(
     builder,
     service,
-    start=_ => {
+    start=context => {
       let runtime = @hub_runtime.HubRuntime::start(hubs.scope, hub)
       let server = @server.Server::bind(address, options, runtime.service()) catch {
         @server.ServerError::BindFailed(address~, detail~) =>
           raise BindFailed(service~, address~, detail~)
         error => raise error
       }
-      hubs.group.spawn_bg(no_wait=true, () => server.run())
       let hosted = { runtime, server, }
       running.val = Some(hosted)
+      hubs.group.spawn_bg(no_wait=true, () => {
+        server.run() catch {
+          error =>
+            // After the stop hook, the scope cancels the server.
+            if running.val is Some(_) {
+              if logger is Some(logger) {
+                logger.error(
+                  "{Service} failed",
+                  [Json::string(service.to_string())],
+                  error~,
+                )
+              }
+              context.lifetime.stop_application(
+                exit_code=@hosting.ExitCode::failure(),
+              )
+            }
+        }
+      })
       if logger is Some(logger) {
         logger.info("{Service} listens on {Address}", [
           Json::string(service.to_string()),

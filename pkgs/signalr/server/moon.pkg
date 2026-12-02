@@ -1,5 +1,6 @@
 import {
   "moonrockz/signalr",
+  "moonrockz/signalr/internal/timing",
   "moonbitlang/core/async",
   "moonbitlang/core/async/aqueue",
   "moonbitlang/core/async/http",
@@ -18,6 +19,7 @@ import {
   "moonrockz/signalr/server",
   "moonbitlang/core/async",
   "moonbitlang/core/async/http",
+  "moonbitlang/core/async/socket",
   "moonbitlang/core/async/websocket",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/debug",

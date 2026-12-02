@@ -8,6 +8,8 @@ pub suberror ServerError {
   /// The server cannot bind the address, for example because a Moonrun policy
   /// does not permit it or because the port is in use.
   BindFailed(address~ : String, detail~ : String)
+  /// The server got no new connection for a minute, because each accept failed.
+  AcceptFailed(detail~ : String)
 }
 
 ///|
@@ -19,6 +21,7 @@ pub fn ServerError::message(self : ServerError) -> String {
   match self {
     NoEntropy =>
       "The platform gave no random bytes for connection IDs and tokens."
+    AcceptFailed(detail~) => "The server cannot accept connections: \{detail}"
     BindFailed(address~, detail~) =>
       "Cannot bind the address \{address}: \{detail}"
   }
@@ -74,20 +77,20 @@ fn Entropy::identifier(self : Entropy) -> String raise ServerError {
 /// A new connection: an ID, and a separate token for negotiate version 1.
 fn Entropy::connection(
   self : Entropy,
-  version : Int32,
+  version : @signalr.NegotiateVersion,
 ) -> @signalr.NegotiatedConnection raise ServerError {
   let id = self.identifier()
   let connection_id = @signalr.ConnectionId::parse(id) catch {
     _ => raise NoEntropy
   }
-  let token : @signalr.NegotiatedToken = if version >= 1 {
-    let text = self.identifier()
-    Token(
-      version=1,
-      token=@signalr.ConnectionToken::parse(text) catch { _ => raise NoEntropy },
-    )
-  } else {
-    Version0
+  let token : @signalr.NegotiatedToken = match version {
+    Version0 => Version0
+    Version1 =>
+      Version1(
+        @signalr.ConnectionToken::parse(self.identifier()) catch {
+          _ => raise NoEntropy
+        },
+      )
   }
   {
     connection_id,

@@ -1,6 +1,7 @@
 ///|
 priv enum UploadEvent {
-  Item(@signalr.HubValue)
+  /// An item, and the function that lets the session read more messages.
+  Item(@signalr.HubValue, () -> Unit)
   Ended(String?)
 }
 
@@ -29,7 +30,7 @@ priv enum SessionEvent {
   CloseRequested(String?, Bool)
   Tick
   TransportEnded(String)
-  Drain(Int64)
+  Drain
 }
 
 ///|
@@ -58,13 +59,17 @@ pub struct Connection {
   priv identity : @signalr.Identity
   priv events : @aqueue.Queue[SessionEvent]
   priv uploads : Map[@signalr.StreamId, @aqueue.Queue[UploadEvent]]
-  /// The calls to the client that wait for the WebSocket.
+  /// The calls to the client that wait for the WebSocket, or for a result.
   priv outgoing : Ref[Int32]
   priv outgoing_limit : Int32
   /// Ends the connection at once, also when the client reads nothing.
   priv abort : Ref[(@signalr.DisconnectCause) -> Unit]
   /// The connect handler accepted the connection.
   priv accepted : Ref[Bool]
+  /// The end of the drain time, when the server stops.
+  priv drain_at : Ref[Int64?]
+  /// Gets one value at the end of the session.
+  priv done : @aqueue.Queue[SessionEnd]
 }
 
 ///|
@@ -82,6 +87,8 @@ fn Connection::new(
     outgoing_limit: outgoing.to_int(),
     abort: Ref(_ => ()),
     accepted: Ref(false),
+    drain_at: Ref(None),
+    done: @aqueue.Queue(kind=Unbounded),
   }
 }
 
@@ -127,7 +134,8 @@ pub fn Connection::send(
 ///|
 /// Call the client method `target` with `arguments` on this connection, and
 /// wait for its Completion. When the connection ends first, raise
-/// `ConnectionLost`.
+/// `ConnectionLost`. A call holds its place in the queue of outgoing messages
+/// until the client replies, also when the caller stops waiting.
 pub async fn Connection::invoke(
   self : Connection,
   target : @signalr.MethodName,
@@ -167,7 +175,10 @@ pub async fn Connection::read_upload(
 ) -> @signalr.HubValue? {
   guard self.uploads.get(stream_id) is Some(queue) else { return None }
   match queue.get() {
-    Item(value) => Some(value)
+    Item(value, release) => {
+      release()
+      Some(value)
+    }
     Ended(error) => {
       self.uploads.remove(stream_id)
       match error {

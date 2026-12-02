@@ -9,8 +9,8 @@
 async fn main {
   let args = arguments()
   let run : Run = {
-    hub: args[0],
-    short: args[1],
+    hub: @client.HubUrl::parse(args[0]),
+    short: @client.HubUrl::parse(args[1]),
     peer: match args[2] {
       "moon-lander" => MoonLander
       "net10" => DotNet10
@@ -37,15 +37,13 @@ async fn main {
       }
     }
   }
-  if failed {
-    exit_failed()
-  }
+  exit(if failed { 1 } else { 0 })
 }
 
 ///|
 priv struct Run {
-  hub : String
-  short : String
+  hub : @client.HubUrl
+  short : @client.HubUrl
   peer : @signalr.PeerProfile
   key : String
 }
@@ -70,7 +68,9 @@ async fn[X] Run::connect(
   let options = if user.is_empty() {
     @client.ClientOptions::new(peer=self.peer)
   } else {
-    @client.ClientOptions::new(peer=self.peer, access_token=() => Some(user))
+    @client.ClientOptions::new(peer=self.peer, access_token=() => {
+      Some(@signalr.AccessToken::parse(user))
+    })
   }
   @client.connect(self.hub, options~, body)
 }
@@ -157,7 +157,7 @@ fn sample() -> @contract.Sample raise {
 /// Connect to `hub`, run `body`, and wait until the connection ends.
 async fn Run::close_info(
   _self : Run,
-  hub : String,
+  hub : @client.HubUrl,
   options : @client.ClientOptions,
   body : async (@client.HubConnection) -> Unit,
 ) -> @client.CloseInfo {
@@ -332,6 +332,45 @@ async fn Run::scenario(self : Run, id : String) -> Unit {
       })
       expect(close, { error: None, allow_reconnect: true, })
     }
+    "mute-server" => {
+      // The server accepts the WebSocket and never answers the handshake.
+      let options = @client.ClientOptions::new(
+        handshake_timeout=@signalr.TimeLimit::milliseconds(300L),
+      )
+      let text = @client.connect(self.short, options~, _ => "connected") catch {
+        @client.ClientError::HandshakeFailed(text) => text
+        error => raise error
+      }
+      guard text.contains("in time") else { fail("unexpected end: \{text}") }
+    }
+    "quiet-server" => {
+      // The server answers the handshake and is silent then. The connection ends
+      // after the server timeout, and `connect` returns.
+      let close = self.close_info(
+        self.hub,
+        @client.ClientOptions::new(
+          server_timeout=@signalr.TimeLimit::milliseconds(300L),
+        ),
+        _ => (),
+      )
+      guard close.error is Some(text) && text.contains("timeout") else {
+        fail("unexpected close: \{@debug.to_string(close)}")
+      }
+    }
+    "cancel-silent-call" =>
+      // A cancelled call and a cancelled body end, also when the server is silent.
+      @client.connect(self.hub, connection => {
+        @async.with_task_group(group => {
+          let task = group.spawn(no_wait=true, allow_failure=true, () => {
+            connection.invoke(@contract.slow, "x")
+          })
+          @async.sleep(50)
+          task.cancel()
+          task.wait() catch {
+            _ => ()
+          }
+        })
+      })
     _ => fail("this driver has no code for the scenario")
   }
 }

@@ -30,7 +30,11 @@ async test "serve one handshake and one invocation" {
   let options = @server.ServerOptions::new(
     @signalr.EndpointPath::parse("/calc"),
   )
-  let server = @server.Server::bind("127.0.0.1:0", options, calc_service())
+  let server = @server.Server::bind(
+    @server.BindAddress::parse("127.0.0.1:0"),
+    options,
+    calc_service(),
+  )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
     let base = "http://\{server.address()}/calc"
@@ -80,7 +84,12 @@ async fn with_server(
     Some(value) => value
     None => calc_service()
   }
-  let server = @server.Server::bind("127.0.0.1:0", options, service, entropy~)
+  let server = @server.Server::bind(
+    @server.BindAddress::parse("127.0.0.1:0"),
+    options,
+    service,
+    entropy~,
+  )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
     body(server.address(), server)
@@ -104,7 +113,8 @@ async fn upgrade_status(url : String) -> Int32 {
 ///|
 async test "negotiate gives IDs from the entropy input" {
   let entropy = @server.Entropy::fixed([
-    b"0123456789abcdef", b"fedcba9876543210",
+    // The bind checks the source with the first value.
+    b"################", b"0123456789abcdef", b"fedcba9876543210",
   ])
   with_server(entropy~, (address, _) => {
     let (_, body) = @http.request_text(
@@ -118,18 +128,13 @@ async test "negotiate gives IDs from the entropy input" {
     }
     assert_eq(connection.connection_id.to_string(), "MDEyMzQ1Njc4OWFiY2RlZg")
     assert_eq(connection.transport_id(), "ZmVkY2JhOTg3NjU0MzIxMA")
-    // The entropy has no more bytes, so the next negotiate gives no connection.
-    let refused = try {
-      let (response, _) = @http.request_text(
-        Post,
-        "http://\{address}/calc/negotiate?negotiateVersion=1",
-        "",
-      )
-      response.code != 200
-    } catch {
-      _ => true
-    }
-    assert_true(refused)
+    // The entropy has no more bytes, so the server gives no predictable ID.
+    let (refused, _) = @http.request_text(
+      Post,
+      "http://\{address}/calc/negotiate?negotiateVersion=1",
+      "",
+    )
+    assert_eq(refused.code, 500)
   })
 }
 
@@ -145,7 +150,7 @@ async test "negotiate version 0 and then the upgrade with the connection ID" {
       is Connection(connection) else {
       fail("expected a connection")
     }
-    assert_eq(connection.negotiate_version(), 0)
+    assert_eq(connection.negotiate_version(), Version0)
     let ws = @websocket.Conn::connect(
       "ws://\{address}/calc?id=\{connection.connection_id}",
     )
@@ -189,4 +194,45 @@ async test "unknown IDs, a second WebSocket and other paths" {
     assert_eq(next_text(direct), "{}\u{1E}")
     direct.close()
   })
+}
+
+///|
+async test "a source with no random bytes fails the bind" {
+  let failed = try {
+    ignore(
+      @server.Server::bind(
+        @server.BindAddress::parse("127.0.0.1:0"),
+        @server.ServerOptions::new(@signalr.EndpointPath::parse("/calc")),
+        calc_service(),
+        entropy=@server.Entropy::fixed([]),
+      ),
+    )
+    false
+  } catch {
+    @server.ServerError::NoEntropy => true
+    error => raise error
+  }
+  assert_true(failed)
+}
+
+///|
+test "a bind address is an IP address and a port" {
+  assert_eq(
+    @server.BindAddress::parse("127.0.0.1:5000").to_string(),
+    "127.0.0.1:5000",
+  )
+  for
+    text in [
+      "", "127.0.0.1", "localhost:5000", "127.0.0.1:70000", "300.0.0.1:1",
+    ] {
+    let error = try {
+      ignore(@server.BindAddress::parse(text))
+      None
+    } catch {
+      err => Some(err)
+    }
+    assert_true(
+      error is Some(InvalidBindAddress(text=failed)) && failed == text,
+    )
+  }
 }

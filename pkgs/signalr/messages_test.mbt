@@ -311,3 +311,23 @@ test "payload numbers keep their exact integers" {
   // A big integer reads into the int codec exactly, and 1e2 reads as 100.
   assert_eq(@signalr.int().decode(read("1e2")), 100)
 }
+
+///|
+test "one frame with many messages, and one message in many frames" {
+  let ping = "{\"type\":6}\u{1E}"
+  let (rest, messages) = @signalr.FrameBuffer::empty().push(ping.repeat(5000))
+  assert_eq(messages.length(), 5000)
+  assert_eq(rest, @signalr.FrameBuffer::empty())
+  let mut buffer = @signalr.FrameBuffer::empty()
+  for char in "{\"é\":\"😀\"}" {
+    let (next, messages) = buffer.push(char.to_string())
+    buffer = next
+    assert_eq(messages, [])
+  }
+  assert_eq(buffer.pending_length(), 10)
+  assert_eq(buffer.pending_utf8_length(), 13)
+  let (whole, _) = @signalr.FrameBuffer::empty().push("{\"é\":\"😀\"}")
+  assert_eq(buffer, whole)
+  let (_, messages) = buffer.push("\u{1E}")
+  assert_eq(messages, ["{\"é\":\"😀\"}"])
+}

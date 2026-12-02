@@ -46,7 +46,7 @@ let receive_message : @signalr.ClientMethod[(String, String)] = @signalr.ClientM
 
 ///|
 async fn use_hub(url : String) -> Int32 {
-  @client.connect(url, connection => {
+  @client.connect(@client.HubUrl::parse(url), connection => {
     connection.on(receive_message, message => {
       let (user, text) = message
       println("\{user}: \{text}")
@@ -66,7 +66,7 @@ test "the example has the types of the contract" {
 | Call | Effect |
 | --- | --- |
 | `invoke` | Waits for the typed result. A Completion error raises `HubError` with the text of the server |
-| `send` | Sends a non-blocking invocation; the server sends no reply |
+| `send` | Sends a non-blocking invocation and returns when it is written; the server sends no reply |
 | `stream` | Runs a function for each typed item until the stream ends |
 | `on` | Registers the handler of a client method |
 | `stop` | Sends a Close message; open calls fail with `Disconnected` |
@@ -76,11 +76,17 @@ A call from the server for a method with no handler goes to
 
 ## Failures
 
-A failed start raises `ClientError` with the failed step: `NegotiateFailed`,
+`HubUrl::parse` rejects a text with no `http` or `https` scheme, with no host or
+with a fragment. A failed start raises `ClientError` with the failed step: `NegotiateFailed`,
 `TooManyRedirects` (more than 100), `TransportFailed` or `HandshakeFailed`.
 When the connection ends, each open call raises `Disconnected` with the error
 text of the server and its reconnect hint, and `on_close` gets the same values.
 The client does not reconnect by itself.
+
+`connect` returns in about a second after its body, also when the server does not
+answer. In Node.js and Bun the runtime then keeps the program alive until the server
+answers the close of the WebSocket, as for each `WebSocket` there. End such a program
+with `process.exit`.
 
 ## Options
 
@@ -88,7 +94,7 @@ The client does not reconnect by itself.
 ///|
 test "client options" {
   let options = @client.ClientOptions::new(
-    access_token=() => Some("token from your login"),
+    access_token=() => Some(@signalr.AccessToken::parse("token-from-login")),
     peer=DotNet11,
     server_timeout=@signalr.TimeLimit::seconds(60),
     on_close=info => println("closed: \{info.error.unwrap_or("no error")}"),
@@ -104,6 +110,8 @@ test "client options" {
 | `peer` | `DotNet10` | The server that you talk to; see "Cancellation" |
 | `keep_alive` | 15 s | Sends a Ping when the client sent nothing for this time |
 | `server_timeout` | 30 s | Ends the connection when the server sent nothing for this time |
+| `handshake_timeout` | 15 s | Fails the start when the server sends no handshake response in this time |
+| `clock` | the platform | The time of each limit; a test gives its own clock |
 
 The token goes into the `Authorization` header of the negotiate request. For the
 WebSocket it goes into the same header on native, in Node.js and in Bun. A

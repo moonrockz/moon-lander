@@ -198,9 +198,9 @@ async test "a call to one client gives its result or ends with the connection" {
     ws.send_text(ask)
     assert_eq(
       next_text(ws),
-      "{\"type\":1,\"invocationId\":\"0\",\"target\":\"confirm\",\"arguments\":[]}\u{1E}",
+      "{\"type\":1,\"invocationId\":\"s0\",\"target\":\"confirm\",\"arguments\":[]}\u{1E}",
     )
-    ws.send_text("{\"type\":3,\"invocationId\":\"0\",\"result\":true}\u{1E}")
+    ws.send_text("{\"type\":3,\"invocationId\":\"s0\",\"result\":true}\u{1E}")
     assert_eq(next_text(ws), "{\"type\":3,\"invocationId\":\"a\"}\u{1E}")
     // The client leaves before it replies.
     ws.send_text(ask)

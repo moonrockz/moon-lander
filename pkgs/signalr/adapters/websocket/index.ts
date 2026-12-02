@@ -5,8 +5,8 @@
 
 export interface Socket {
   // Wait for the next message. Resolves 1 when a message can be taken, and 0
-  // when the WebSocket closed and no message is left.
-  next(): Promise<number>;
+  // when the WebSocket closed and no message is left, or when signal aborts.
+  next(signal: AbortSignal): Promise<number>;
   // Take the next message. Call it only after next() resolved 1.
   take(): string;
   send(text: string): void;
@@ -34,8 +34,9 @@ export function supportsHeaders(): number {
 
 // Open a WebSocket at url. A token that is not empty goes into the
 // Authorization header; pass one only when supportsHeaders() gives 1. Resolves
-// when the WebSocket is open; rejects when it fails to open.
-export function open(url: string, token: string): Promise<Socket> {
+// when the WebSocket is open; rejects when it fails to open. When signal aborts
+// before that, the WebSocket closes.
+export function open(url: string, token: string, signal: AbortSignal): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const ws =
       token === ""
@@ -69,14 +70,21 @@ export function open(url: string, token: string): Promise<Socket> {
       // The URL can hold the access token, so the error does not name it.
       if (!opened) reject(new Error("The WebSocket failed to open"));
     };
+    const abort = () => {
+      ws.close();
+      reject(new Error("The start of the WebSocket was cancelled"));
+    };
+    signal.addEventListener("abort", abort, { once: true });
     ws.onopen = () => {
       opened = true;
+      signal.removeEventListener("abort", abort);
       resolve({
-        next: () => {
+        next: (nextSignal: AbortSignal) => {
           if (queue.length > 0) return Promise.resolve(1);
-          if (closed) return Promise.resolve(0);
+          if (closed || nextSignal.aborted) return Promise.resolve(0);
           return new Promise<number>((resolveNext) => {
             waiter = resolveNext;
+            nextSignal.addEventListener("abort", wake, { once: true });
           });
         },
         take: () => queue.shift() ?? "",

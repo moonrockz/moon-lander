@@ -34,9 +34,11 @@ async fn main {
   let options = if token.is_empty() {
     @client.ClientOptions::new()
   } else {
-    @client.ClientOptions::new(access_token=() => Some(token))
+    @client.ClientOptions::new(access_token=() => {
+      Some(@signalr.AccessToken::parse(token))
+    })
   }
-  @client.connect(hub_url(), options~, connection => {
+  @client.connect(@client.HubUrl::parse(hub_url()), options~, connection => {
     let sum = connection.invoke(add, (2, 3))
     let items = []
     connection.stream(counter, 3, item => items.push(item))

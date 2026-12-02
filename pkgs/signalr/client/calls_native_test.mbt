@@ -15,7 +15,7 @@ let ask : @signalr.HubMethod[Unit, String] = @signalr.HubMethod::call(
 ///|
 /// Serve a hub whose method `ask` asks the caller to `confirm`, and gives the
 /// outcome as text.
-async fn with_asking_hub(body : async (String) -> Unit) -> Unit {
+async fn with_asking_hub(body : async (@client.HubUrl) -> Unit) -> Unit {
   let contract = @signalr.HubContract::new(@signalr.HubName::parse("test"))
     .server(ask)
     .client_call(confirm)
@@ -35,13 +35,13 @@ async fn with_asking_hub(body : async (String) -> Unit) -> Unit {
     )
   })
   let server = @server.Server::bind(
-    "127.0.0.1:0",
+    @server.BindAddress::parse("127.0.0.1:0"),
     @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
     service,
   )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
-    body("http://\{server.address()}/test")
+    body(@client.HubUrl::parse("http://\{server.address()}/test"))
     group.return_immediately()
   })
 }
@@ -99,7 +99,11 @@ async test "no handshake response in the handshake timeout" {
       skip_negotiation=true,
       handshake_timeout=@signalr.TimeLimit::milliseconds(100L),
     )
-    let failed = @client.connect("http://\{address}/chat", options~, _ => false) catch {
+    let failed = @client.connect(
+      @client.HubUrl::parse("http://\{address}/chat"),
+      options~,
+      _ => false,
+    ) catch {
       @client.ClientError::HandshakeFailed(text) => text.contains("in time")
       _ => false
     }
@@ -124,7 +128,10 @@ async test "a refused WebSocket gives its status and not the connection token" {
     }
   }
   with_raw(handler, address => {
-    let text = @client.connect("http://\{address}/chat", _ => "connected") catch {
+    let text = @client.connect(
+      @client.HubUrl::parse("http://\{address}/chat"),
+      _ => "connected",
+    ) catch {
       @client.ClientError::TransportFailed(_) as error => error.message()
       _ => "other error"
     }
@@ -172,13 +179,13 @@ async test "an upload stream of 500 items, and one that fails" {
     Some(sum.result().encode(total))
   })
   let server = @server.Server::bind(
-    "127.0.0.1:0",
+    @server.BindAddress::parse("127.0.0.1:0"),
     @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
     service,
   )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
-    @client.connect("http://\{server.address()}/test", connection => {
+    @client.connect(@client.HubUrl::parse("http://\{server.address()}/test"), connection => {
       let numbers = @client.Upload::new(@signalr.int(), emit => {
         for n in 1..<=500 {
           emit(n)
@@ -197,4 +204,59 @@ async test "an upload stream of 500 items, and one that fails" {
     })
     group.return_immediately()
   })
+}
+
+///|
+async test "send returns when the message is written, and fails on an ended connection" {
+  let first : @async.Queue[String] = @async.Queue(kind=Unbounded)
+  let handler = async fn(
+    request : @http.RequestHeader,
+    conn : @http.ServerConnection,
+  ) -> Unit {
+    let ws = @websocket.Conn::from_http_server(request, conn)
+    ignore(ws.recv().read_all())
+    ws.send_text("{}\u{1E}")
+    first.put(@utf8.decode(ws.recv().read_all()))
+    ws.send_text("{\"type\":7,\"error\":\"bye\"}\u{1E}")
+    ignore(ws.recv().read_all())
+  }
+  with_raw(handler, address => {
+    let ended : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+    let options = @client.ClientOptions::new(skip_negotiation=true, on_close=_ => {
+      ignore(ended.try_put(()) catch { _ => false })
+    })
+    @client.connect(@client.HubUrl::parse("http://\{address}/chat"), options~, connection => {
+      connection.send(log, "one")
+      assert_eq(
+        first.get(),
+        "{\"type\":1,\"target\":\"log\",\"arguments\":[\"one\"]}\u{1E}",
+      )
+      ended.get()
+      let error = try {
+        connection.send(log, "two")
+        None
+      } catch {
+        @client.ClientError::Disconnected(error~, ..) => error
+        error => raise error
+      }
+      assert_eq(error, Some("bye"))
+    })
+  })
+}
+
+///|
+async test "an access token with a line break fails before any request" {
+  let options = @client.ClientOptions::new(access_token=() => {
+    Some(@signalr.AccessToken::parse("SECRET\nTOKEN"))
+  })
+  let text = @client.connect(
+    @client.HubUrl::parse("http://127.0.0.1:1/chat"),
+    options~,
+    _ => "connected",
+  ) catch {
+    @signalr.IdentifierError::InvalidIdentifier(_) as error => error.message()
+    error => raise error
+  }
+  assert_true(text.contains("[REDACTED]"))
+  assert_false(text.contains("SECRET"))
 }

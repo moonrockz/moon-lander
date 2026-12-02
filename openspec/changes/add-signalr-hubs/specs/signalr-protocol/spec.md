@@ -143,13 +143,13 @@ length limit.
 
 Each endpoint SHALL track the invocations that it started and the invocations that
 it received. These cases MUST be protocol errors: an ID that the same endpoint
-already used, a StreamItem or Completion for an unknown or finished ID, a
+uses for an open invocation, a StreamItem or Completion for an unknown or finished ID, a
 Completion with a result after a StreamItem, and a reply to a non-blocking
 invocation.
 
 #### Scenario: ID used again by the same endpoint
 
-- **WHEN** a client sends two Invocations with the ID `4` on one connection
+- **WHEN** a client sends two Invocations with the ID `4`, and the first one has no Completion yet
 - **THEN** the server reports a protocol error for the second one
 
 #### Scenario: The other endpoint uses the same ID

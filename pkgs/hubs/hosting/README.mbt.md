@@ -51,7 +51,8 @@ its events show `/chat?id=[REDACTED]&access_token=[REDACTED]`.
 
 `hub_service` binds the address in the start phase and runs the graceful drain in
 the stop phase: it waits for the open calls, sends a Close message to each client
-and runs the disconnect handlers. The host runs inside `with_hubs`, which owns the
+and runs the disconnect handlers. When the server cannot accept connections for a
+minute, the host stops with the exit code 1. The host runs inside `with_hubs`, which owns the
 tasks of the server:
 
 ```mbt check
@@ -65,7 +66,7 @@ async fn run_chat(args : Array[String]) -> @lander_hosting.RunOutcome {
       |> @hubs_hosting.hub_service(
         hubs,
         "chat-hub",
-        "127.0.0.1:5000",
+        @server.BindAddress::parse("127.0.0.1:5000"),
         my_options(token => Some(token)),
         echo_hub([]),
         started=hub => println("listening \{hub.address()}"),

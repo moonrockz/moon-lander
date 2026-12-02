@@ -1,15 +1,16 @@
 import {
   "moonrockz/signalr",
+  "moonrockz/signalr/internal/timing",
   "moonbitlang/core/async",
   "moonbitlang/core/async/aqueue",
   "moonbitlang/core/async/http",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
 }
 
 #cfg(target="native")
 import {
   "moonbitlang/core/async/websocket",
-  "moonbitlang/core/encoding/utf8",
 }
 
 #cfg(target="js")
@@ -41,5 +42,6 @@ options(
     "websocket.generated.js.mbt": [ "js" ],
     "client_native_test.mbt": [ "native" ],
     "calls_native_test.mbt": [ "native" ],
+    "manual_clock_native_test.mbt": [ "native" ],
   },
 )

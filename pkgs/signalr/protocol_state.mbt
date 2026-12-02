@@ -261,6 +261,12 @@ pub fn ProtocolState::pending_calls(self : ProtocolState) -> Int32 {
 }
 
 ///|
+/// The number of upload streams that the peer has not ended.
+pub fn ProtocolState::open_upload_count(self : ProtocolState) -> Int32 {
+  self.uploads_in.length()
+}
+
+///|
 fn stream_id_of(id : InvocationId) -> StreamId {
   { text: id.text, }
 }
@@ -547,6 +553,20 @@ fn ProtocolState::send_message(
 }
 
 ///|
+/// The ID of a new call. Both sides choose IDs from one namespace of their own, but
+/// a Completion from a client can also end an upload stream, whose ID the client
+/// chose. The clients use decimal counters, so a server adds a letter.
+fn ProtocolState::new_call_id(
+  self : ProtocolState,
+  counter : UInt64,
+) -> InvocationId {
+  match self.role {
+    Client => InvocationId::from_counter(counter)
+    Server => { text: "s\{counter}", }
+  }
+}
+
+///|
 /// Start a call to the peer with `uploads` upload streams. The state gives the
 /// invocation ID and the stream IDs from one counter, as the .NET and JavaScript
 /// clients do.
@@ -564,7 +584,7 @@ pub fn ProtocolState::call(
   let invocation_id = if mode == NonBlocking {
     None
   } else {
-    let id = InvocationId::from_counter(next)
+    let id = self.new_call_id(next)
     next += 1UL
     Some(id)
   }

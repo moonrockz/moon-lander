@@ -24,7 +24,7 @@ async fn main {
       |> @hubs_hosting.hub_service(
         hubs,
         "scenarios",
-        args[1],
+        @server.BindAddress::parse(args[1]),
         options(
           @signalr.TimeLimit::default_client_timeout(),
           @signalr.TimeLimit::default_keep_alive(),
@@ -34,7 +34,7 @@ async fn main {
       |> @hubs_hosting.hub_service(
         hubs,
         "short-timeout",
-        args[2],
+        @server.BindAddress::parse(args[2]),
         options(@signalr.TimeLimit::seconds(3), @signalr.TimeLimit::seconds(60)),
         scenario_hub(seen, stop),
       )

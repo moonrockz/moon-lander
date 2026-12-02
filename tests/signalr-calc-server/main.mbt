@@ -46,13 +46,18 @@ async fn main {
   let options = @server.ServerOptions::new(
     @signalr.EndpointPath::parse("/calc"),
   )
-  let server = @server.Server::bind(address, options, service) catch {
+  let server = @server.Server::bind(
+    @server.BindAddress::parse(address),
+    options,
+    service,
+  ) catch {
     error => {
-      println("bind failed: \{error.message()}")
+      println("bind failed: \{error}")
       @env.exit(1)
       return
     }
   }
   println("listening \{server.address()}")
+  // A failed server ends the program with a failure.
   server.run()
 }

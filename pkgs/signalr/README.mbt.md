@@ -329,7 +329,11 @@ async fn main {
   let options = @server.ServerOptions::new(
     @signalr.EndpointPath::parse("/calc"),
   )
-  let server = @server.Server::bind("127.0.0.1:5000", options, service)
+  let server = @server.Server::bind(
+    @server.BindAddress::parse("127.0.0.1:5000"),
+    options,
+    service,
+  )
   server.run()
 }
 ```
@@ -345,18 +349,24 @@ The program `tests/signalr-calc-server` is a full example with a stream.
 | `max_message_size` | 32768 bytes | Close a connection that sends a larger hub message |
 | `outgoing_messages` | 128 | End a connection with the cause `SlowClient` when this many calls to the client wait |
 | `parallel_calls` | 1 | The calls of one connection that run at the same time |
+| `max_connections` | 1000 | The TCP connections at the same time; more wait |
+| `clock` | the platform | The time of each limit; a test gives its own clock |
 | `detailed_errors` | off | Put the error text in Completion errors |
 
 The calls of one connection run in the order of arrival, one at a time, after
-the connect handler. `Connection::send` calls a client method with no wait;
+the connect handler. Upload items wait for their handler: when it reads slowly, the
+server reads the client slowly, as ASP.NET Core does. A client can leave at most
+1024 upload streams open. `Connection::send` calls a client method with no wait;
 `Connection::invoke` waits for the result of the client. A stream handler waits
 when the client reads slowly.
 
-The timers are the pure value `KeepAlive`, which takes the time as an input, so
-tests check each timeout with no real clock. `Server::stop` refuses new
+The timers are the pure value `KeepAlive`, which takes the time as an input. The
+server and the client get the time from a `Clock`, so a test moves a whole server
+by 30 seconds with no wait. `Server::stop` refuses new
 connections and calls, waits for the open calls until the drain time limit,
 sends a Close message to each connection and gives a `DrainReport` with the
-number of calls that it cancelled. The Close message has no error and permits a
+number of calls that it cancelled. A client that reads nothing cannot hold the stop: its
+connection ends about a second after the limit. The Close message has no error and permits a
 reconnect, so a client with automatic reconnect comes back after a restart.
 
 ### Under Moonrun with a policy
@@ -365,7 +375,7 @@ The server needs only a bind permission. This experimental Moonrun policy
 permits a bind to one address and nothing else:
 
 ```json
-{ "net": { "bind": ["127.0.0.1:5000"] } }
+{ "net": { "bind": ["127.0.0.1:5187"] } }
 ```
 
 Build the wasm program and run it with the policy:
@@ -374,11 +384,11 @@ Build the wasm program and run it with the policy:
 moon build tests/signalr-calc-server --target wasm
 moonrun --policy policy.json \
   _build/wasm/debug/build/moonrockz/moon-lander-tests/signalr-calc-server/signalr-calc-server.wasm \
-  127.0.0.1:5000
+  127.0.0.1:5187
 ```
 
 `moonx --experimental-policy policy.json <package>` runs a published package
 with the same runtime and policy engine. A bind that the policy does not
 permit fails with `ServerError::BindFailed`, which names the address.
-`mise run check:signalr-smoke` runs this policy and the stock JavaScript client
-on each change.
+`mise run check:signalr-smoke` reads this policy from this page, runs this command
+with it, and calls the server with the stock JavaScript client.

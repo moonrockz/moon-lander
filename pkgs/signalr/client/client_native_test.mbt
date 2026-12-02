@@ -64,8 +64,13 @@ let receive_client : @signalr.ClientMethod[(String, String)] = @signalr.ClientMe
 /// What the test hub saw.
 struct Seen {
   logs : Array[String]
-  slow_done : Ref[Bool]
-  stream_cancelled : Ref[Bool]
+  stream_ended : Ref[Bool]
+  /// Gets a value when `slow` runs.
+  slow_started : @async.Queue[Unit]
+  /// Ends the wait of `slow`.
+  slow_release : @async.Queue[Unit]
+  /// Gets true when `slow` completes, and false when it is cancelled.
+  slow_end : @async.Queue[Bool]
 }
 
 ///|
@@ -92,8 +97,15 @@ fn test_service(seen : Seen) -> @server.HubService raise {
           None
         }
         "slow" => {
-          @async.sleep(200)
-          seen.slow_done.val = true
+          let completed = Ref(false)
+          defer ignore(
+            seen.slow_end.try_put(completed.val) catch {
+              _ => false
+            },
+          )
+          seen.slow_started.put(())
+          seen.slow_release.get()
+          completed.val = true
           None
         }
         "greet" => {
@@ -111,34 +123,39 @@ fn test_service(seen : Seen) -> @server.HubService raise {
     stream=(_, call, emit) => {
       let count = ticks.arguments().decode(call.arguments)
       defer {
-        seen.stream_cancelled.val = true
+        seen.stream_ended.val = true
       }
       for n in 1..<=count {
         emit(Int(n.to_int64()))
         @async.sleep(20)
       }
-      seen.stream_cancelled.val = false
     },
   )
 }
 
 ///|
-async fn with_hub(seen : Seen, body : async (String) -> Unit) -> Unit {
+async fn with_hub(seen : Seen, body : async (@client.HubUrl) -> Unit) -> Unit {
   let server = @server.Server::bind(
-    "127.0.0.1:0",
+    @server.BindAddress::parse("127.0.0.1:0"),
     @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
     test_service(seen),
   )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
-    body("http://\{server.address()}/test")
+    body(@client.HubUrl::parse("http://\{server.address()}/test"))
     group.return_immediately()
   })
 }
 
 ///|
 fn new_seen() -> Seen {
-  { logs: [], slow_done: Ref(false), stream_cancelled: Ref(false), }
+  {
+    logs: [],
+    stream_ended: Ref(false),
+    slow_started: @async.Queue(kind=Unbounded),
+    slow_release: @async.Queue(kind=Unbounded),
+    slow_end: @async.Queue(kind=Unbounded),
+  }
 }
 
 ///|
@@ -167,7 +184,6 @@ async test "send with no reply" {
       connection.send(log, "hello")
       // The next invocation runs after the log on the connection.
       assert_eq(connection.invoke(add_hub, (0, 0)), 0)
-      @async.sleep(20)
     })
   })
   assert_eq(seen.logs, ["hello"])
@@ -183,8 +199,8 @@ async test "client methods and a method with no handler" {
     })
     @client.connect(hub, options~, connection => {
       connection.on(receive_client, args => received.push(args))
+      // The server sends both calls before the Completion.
       connection.invoke(greet, ())
-      @async.sleep(50)
       // The connection stays open.
       assert_eq(connection.invoke(add_hub, (2, 2)), 4)
     })
@@ -201,22 +217,48 @@ async test "a stream and its cancellation" {
       let items = []
       connection.stream(ticks, 3, item => items.push(item))
       assert_eq(items, [1, 2, 3])
+      seen.stream_ended.val = false
       let some = []
+      let third : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
       @async.with_task_group(group => {
         let task = group.spawn(() => {
-          connection.stream(ticks, 1000, item => some.push(item))
+          connection.stream(ticks, 1000, item => {
+            some.push(item)
+            if item == 3 {
+              third.put(())
+            }
+          })
         })
-        @async.sleep(70)
+        third.get()
         task.cancel()
       })
       let count = some.length()
-      @async.sleep(100)
-      // Later items are ignored, and the server stopped the stream.
+      // The server stops the stream, and later items are ignored.
+      while !seen.stream_ended.val {
+        @async.sleep(1)
+      }
+      assert_eq(connection.invoke(add_hub, (1, 1)), 2)
       assert_eq(some.length(), count)
       assert_true(count < 1000)
-      assert_true(seen.stream_cancelled.val)
     })
   })
+}
+
+///|
+/// Start `slow`, cancel the calling task, and then let `slow` complete if it still
+/// runs. Gives true when the server ran it to its end.
+async fn cancel_slow(seen : Seen, connection : @client.HubConnection) -> Bool {
+  @async.with_task_group(group => {
+    let task = group.spawn(() => connection.invoke(slow, ()))
+    seen.slow_started.get()
+    task.cancel()
+  })
+  // A CancelInvocation is on the wire before this message, and the server reads
+  // both. The log itself waits behind `slow`.
+  connection.send(log, "after the cancel")
+  @async.sleep(50)
+  seen.slow_release.put(())
+  seen.slow_end.get()
 }
 
 ///|
@@ -224,14 +266,7 @@ async test "a .NET 10 server gets no CancelInvocation for an invocation" {
   let seen = new_seen()
   with_hub(seen, hub => {
     @client.connect(hub, connection => {
-      @async.with_task_group(group => {
-        let task = group.spawn(() => connection.invoke(slow, ()))
-        @async.sleep(30)
-        task.cancel()
-      })
-      // The server still runs the method to its end.
-      @async.sleep(300)
-      assert_true(seen.slow_done.val)
+      assert_true(cancel_slow(seen, connection))
       assert_eq(connection.invoke(add_hub, (1, 1)), 2)
     })
   })
@@ -243,13 +278,8 @@ async test "a Moon-Lander server gets a CancelInvocation for an invocation" {
   with_hub(seen, hub => {
     let options = @client.ClientOptions::new(peer=MoonLander)
     @client.connect(hub, options~, connection => {
-      @async.with_task_group(group => {
-        let task = group.spawn(() => connection.invoke(slow, ()))
-        @async.sleep(30)
-        task.cancel()
-      })
-      @async.sleep(300)
-      assert_false(seen.slow_done.val)
+      assert_false(cancel_slow(seen, connection))
+      assert_eq(connection.invoke(add_hub, (1, 1)), 2)
     })
   })
 }
@@ -308,7 +338,7 @@ async fn reply_json(conn : @http.ServerConnection, text : String) -> Unit {
 async test "a refused negotiate names the step" {
   with_raw((_, conn) => reply_json(conn, "{\"error\":\"not allowed\"}"), address => {
     let error = try {
-      @client.connect("http://\{address}/chat", _ => ())
+      @client.connect(@client.HubUrl::parse("http://\{address}/chat"), _ => ())
       None
     } catch {
       @client.ClientError::NegotiateFailed(text) => Some(text)
@@ -333,7 +363,11 @@ async test "a handshake error names the step" {
   with_raw(handler, address => {
     let options = @client.ClientOptions::new(skip_negotiation=true)
     let error = try {
-      @client.connect("http://\{address}/chat", options~, _ => ())
+      @client.connect(
+        @client.HubUrl::parse("http://\{address}/chat"),
+        options~,
+        _ => (),
+      )
       None
     } catch {
       @client.ClientError::HandshakeFailed(text) => Some(text)
@@ -363,11 +397,13 @@ async test "a negotiate redirect with an access token" {
     }
     with_raw(handler, address => {
       let options = @client.ClientOptions::new(access_token=() => {
-        Some("first-token")
+        Some(@signalr.AccessToken::parse("first-token"))
       })
-      @client.connect("http://\{address}/chat", options~, connection => {
-        assert_eq(connection.invoke(add_hub, (20, 22)), 42)
-      })
+      @client.connect(
+        @client.HubUrl::parse("http://\{address}/chat"),
+        options~,
+        connection => assert_eq(connection.invoke(add_hub, (20, 22)), 42),
+      )
     })
   })
   assert_eq(bearers, ["Bearer first-token"])
@@ -386,7 +422,7 @@ async test "more than 100 redirects fail" {
       })
     })
     let error = try {
-      @client.connect("http://\{address}/chat", _ => ())
+      @client.connect(@client.HubUrl::parse("http://\{address}/chat"), _ => ())
       false
     } catch {
       @client.ClientError::TooManyRedirects => true
@@ -400,7 +436,9 @@ async test "more than 100 redirects fail" {
 }
 
 ///|
-async test "a silent server times out" {
+async test "a silent server times out after 30 seconds, and the WebSocket ends" {
+  let ended : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let pings = Ref(0)
   let handler = async fn(
     request : @http.RequestHeader,
     conn : @http.ServerConnection,
@@ -408,21 +446,35 @@ async test "a silent server times out" {
     let ws = @websocket.Conn::from_http_server(request, conn)
     ignore(ws.recv().read_all())
     ws.send_text("{}\u{1E}")
-    @async.sleep(2000)
-    ws.close()
+    try {
+      for ;; {
+        if @utf8.decode(ws.recv().read_all()) == "{\"type\":6}\u{1E}" {
+          pings.val += 1
+        }
+      }
+    } catch {
+      _ => ended.put(())
+    }
   }
   let closes = []
+  let time = ManualClock::new()
   with_raw(handler, address => {
     let options = @client.ClientOptions::new(
       skip_negotiation=true,
-      keep_alive=@signalr.TimeLimit::milliseconds(50L),
-      server_timeout=@signalr.TimeLimit::milliseconds(200L),
+      clock=time.clock(),
       on_close=info => closes.push(info),
     )
-    @client.connect("http://\{address}/chat", options~, _ => @async.sleep(400))
+    @client.connect(@client.HubUrl::parse("http://\{address}/chat"), options~, _ => {
+      time.advance(29750L)
+      assert_eq(closes, [])
+      time.advance(500L)
+      // The client ends the WebSocket while the body still runs.
+      ended.get()
+    })
   })
-  assert_true(closes.length() >= 1)
+  assert_eq(closes.length(), 1)
   assert_true(closes[0].error is Some(text) && text.contains("timeout"))
+  assert_eq(pings.val, 1)
 }
 
 ///|
@@ -448,9 +500,11 @@ async test "a native WebSocket sends the token in the header" {
   }
   with_raw(handler, address => {
     let options = @client.ClientOptions::new(skip_negotiation=true, access_token=() => {
-      Some("abc")
+      Some(@signalr.AccessToken::parse("abc"))
     })
-    @client.connect("http://\{address}/chat", options~, _ => ())
+    @client.connect(@client.HubUrl::parse("http://\{address}/chat"), options~, _ => {
+      ()
+    })
   })
   assert_eq(seen_headers, [("/chat", "Bearer abc")])
 }

@@ -34,7 +34,7 @@ async fn run_host(
       |> @hubs_hosting.hub_service(
         hubs,
         "hub",
-        address,
+        @server.BindAddress::parse(address),
         @server.ServerOptions::new(@signalr.EndpointPath::parse("/echo")),
         echo_hub(log),
         logger?,

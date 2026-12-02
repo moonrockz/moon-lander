@@ -303,6 +303,11 @@ with <code>now</code> and a sleep. The default uses core async. Tests use a manu
 timeout scenarios need no real time. The actors <code>TestClock</code> of <code>add-actor-scheduling</code> is not on
 <code>main</code>; when it lands, the hub runtime can use it instead.</p>
 
+<p><strong>Form (task 3.3 and review):</strong> a <code>Clock</code> in the root package holds <code>now</code> and
+<code>sleep</code>. <code>ServerOptions</code> and <code>ClientOptions</code> take one; the default is the clock of the
+platform. The deadlines of a connection are the pure value <code>KeepAlive</code>. The tests move a manual clock by 15
+and 30 seconds over real sockets.</p>
+
 <h3 id="srv-4">SRV-4. Error text and drain (Call)</h3>
 <p>An unexpected handler failure gives the Completion error
 <code>An unexpected error occurred invoking 'sendMessage' on the server.</code>, the text that ASP.NET Core
@@ -311,6 +316,26 @@ always sent as its message, as ASP.NET does. The drain order is in
 <a href="specs/signalr-server/spec.md">signalr-server</a>, "Graceful drain". The Close message at the drain
 holds no error. Whether it permits a reconnect is checked against ASP.NET in the fixtures (see
 <a href="#open-questions">Open questions</a>).</p>
+
+<p><strong>Clients that break the rules (review of the pull request):</strong> the limits below hold for a client that
+does not read, does not answer or sends without an end. Each has a test in <code>hostile_test.mbt</code>, except the
+accept limit, which was checked with 80 idle connections and 40 file descriptors.</p>
+<table>
+<thead><tr><th>Input</th><th>Limit</th></tr></thead>
+<tbody>
+<tr><td>Hub messages in one WebSocket message</td><td>No limit of their number. The size limit is for each hub message, and the server reads in parts.</td></tr>
+<tr><td>Upload items with no reader</td><td>An item holds one of 64 read places until its handler takes it. Then the server reads the client slowly. Items of a call that ended are dropped.</td></tr>
+<tr><td>Open upload streams</td><td>1024 for each connection</td></tr>
+<tr><td>Calls to a client with no reply</td><td>Each holds a place of <code>outgoing_messages</code> until the reply.</td></tr>
+<tr><td>A client that reads nothing during a stop</td><td>The connection ends 250 ms after the drain limit, or after 1 second of flush. Its disconnect handler then has 5 seconds.</td></tr>
+<tr><td>TCP connections</td><td><code>max_connections</code>, default 1000. A connection with no complete request in the handshake timeout ends.</td></tr>
+<tr><td>A failed accept</td><td>The server reports it, waits 100 ms and tries again. After a minute of failures <code>run</code> raises, and a host stops with the exit code 1.</td></tr>
+</tbody>
+</table>
+<p>The server gives its calls the IDs <code>s0</code>, <code>s1</code> and so on. A Completion from a client can end a call or
+an upload stream, and the clients number their streams with decimal counters, so a decimal ID of the server could end
+the stream of the client. When the session itself does not read, because the hub is busy, the client timeout does not
+run.</p>
 
 <p><strong>Measured against ASP.NET Core 11 (task 7.5):</strong></p>
 <table>

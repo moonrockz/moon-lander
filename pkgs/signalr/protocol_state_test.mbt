@@ -140,20 +140,41 @@ test "an ID can be used again after its completion" {
 
 ///|
 test "the other endpoint can use the same ID" {
+  // A client that counts as the server does: both calls have the ID `s0`.
   let server = open_server()
   let (server, invoked, outputs) = server.call(Blocking, target("ask"), [])
-  assert_eq(invoked.invocation_id, Some(id("0")))
+  assert_eq(invoked.invocation_id, Some(id("s0")))
   assert_eq(sent(outputs), [
-    "{\"type\":1,\"invocationId\":\"0\",\"target\":\"ask\",\"arguments\":[]}",
+    "{\"type\":1,\"invocationId\":\"s0\",\"target\":\"ask\",\"arguments\":[]}",
   ])
   let (server, outputs) = server.receive(
-    "{\"type\":1,\"invocationId\":\"0\",\"target\":\"a\",\"arguments\":[]}\{rs}",
+    "{\"type\":1,\"invocationId\":\"s0\",\"target\":\"a\",\"arguments\":[]}\{rs}",
   )
   assert_true(outputs is [Dispatch(_)])
   let (_, outputs) = server.receive(
-    "{\"type\":3,\"invocationId\":\"0\",\"result\":true}\{rs}",
+    "{\"type\":3,\"invocationId\":\"s0\",\"result\":true}\{rs}",
   )
-  assert_eq(outputs, [Completed(id("0"), Result(Bool(true)))])
+  assert_eq(outputs, [Completed(id("s0"), Result(Bool(true)))])
+}
+
+///|
+test "a client result does not end an upload stream with the first counter value" {
+  // The stock clients give the ID `0` to their first upload stream.
+  let server = open_server()
+  let (server, _) = server.receive(
+    "{\"type\":1,\"invocationId\":\"1\",\"target\":\"upload\",\"arguments\":[],\"streamIds\":[\"0\"]}\{rs}",
+  )
+  let (server, invoked, _) = server.call(Blocking, target("confirm"), [])
+  guard invoked.invocation_id is Some(call) else { fail("expected an ID") }
+  let (server, outputs) = server.receive(
+    "{\"type\":3,\"invocationId\":\"\{call}\",\"result\":true}\{rs}",
+  )
+  assert_eq(outputs, [Completed(call, Result(Bool(true)))])
+  assert_eq(server.open_upload_count(), 1)
+  let (_, outputs) = server.receive(
+    "{\"type\":2,\"invocationId\":\"0\",\"item\":7}\{rs}",
+  )
+  assert_eq(outputs, [UploadItem(@signalr.StreamId::parse("0"), Int(7L))])
 }
 
 ///|

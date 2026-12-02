@@ -103,3 +103,14 @@ test "a message at the size limit is read and a larger one closes" {
   // UTF-8 bytes count, not characters.
   assert_eq(@signalr.utf8_length("aé😀"), 7)
 }
+
+///|
+test "the size limit is for each message, and not for a frame of many messages" {
+  let (state, _) = @signalr.ProtocolState::server().receive(
+    "{\"protocol\":\"json\",\"version\":1}\u{1E}",
+  )
+  let call = message_of_size(70) + "\u{1E}"
+  let (state, outputs) = state.receive(call.repeat(3000))
+  assert_eq(outputs.length(), 3000)
+  assert_true(state.is_open())
+}

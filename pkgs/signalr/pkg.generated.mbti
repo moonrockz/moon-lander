@@ -108,6 +108,7 @@ pub suberror CodecError {
   NotFinite(path~ : Path, value~ : Double)
   UnknownEnumValue(path~ : Path, value~ : String)
   InvalidText(path~ : Path, format~ : TextFormat, text~ : String)
+  NullInOption(path~ : Path)
   Rejected(path~ : Path, cause~ : Error)
 }
 pub fn CodecError::message(Self) -> String
@@ -311,6 +312,13 @@ pub fn[A] ClientMethod::arguments(Self[A]) -> Arguments[A]
 pub fn[A] ClientMethod::name(Self[A]) -> MethodName
 pub fn[A] ClientMethod::new(MethodName, Arguments[A]) -> Self[A]
 
+pub struct Clock {
+  // private fields
+}
+pub fn Clock::new(now~ : () -> Int64, sleep~ : async (Int32) -> Unit) -> Self
+pub fn Clock::now(Self) -> Int64
+pub async fn Clock::sleep_until(Self, Int64) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub(all) struct Close {
   error : String?
@@ -457,7 +465,6 @@ pub fn FiniteDouble::parse(Double) -> Self raise HubValueError
 pub fn FiniteDouble::to_repr(Self) -> @debug.Repr
 pub fn FiniteDouble::value(Self) -> Double
 
-#derive(Eq, @debug.Debug)
 pub struct FrameBuffer {
   // private fields
 }
@@ -468,6 +475,8 @@ pub fn FrameBuffer::pending_length(Self) -> Int32
 pub fn FrameBuffer::pending_utf8_length(Self) -> Int32
 pub fn FrameBuffer::push(Self, StringView) -> (Self, Array[String])
 pub fn FrameBuffer::to_repr(Self) -> @debug.Repr
+pub impl Eq for FrameBuffer
+pub impl @debug.Debug for FrameBuffer
 
 #derive(Eq, Hash, @debug.Debug)
 pub struct GroupName {
@@ -758,13 +767,22 @@ pub fn NegotiateResponse::to_json_text(Self) -> String
 pub fn NegotiateResponse::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub(all) enum NegotiateVersion {
+  Version0
+  Version1
+}
+pub fn NegotiateVersion::equal(Self, Self) -> Bool
+pub fn NegotiateVersion::not_equal(Self, Self) -> Bool
+pub fn NegotiateVersion::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub(all) struct NegotiatedConnection {
   connection_id : ConnectionId
   token : NegotiatedToken
   transports : ReadOnlyArray[AvailableTransport]
 }
 pub fn NegotiatedConnection::equal(Self, Self) -> Bool
-pub fn NegotiatedConnection::negotiate_version(Self) -> Int32
+pub fn NegotiatedConnection::negotiate_version(Self) -> NegotiateVersion
 pub fn NegotiatedConnection::not_equal(Self, Self) -> Bool
 pub fn NegotiatedConnection::to_repr(Self) -> @debug.Repr
 pub fn NegotiatedConnection::transport_id(Self) -> String
@@ -772,7 +790,7 @@ pub fn NegotiatedConnection::transport_id(Self) -> String
 #derive(Eq, @debug.Debug)
 pub(all) enum NegotiatedToken {
   Version0
-  Token(version~ : Int32, token~ : ConnectionToken)
+  Version1(ConnectionToken)
 }
 pub fn NegotiatedToken::equal(Self, Self) -> Bool
 pub fn NegotiatedToken::not_equal(Self, Self) -> Bool
@@ -844,6 +862,7 @@ pub fn ProtocolState::end_upload(Self, StreamId, error? : String) -> (Self, Arra
 pub fn ProtocolState::is_closed(Self) -> Bool
 pub fn ProtocolState::is_open(Self) -> Bool
 pub fn ProtocolState::open_calls(Self) -> Int32
+pub fn ProtocolState::open_upload_count(Self) -> Int32
 pub fn ProtocolState::pending_calls(Self) -> Int32
 pub fn ProtocolState::ping(Self) -> (Self, Array[Output]) raise UsageError
 pub fn ProtocolState::receive(Self, StringView) -> (Self, Array[Output])

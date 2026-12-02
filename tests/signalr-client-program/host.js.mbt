@@ -10,6 +10,7 @@ fn arguments() -> Array[String] {
 }
 
 ///|
-/// End the program with a failure.
-extern "js" fn exit_failed() -> Unit =
-  #|() => { process.exitCode = 1; }
+/// End the program. Node.js and Bun keep a program alive while a server does not
+/// answer the close of a WebSocket, so the program does not only return.
+extern "js" fn exit(code : Int32) -> Unit =
+  #|(code) => process.exit(code)

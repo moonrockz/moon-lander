@@ -9,7 +9,8 @@ priv struct SessionEnd {
 let cancelled_text : String = "Invocation canceled by the client."
 
 ///|
-/// The WebSocket messages that the session reads before it handles them.
+/// The parts of WebSocket messages that the session reads before it handles them.
+/// An upload item holds its part until the handler takes it.
 let inbound_limit : Int32 = 64
 
 ///|
@@ -23,8 +24,21 @@ let waiting_limit : Int32 = 1024
 let stream_item_limit : Int32 = 32
 
 ///|
+/// The upload streams of one connection that the client can leave open.
+let upload_limit : Int32 = 1024
+
+///|
 /// The time that the last messages of a connection have to reach the client.
-let flush_milliseconds : Int32 = 1000
+let flush_milliseconds : Int64 = 1000L
+
+///|
+/// The time that a disconnect handler has.
+let disconnect_milliseconds : Int64 = 5000L
+
+///|
+/// The time after the drain limit that the session has to end by itself. Then a
+/// session that a client blocks is ended.
+let drain_grace_milliseconds : Int64 = 250L
 
 ///|
 /// A text that waits for the WebSocket.
@@ -49,6 +63,7 @@ priv enum OutboundKind {
 priv struct Running {
   id : @signalr.InvocationId?
   kind : @signalr.CallKind
+  uploads : ReadOnlyArray[@signalr.StreamId]
   task : @async.Task[Unit]
 }
 
@@ -75,32 +90,38 @@ priv struct Session {
   mut next_ticket : Int32
   /// The connect handler completed, so calls can start.
   mut ready : Bool
-  mut draining : Int64?
   /// The places of `inbound_room` that the session holds while too many calls
   /// wait.
   mut held : Int32
+  /// The session reads no message, because it has not handled the last ones.
+  mut paused : Bool
+  /// The session is at its end, and reads only to get the Close of the client.
+  mut discarding : Bool
+  /// The reader is inside a WebSocket message.
+  mut in_message : Bool
+  /// Gets a value when the reader is at the end of a message.
+  message_end : @aqueue.Queue[Unit]
+  /// The time since the writer takes no text.
+  mut blocked_since : Int64?
   mut cause : @signalr.DisconnectCause?
   mut cancelled : Int32
 }
 
 ///|
-/// Read one WebSocket message as text. A message that is far over the limit is
-/// cut, so a client cannot make the server hold a very large message; the
-/// protocol state then rejects it because of its size.
-async fn read_text(
-  message : @websocket.Message,
-  limit : @signalr.SizeLimit,
-) -> String {
-  let cap = limit.to_bytes().to_int64() * 4L + 4L
-  let buffer = Buffer()
-  while message.read() is Some(chunk) {
-    buffer.write_bytesview(chunk)
-    if buffer.length().to_int64() > cap {
-      // With no record separator, the text is one message over the limit.
-      return "x".repeat(limit.to_bytes() + 1)
-    }
+/// The number of bytes at the start of `bytes` that end between two characters. At
+/// most 3 bytes of an incomplete UTF-8 character stay.
+fn complete_length(bytes : BytesView) -> Int32 {
+  let length = bytes.length()
+  for back in 1..<=3 {
+    guard back <= length else { break }
+    let byte = bytes[length - back].to_int()
+    // A continuation byte is 10xxxxxx; look for the first byte of the character.
+    guard byte >= 0x80 else { break }
+    guard byte >= 0xC0 else { continue }
+    let size = if byte >= 0xF0 { 4 } else if byte >= 0xE0 { 3 } else { 2 }
+    return if back < size { length - back } else { length }
   }
-  @utf8.decode(buffer.to_bytes())
+  length
 }
 
 ///|
@@ -112,8 +133,8 @@ fn Session::set_cause(self : Session, cause : @signalr.DisconnectCause) -> Unit 
 }
 
 ///|
-/// Put a text into the queue of the writer, and wait when the queue is full. A
-/// client that reads nothing for the client timeout ends the connection.
+/// Put a text into the queue of the writer, and wait when the queue is full. The
+/// watcher ends a connection whose client reads nothing for the client timeout.
 async fn Session::write(
   self : Session,
   text : String,
@@ -121,12 +142,9 @@ async fn Session::write(
 ) -> Unit {
   let item = { text, kind, }
   guard !self.outbox.try_put(item) else { return }
-  let limit = self.options.client_timeout.to_milliseconds()
-  let wait = if limit > 2147483647L { 2147483647 } else { limit.to_int() }
-  if @async.with_timeout_opt(wait, () => self.outbox.put(item)) is None {
-    (self.connection.abort.val)(SlowClient)
-    @async.pause()
-  }
+  self.blocked_since = Some(self.options.clock.now())
+  self.outbox.put(item)
+  self.blocked_since = None
 }
 
 ///|
@@ -227,7 +245,31 @@ fn Session::start_call(self : Session, call : @signalr.Call) -> Unit {
     }
     put_now(events, Finished(ticket, outcome))
   })
-  self.running[ticket] = { id: call.invocation_id, kind: call.kind, task, }
+  self.running[ticket] = {
+    id: call.invocation_id,
+    kind: call.kind,
+    uploads: call.stream_ids,
+    task,
+  }
+}
+
+///|
+/// Forget the upload streams of a call that ended, and the items that no handler
+/// takes. Later items of these streams are ignored.
+fn Session::drop_uploads(
+  self : Session,
+  ids : ReadOnlyArray[@signalr.StreamId],
+) -> Unit {
+  for id in ids {
+    if self.connection.uploads.get(id) is Some(queue) {
+      self.connection.uploads.remove(id)
+      while (queue.try_get() catch { _ => None }) is Some(event) {
+        if event is Item(_, release) {
+          release()
+        }
+      }
+    }
+  }
 }
 
 ///|
@@ -235,7 +277,7 @@ fn Session::start_call(self : Session, call : @signalr.Call) -> Unit {
 /// permits a reconnect, so a client with automatic reconnect comes back after a
 /// restart of the server, as with ASP.NET Core (design SRV-4).
 async fn Session::close_when_idle(self : Session) -> Unit {
-  if self.draining is Some(_) &&
+  if self.connection.drain_at.val is Some(_) &&
     self.waiting.is_empty() &&
     self.running.is_empty() {
     self.close(ServerStopped, allow_reconnect=true)
@@ -245,7 +287,7 @@ async fn Session::close_when_idle(self : Session) -> Unit {
 ///|
 /// Handle a call from the client: refuse it, or put it behind the waiting calls.
 async fn Session::accept(self : Session, call : @signalr.Call) -> Unit {
-  let refusal = if self.draining is Some(_) {
+  let refusal = if self.connection.drain_at.val is Some(_) {
     Some("The server is shutting down.")
   } else {
     match self.service.contract().check_call(call) {
@@ -255,6 +297,13 @@ async fn Session::accept(self : Session, call : @signalr.Call) -> Unit {
   }
   if refusal is Some(text) {
     self.complete(call.invocation_id, Error(text))
+    return
+  }
+  if self.state.open_upload_count() > upload_limit {
+    self.close(
+      ProtocolViolation("too many open upload streams"),
+      error="The connection has too many open upload streams.",
+    )
     return
   }
   for stream_id in call.stream_ids {
@@ -270,6 +319,7 @@ async fn Session::accept(self : Session, call : @signalr.Call) -> Unit {
 async fn Session::cancel(self : Session, id : @signalr.InvocationId) -> Unit {
   if self.waiting.search_by(call => call.invocation_id == Some(id)) is Some(at) {
     let call = self.waiting.remove(at)
+    self.drop_uploads(call.stream_ids)
     self.complete(Some(id), cancel_outcome(call.kind))
     self.start_calls()
     return
@@ -278,6 +328,7 @@ async fn Session::cancel(self : Session, id : @signalr.InvocationId) -> Unit {
     if call.id == Some(id) {
       call.task.cancel()
       self.running.remove(ticket)
+      self.drop_uploads(call.uploads)
       self.complete(Some(id), cancel_outcome(call.kind))
       self.start_calls()
       self.close_when_idle()
@@ -295,8 +346,17 @@ fn cancel_outcome(kind : @signalr.CallKind) -> @signalr.Outcome {
 }
 
 ///|
-async fn Session::receive(self : Session, text : String) -> Unit {
-  let now = @async.now()
+/// Handle a part of the text of the client. The result tells if upload items of
+/// this part wait for their handler; the last one then gives the place back.
+async fn Session::receive(self : Session, text : String) -> Bool {
+  let now = self.options.clock.now()
+  let waiting_items = Ref(0)
+  let release = () => {
+    waiting_items.val -= 1
+    if waiting_items.val == 0 {
+      self.inbound_room.release()
+    }
+  }
   self.timers = self.timers.received(now)
   let (state, outputs) = self.state.receive(text)
   self.state = state
@@ -310,6 +370,8 @@ async fn Session::receive(self : Session, text : String) -> Unit {
         self.group.spawn_bg(allow_failure=true, () => {
           let error = try {
             (self.service.connected)(self.connection)
+            // The loop can already be at its end, so it must not set this.
+            self.connection.accepted.val = true
             None
           } catch {
             @signalr.HubError(text) => Some(text)
@@ -321,7 +383,8 @@ async fn Session::receive(self : Session, text : String) -> Unit {
       Dispatch(call) => self.accept(call)
       UploadItem(id, item) =>
         if self.connection.uploads.get(id) is Some(queue) {
-          put_now(queue, Item(item))
+          waiting_items.val += 1
+          put_now(queue, Item(item, release))
         }
       UploadEnded(id, error) =>
         if self.connection.uploads.get(id) is Some(queue) {
@@ -331,6 +394,7 @@ async fn Session::receive(self : Session, text : String) -> Unit {
       Completed(id, outcome) =>
         if self.client_calls.get(id) is Some(reply) {
           self.client_calls.remove(id)
+          self.connection.outgoing.val -= 1
           put_now(reply, Done(outcome))
         }
       CloseReceived(close) => self.set_cause(ClientClosed(close.error))
@@ -338,6 +402,7 @@ async fn Session::receive(self : Session, text : String) -> Unit {
       ItemReceived(_) | HandshakeFailed(_) | Closed => ()
     }
   }
+  waiting_items.val > 0
 }
 
 ///|
@@ -361,19 +426,26 @@ async fn Session::call_client(
   if (invoked.invocation_id, reply) is (Some(id), Some(queue)) {
     self.client_calls[id] = queue
   }
-  self.send(outputs, kind=HubSend)
+  // A call with a result keeps its place until the reply.
+  self.send(outputs, kind=if reply is None { HubSend } else { Reply })
+}
+
+///|
+/// Cancel the calls that wait and run, and count them.
+fn Session::cancel_all(self : Session) -> Unit {
+  self.cancelled += self.running.length() + self.waiting.length()
+  for _, call in self.running {
+    call.task.cancel()
+  }
+  self.running.clear()
+  self.waiting.clear()
 }
 
 ///|
 async fn Session::tick(self : Session) -> Unit {
-  let now = @async.now()
-  if self.draining is Some(limit) && now >= limit {
-    self.cancelled = self.running.length() + self.waiting.length()
-    for _, call in self.running {
-      call.task.cancel()
-    }
-    self.running.clear()
-    self.waiting.clear()
+  let now = self.options.clock.now()
+  if self.connection.drain_at.val is Some(limit) && now >= limit {
+    self.cancel_all()
     self.close(ServerStopped, allow_reconnect=true)
     return
   }
@@ -386,12 +458,49 @@ async fn Session::tick(self : Session) -> Unit {
       self.send(outputs)
     }
     TimedOut =>
-      self.close(
-        TimedOut,
-        error="Client timeout elapsed without receiving a message from the client.",
-        allow_reconnect=true,
-      )
+      if self.paused {
+        // The messages of the client wait because the hub is busy.
+        self.timers = self.timers.received(now)
+      } else {
+        self.close(
+          TimedOut,
+          error="Client timeout elapsed without receiving a message from the client.",
+          allow_reconnect=true,
+        )
+      }
     HandshakeTimedOut => self.close(HandshakeTimedOut)
+  }
+}
+
+///|
+/// Put a tick into the event queue at the next deadline, and end a session that its
+/// client blocks. It is not a part of the loop, so it also works while the loop
+/// waits for the WebSocket.
+async fn Session::watch(self : Session) -> Unit {
+  let clock = self.options.clock
+  for ;; {
+    let now = clock.now()
+    let mut next = now + 250L
+    if self.timers.action(now) is WaitUntil(at) && at < next {
+      next = at
+    }
+    if self.connection.drain_at.val is Some(limit) {
+      if now >= limit + drain_grace_milliseconds {
+        self.cancel_all()
+        (self.connection.abort.val)(ServerStopped)
+        return
+      }
+      if limit > now && limit < next {
+        next = limit
+      }
+    }
+    if self.blocked_since is Some(since) &&
+      now >= since + self.options.client_timeout.to_milliseconds() {
+      (self.connection.abort.val)(SlowClient)
+      return
+    }
+    clock.sleep_until(if next <= now { now + 5L } else { next })
+    put_now(self.connection.events, Tick)
   }
 }
 
@@ -401,8 +510,10 @@ async fn Session::run(self : Session) -> Unit {
   while !self.state.is_closed() {
     match self.connection.events.get() {
       Text(text) => {
-        self.receive(text)
-        if self.waiting.length() >= waiting_limit {
+        let held = self.receive(text)
+        if held {
+          // The upload items give the place back.
+        } else if self.waiting.length() >= waiting_limit {
           self.held += 1
         } else {
           self.inbound_room.release()
@@ -410,7 +521,6 @@ async fn Session::run(self : Session) -> Unit {
       }
       Connected(None) => {
         self.ready = true
-        self.connection.accepted.val = true
         self.start_calls()
       }
       Connected(Some(error)) => self.close(ClosedByServer, error~)
@@ -418,6 +528,7 @@ async fn Session::run(self : Session) -> Unit {
         // A cancelled call is not in the map, and it has its Completion.
         if self.running.get(ticket) is Some(call) {
           self.running.remove(ticket)
+          self.drop_uploads(call.uploads)
           self.complete(call.id, outcome)
           self.start_calls()
           self.close_when_idle()
@@ -444,10 +555,7 @@ async fn Session::run(self : Session) -> Unit {
         self.set_cause(TransportError(text))
         return
       }
-      Drain(limit) => {
-        self.draining = Some(limit)
-        self.close_when_idle()
-      }
+      Drain => self.close_when_idle()
       Tick => self.tick()
     }
   }
@@ -464,7 +572,7 @@ async fn Session::write_loop(self : Session) -> Unit {
         return
       }
     }
-    self.timers = self.timers.sent(@async.now())
+    self.timers = self.timers.sent(self.options.clock.now())
     match item.kind {
       Reply => ()
       HubSend => self.connection.outgoing.val -= 1
@@ -474,143 +582,158 @@ async fn Session::write_loop(self : Session) -> Unit {
 }
 
 ///|
-/// Put each WebSocket message into the event queue. The session gives a place
-/// back when it has handled a message, so a client that sends faster than the
-/// hub works is read more slowly.
+/// Put each part of the WebSocket messages into the event queue. The session gives
+/// a place back when it has handled a part, so a client that sends faster than the
+/// hub works is read more slowly. The size limit is for each hub message, and the
+/// protocol state applies it, so one WebSocket message can hold many hub messages.
 async fn Session::read_loop(self : Session) -> Unit {
   let events = self.connection.events
   try {
     for ;; {
-      self.inbound_room.acquire()
       let message = self.ws.recv()
-      put_now(events, Text(read_text(message, self.options.max_message_size)))
+      self.in_message = true
+      let mut rest = b""
+      while message.read() is Some(chunk) {
+        let bytes = rest + chunk
+        let length = complete_length(bytes)
+        rest = bytes[length:].to_owned()
+        guard length > 0 else { continue }
+        let text = @utf8.decode(bytes[:length])
+        if self.discarding {
+          continue
+        }
+        if !self.inbound_room.try_acquire() {
+          self.paused = true
+          self.inbound_room.acquire()
+          self.paused = false
+          self.timers = self.timers.received(self.options.clock.now())
+        }
+        put_now(events, Text(text))
+      }
+      guard rest.is_empty() || self.discarding else {
+        fail("the message is not valid UTF-8")
+      }
+      self.in_message = false
+      put_now(self.message_end, ())
     }
   } catch {
-    error => put_now(events, TransportEnded(error.to_string()))
+    error => {
+      self.in_message = false
+      put_now(self.message_end, ())
+      put_now(events, TransportEnded(error.to_string()))
+    }
   }
 }
 
 ///|
-/// Run one WebSocket connection until it ends. Gives the number of calls that
-/// the drain cancelled.
+/// Run one WebSocket connection until it ends. The last action puts the number of
+/// cancelled calls into `done`.
 async fn run_session(
   ws : @websocket.Conn,
   connection : Connection,
   options : ServerOptions,
   service : HubService,
-) -> SessionEnd {
+) -> Unit {
+  let clock = options.clock
+  let end = Ref({ cancelled: 0, })
+  let cause : Ref[@signalr.DisconnectCause] = Ref(
+    TransportError("the server ended"),
+  )
+  defer put_now(connection.done, end.val)
   defer ws.close()
-  let cause : Ref[@signalr.DisconnectCause] = Ref(TransportError("cancelled"))
-  let cancelled = Ref(0)
   // Calls to a client that is gone get no result.
   defer connection.events.close(clear=true)
-  let run = async fn() -> Unit {
-    @async.with_task_group(group => {
-      let session : Session = {
-        ws,
-        options,
-        service,
-        connection,
-        group,
-        outbox: @aqueue.Queue(
-          kind=Blocking(options.outgoing_messages.to_int() + stream_item_limit),
-        ),
-        inbound_room: @async.Semaphore(inbound_limit),
-        stream_room: @async.Semaphore(stream_item_limit),
-        state: @signalr.ProtocolState::server(
-          max_message_size=options.max_message_size,
-        ),
-        timers: @signalr.KeepAlive::new(
-          @async.now(),
-          interval=options.keep_alive,
-          timeout=options.client_timeout,
-          handshake_timeout=options.handshake_timeout,
-        ),
-        waiting: [],
-        running: Map([]),
-        client_calls: Map([]),
-        next_ticket: 0,
-        ready: false,
-        draining: None,
-        held: 0,
-        cause: None,
-        cancelled: 0,
+  defer @async.protect_from_cancel(() => {
+    if connection.accepted.val {
+      ignore(
+        @timing.within(clock, disconnect_milliseconds, () => {
+          (service.disconnected)(connection, cause.val)
+        }) catch {
+          _ => None
+        },
+      )
+    }
+  })
+  @async.with_task_group(group => {
+    let session : Session = {
+      ws,
+      options,
+      service,
+      connection,
+      group,
+      outbox: @aqueue.Queue(
+        kind=Blocking(options.outgoing_messages.to_int() + stream_item_limit),
+      ),
+      inbound_room: @async.Semaphore(inbound_limit),
+      stream_room: @async.Semaphore(stream_item_limit),
+      state: @signalr.ProtocolState::server(
+        max_message_size=options.max_message_size,
+      ),
+      timers: @signalr.KeepAlive::new(
+        clock.now(),
+        interval=options.keep_alive,
+        timeout=options.client_timeout,
+        handshake_timeout=options.handshake_timeout,
+      ),
+      waiting: [],
+      running: Map([]),
+      client_calls: Map([]),
+      next_ticket: 0,
+      ready: false,
+      held: 0,
+      paused: false,
+      discarding: false,
+      in_message: false,
+      message_end: @aqueue.Queue(kind=Unbounded),
+      blocked_since: None,
+      cause: None,
+      cancelled: 0,
+    }
+    let writer = group.spawn(no_wait=true, () => session.write_loop())
+    let reader = group.spawn(no_wait=true, () => session.read_loop())
+    let main = group.spawn(no_wait=true, allow_failure=true, () => session.run())
+    let aborted = Ref(false)
+    connection.abort.val = why => {
+      session.set_cause(why)
+      aborted.val = true
+      main.cancel()
+    }
+    group.spawn_bg(no_wait=true, () => session.watch())
+    main.wait() catch {
+      _ => ()
+    }
+    connection.abort.val = _ => ()
+    for _, call in session.running {
+      call.task.cancel()
+    }
+    for _, reply in session.client_calls {
+      put_now(reply, Lost)
+    }
+    cause.val = session.cause.unwrap_or(ClosedByServer)
+    end.val = { cancelled: session.cancelled, }
+    if !aborted.val {
+      // Let the writer send the last messages, and then end the WebSocket. The
+      // session first reads the message that the client still writes, so that
+      // the client gets the Close message and not a broken connection.
+      session.outbox.close()
+      session.discarding = true
+      if session.paused {
+        // The reader waits for a place, which no handled message gives now.
+        session.inbound_room.release()
       }
-      let writer = group.spawn(no_wait=true, () => session.write_loop())
-      group.spawn_bg(no_wait=true, () => session.read_loop())
-      group.spawn_bg(no_wait=true, () => {
-        for ;; {
-          let wait = match session.timers.action(@async.now()) {
-            WaitUntil(at) => at - @async.now()
-            _ => 0L
+      ignore(
+        @timing.within(clock, flush_milliseconds, () => {
+          writer.wait()
+          while session.in_message {
+            session.message_end.get()
           }
-          let wait = match session.draining {
-            Some(limit) if limit - @async.now() < wait => limit - @async.now()
-            _ => wait
-          }
-          @async.sleep(
-            if wait < 5L {
-              5
-            } else if wait > 250L {
-              250
-            } else {
-              wait.to_int()
-            },
-          )
-          put_now(connection.events, Tick)
-        }
-      })
-      let main = group.spawn(no_wait=true, allow_failure=true, () => {
-        session.run()
-      })
-      let aborted = Ref(false)
-      connection.abort.val = why => {
-        session.set_cause(why)
-        aborted.val = true
-        main.cancel()
-      }
-      main.wait() catch {
-        _ => ()
-      }
-      connection.abort.val = _ => ()
-      for _, call in session.running {
-        call.task.cancel()
-      }
-      for _, reply in session.client_calls {
-        put_now(reply, Lost)
-      }
-      cause.val = session.cause.unwrap_or(ClosedByServer)
-      cancelled.val = session.cancelled
-      if !aborted.val {
-        // Let the writer send the last messages, and then end the WebSocket.
-        session.outbox.close()
-        ignore(
-          @async.with_timeout_opt(flush_milliseconds, () => {
-            writer.wait()
-            ws.send_close()
-          }) catch {
-            _ => None
-          },
-        )
-      }
-      group.return_immediately()
-    })
-  }
-  let failure = try {
-    run()
-    None
-  } catch {
-    error => Some(error)
-  }
-  if connection.accepted.val {
-    @async.protect_from_cancel(() => {
-      (service.disconnected)(connection, cause.val) catch {
-        _ => ()
-      }
-    })
-  }
-  if failure is Some(error) && @async.is_being_cancelled() {
-    raise error
-  }
-  { cancelled: cancelled.val, }
+          ws.send_close()
+          reader.wait()
+        }) catch {
+          _ => None
+        },
+      )
+    }
+    group.return_immediately()
+  })
 }

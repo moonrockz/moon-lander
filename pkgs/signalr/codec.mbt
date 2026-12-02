@@ -39,6 +39,9 @@ pub suberror CodecError {
   UnknownEnumValue(path~ : Path, value~ : String)
   /// The text at `path` is not valid in the form `format`.
   InvalidText(path~ : Path, format~ : TextFormat, text~ : String)
+  /// The value inside an `option` at `path` encodes as null, which a decode would
+  /// read as `None`.
+  NullInOption(path~ : Path)
   /// The smart constructor of a domain type rejected the value at `path` with
   /// the error `cause`.
   Rejected(path~ : Path, cause~ : Error)
@@ -59,6 +62,7 @@ pub fn CodecError::path(self : CodecError) -> Path {
     | NotFinite(path~, ..)
     | UnknownEnumValue(path~, ..)
     | InvalidText(path~, ..)
+    | NullInOption(path~)
     | Rejected(path~, ..) => path
   }
 }
@@ -88,6 +92,8 @@ pub fn CodecError::message(self : CodecError) -> String {
       }
       "\{path}: \{text.escape()} is not valid \{form} text"
     }
+    NullInOption(path~) =>
+      "\{path}: a value that encodes as null cannot be inside an option"
     Rejected(path~, cause~) => "\{path}: \{cause}"
   }
 }

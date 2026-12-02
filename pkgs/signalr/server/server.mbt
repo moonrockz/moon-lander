@@ -23,27 +23,27 @@ pub struct Server {
   priv entropy : Entropy
   priv http : @http.Server
   priv negotiations : Ref[Negotiations]
-  priv sessions : Map[Int32, @aqueue.Queue[SessionEvent]]
-  priv ends : @aqueue.Queue[SessionEnd]
+  priv sessions : Map[Int32, Connection]
+  priv room : @async.Semaphore
   priv next_session : Ref[Int32]
   priv stopping : Ref[Bool]
 }
 
 ///|
-/// Bind a server for `service` to `address`, for example `127.0.0.1:5000`.
-/// Port 0 binds a free port; `address` of the result gives it. A bind that the
-/// platform or a Moonrun policy refuses raises `BindFailed` with the address.
+/// Bind a server for `service` to `address`. For port 0, `Server::address` gives
+/// the port that the platform chose. A bind that the platform or a Moonrun policy
+/// refuses raises `BindFailed` with the address. A source with no random bytes
+/// raises `NoEntropy`.
 pub async fn Server::bind(
-  address : String,
+  address : BindAddress,
   options : ServerOptions,
   service : HubService,
   entropy~ : Entropy = Entropy::platform(),
 ) -> Server raise ServerError {
-  let addr = @socket.Addr::parse(address) catch {
-    error => raise BindFailed(address~, detail=error.to_string())
-  }
-  let http = @http.Server(addr, reuse_addr=true) catch {
-    error => raise BindFailed(address~, detail=error.to_string())
+  ignore(entropy.identifier())
+  let http = @http.Server(address.addr, reuse_addr=true) catch {
+    error =>
+      raise BindFailed(address=address.to_string(), detail=error.to_string())
   }
   {
     options,
@@ -52,7 +52,7 @@ pub async fn Server::bind(
     http,
     negotiations: Ref(Negotiations::new(options.negotiate_timeout)),
     sessions: Map([]),
-    ends: @aqueue.Queue(kind=Unbounded),
+    room: @async.Semaphore(options.max_connections.to_int()),
     next_session: Ref(0),
     stopping: Ref(false),
   }
@@ -175,13 +175,81 @@ async fn Server::access(self : Server, request : @http.RequestHeader) -> Access 
 }
 
 ///|
-/// Serve requests until `stop` ends the server.
+/// The time between two tries after a failed accept.
+let accept_retry_milliseconds : Int64 = 100L
+
+///|
+/// The time with no new connection after which the server gives up.
+let accept_limit_milliseconds : Int64 = 60000L
+
+///|
+/// Serve requests until `stop` ends the server. A failed accept, for example
+/// because the process has no free file descriptor, goes to the listener of the
+/// options, and the server tries again: the open connections stay. When each
+/// accept fails for a minute, `run` raises `AcceptFailed`.
 pub async fn Server::run(self : Server) -> Unit {
-  self.http.run_forever(allow_failure=true, (request, conn) => {
-    self.handle(request, conn)
-  }) catch {
-    _ => ()
+  let clock = self.options.clock
+  @async.with_task_group(group => {
+    let mut failing_since : Int64? = None
+    for ;; {
+      self.room.acquire()
+      let conn = self.http.accept() catch {
+        error => {
+          self.room.release()
+          if self.stopping.val {
+            break
+          }
+          if @async.is_being_cancelled() {
+            raise error
+          }
+          let now = clock.now()
+          let since = failing_since.unwrap_or(now)
+          if failing_since is None {
+            (self.options.on_event)(AcceptFailed(error.to_string()))
+          }
+          failing_since = Some(since)
+          guard now - since < accept_limit_milliseconds else {
+            raise ServerError::AcceptFailed(detail=error.to_string())
+          }
+          clock.sleep_until(now + accept_retry_milliseconds)
+          continue
+        }
+      }
+      failing_since = None
+      group.spawn_bg(no_wait=true, allow_failure=true, () => {
+        defer self.room.release()
+        defer conn.close()
+        self.serve_connection(conn)
+      })
+    }
+    group.return_immediately()
+  })
+}
+
+///|
+/// Handle the requests of one TCP connection. A client that sends no complete
+/// request in the handshake timeout loses the connection.
+async fn Server::serve_connection(
+  self : Server,
+  conn : @http.ServerConnection,
+) -> Unit {
+  let limit = self.options.handshake_timeout.to_milliseconds()
+  for ;; {
+    guard @timing.within(self.options.clock, limit, () => conn.read_request())
+      is Some(request) else {
+      return
+    }
+    guard self.handle(request, conn) is KeepOpen else { return }
   }
+}
+
+///|
+/// What follows a request.
+priv enum AfterRequest {
+  /// The TCP connection can carry one more request.
+  KeepOpen
+  /// The TCP connection was a WebSocket, which ended.
+  Ended
 }
 
 ///|
@@ -189,35 +257,44 @@ async fn Server::handle(
   self : Server,
   request : @http.RequestHeader,
   conn : @http.ServerConnection,
-) -> Unit {
-  let stopping = () => self.respond(request, conn, 503, "Service Unavailable")
+) -> AfterRequest {
+  let reply = async fn(code : Int32, reason : String) -> AfterRequest {
+    self.respond(request, conn, code, reason)
+    KeepOpen
+  }
   match route(self.options.endpoint, request.meth, request.path) {
-    NotFound => self.respond(request, conn, 404, "Not Found")
-    MethodNotAllowed => self.respond(request, conn, 405, "Method Not Allowed")
+    NotFound => reply(404, "Not Found")
+    MethodNotAllowed => reply(405, "Method Not Allowed")
     Negotiate(version) => {
-      guard !self.stopping.val else { return stopping() }
+      guard !self.stopping.val else { return reply(503, "Service Unavailable") }
       match self.access(request) {
-        Denied(code~, reason~) => self.respond(request, conn, code, reason)
+        Denied(code~, reason~) => reply(code, reason)
         Granted(identity) => {
-          let connection = self.entropy.connection(version)
-          let now = @async.now()
+          let connection = self.entropy.connection(version) catch {
+            _ => return reply(500, "Internal Server Error")
+          }
+          let now = self.options.clock.now()
           self.negotiations.val = self.negotiations.val
             .expire(now)
             .add(connection, identity, now)
           let response : @signalr.NegotiateResponse = Connection(connection)
           self.respond(request, conn, 200, "OK", body=response.to_json_text())
+          KeepOpen
         }
       }
     }
     Connect(id) => {
       let upgrade = header(request, "Upgrade").map(text => text.to_lower())
       guard upgrade == Some("websocket") else {
-        return self.respond(request, conn, 400, "Bad Request")
+        return reply(400, "Bad Request")
       }
-      guard !self.stopping.val else { return stopping() }
+      guard !self.stopping.val else { return reply(503, "Service Unavailable") }
       match id {
         Some(key) => {
-          let (next, lookup) = self.negotiations.val.attach(key, @async.now())
+          let (next, lookup) = self.negotiations.val.attach(
+            key,
+            self.options.clock.now(),
+          )
           self.negotiations.val = next
           match lookup {
             Found(connection, identity) => {
@@ -226,21 +303,20 @@ async fn Server::handle(
               }
               self.serve(request, conn, connection.connection_id, identity)
             }
-            NotFound => self.respond(request, conn, 404, "Not Found")
-            InUse => self.respond(request, conn, 409, "Conflict")
+            NotFound => reply(404, "Not Found")
+            InUse => reply(409, "Conflict")
           }
         }
         None =>
           // A client that skips negotiation.
           match self.access(request) {
-            Denied(code~, reason~) => self.respond(request, conn, code, reason)
-            Granted(identity) =>
-              self.serve(
-                request,
-                conn,
-                self.entropy.connection(0).connection_id,
-                identity,
-              )
+            Denied(code~, reason~) => reply(code, reason)
+            Granted(identity) => {
+              let connection = self.entropy.connection(Version0) catch {
+                _ => return reply(500, "Internal Server Error")
+              }
+              self.serve(request, conn, connection.connection_id, identity)
+            }
           }
       }
     }
@@ -255,23 +331,21 @@ async fn Server::serve(
   conn : @http.ServerConnection,
   id : @signalr.ConnectionId,
   identity : @signalr.Identity,
-) -> Unit {
+) -> AfterRequest {
   let ws = @websocket.Conn::from_http_server(request, conn)
   self.replied(request, 101)
   let number = self.next_session.val
   self.next_session.val += 1
   let connection = Connection::new(id, identity, self.options.outgoing_messages)
-  self.sessions[number] = connection.events
   if self.stopping.val {
     // The stop began while the WebSocket opened.
-    put_now(connection.events, Drain(@async.now()))
+    connection.drain_at.val = Some(self.options.clock.now())
+    put_now(connection.events, Drain)
   }
-  let end = Ref({ cancelled: 0, })
-  defer {
-    self.sessions.remove(number)
-    put_now(self.ends, end.val)
-  }
-  end.val = run_session(ws, connection, self.options, self.service)
+  self.sessions[number] = connection
+  defer self.sessions.remove(number)
+  run_session(ws, connection, self.options, self.service)
+  Ended
 }
 
 ///|
@@ -279,27 +353,24 @@ async fn Server::serve(
 /// wait for the open calls until `drain_limit`, then send a Close message to
 /// each connection and end it. Gives the number of connections and of the calls
 /// that the drain cancelled.
+///
+/// A client that reads nothing cannot hold the stop: after the limit, a connection
+/// ends in about a second. Then its disconnect handler runs, for at most 5 seconds.
 pub async fn Server::stop(
   self : Server,
   drain_limit~ : @signalr.TimeLimit = @signalr.TimeLimit::default_drain(),
 ) -> DrainReport {
   self.stopping.val = true
-  let at = @async.now() + drain_limit.to_milliseconds()
-  let open = self.sessions.length()
-  // Drop the ends of sessions that ended before the stop.
-  while (self.ends.try_get() catch { _ => None }) is Some(_) {
-
-  }
-  for _, events in self.sessions {
-    events.put(Drain(at)) catch {
-      _ => ()
-    }
+  let at = self.options.clock.now() + drain_limit.to_milliseconds()
+  let open = self.sessions.values().collect()
+  for connection in open {
+    connection.drain_at.val = Some(at)
+    put_now(connection.events, Drain)
   }
   let mut cancelled = 0
-  for _ in 0..<open {
-    let end = self.ends.get() catch { _ => break }
-    cancelled += end.cancelled
+  for connection in open {
+    cancelled += connection.done.get().cancelled
   }
   self.http.close()
-  { connections: open, cancelled, }
+  { connections: open.length(), cancelled, }
 }

@@ -93,15 +93,31 @@ pub fn AvailableTransport::websockets() -> AvailableTransport {
 }
 
 ///|
-/// The negotiate version and the connection token that it gives. Version 0 has
-/// no connection token; a client then connects with the connection ID. Version
-/// 1 and later have a token that is separate from the connection ID.
+/// A version of the negotiate request that the protocol defines.
+#derive(Eq, Debug)
+pub(all) enum NegotiateVersion {
+  /// The connection ID also opens the transport.
+  Version0
+  /// A private connection token opens the transport.
+  Version1
+}
+
+///|
+pub extend NegotiateVersion with Eq::{equal, not_equal}
+
+///|
+pub extend NegotiateVersion with @debug.Debug::{to_repr}
+
+///|
+/// The connection token that a negotiate version gives. Version 0 has no token; a
+/// client then connects with the connection ID. The token of version 1 is
+/// separate from the connection ID.
 #derive(Eq, Debug)
 pub(all) enum NegotiatedToken {
   /// Negotiate version 0: no token.
   Version0
-  /// Negotiate version 1 or later, with the private token.
-  Token(version~ : Int32, token~ : ConnectionToken)
+  /// Negotiate version 1, with the private token.
+  Version1(ConnectionToken)
 }
 
 ///|
@@ -130,10 +146,10 @@ pub extend NegotiatedConnection with @debug.Debug::{to_repr}
 /// The negotiate version of the connection.
 pub fn NegotiatedConnection::negotiate_version(
   self : NegotiatedConnection,
-) -> Int32 {
+) -> NegotiateVersion {
   match self.token {
-    Version0 => 0
-    Token(version~, ..) => version
+    Version0 => Version0
+    Version1(_) => Version1
   }
 }
 
@@ -145,7 +161,7 @@ pub fn NegotiatedConnection::transport_id(
 ) -> String {
   match self.token {
     Version0 => self.connection_id.to_string()
-    Token(token~, ..) => token.expose()
+    Version1(token) => token.expose()
   }
 }
 
@@ -262,7 +278,7 @@ pub fn NegotiateResponse::parse(
     let token = ConnectionToken::parse(token_text) catch {
       error => raise BadIdentifier(field="connectionToken", error~)
     }
-    Token(version~, token~)
+    Version1(token)
   }
   Connection({ connection_id, token, transports: transports_field(object), })
 }
@@ -274,12 +290,16 @@ pub fn NegotiateResponse::to_json_text(self : NegotiateResponse) -> String {
   match self {
     Connection(connection) => {
       object["negotiateVersion"] = Json::number(
-        connection.negotiate_version().to_double(),
+        if connection.token is Version0 {
+          0
+        } else {
+          1
+        },
       )
       object["connectionId"] = Json::string(
         connection.connection_id.to_string(),
       )
-      if connection.token is Token(token~, ..) {
+      if connection.token is Version1(token) {
         object["connectionToken"] = Json::string(token.expose())
       }
       object["availableTransports"] = Json::array(

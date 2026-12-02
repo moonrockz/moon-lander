@@ -3,6 +3,7 @@
 /// disconnect causes.
 fn behavior_service(
   causes : Array[@signalr.DisconnectCause],
+  started? : @async.Queue[Unit],
 ) -> @server.HubService raise {
   let names = ["fail", "hub", "slow", "forever"]
   let mut contract = @signalr.HubContract::new(@signalr.HubName::parse("test"))
@@ -18,6 +19,9 @@ fn behavior_service(
   @server.HubService::new(
     contract,
     invoke=(_, call) => {
+      if started is Some(started) {
+        started.put(())
+      }
       match call.target.to_string() {
         "fail" => fail("secret detail")
         "hub" => raise @signalr.HubError("visible text")
@@ -50,38 +54,45 @@ fn invocation(id : String, target : String) -> String {
 }
 
 ///|
-async test "a silent client gets Pings and then a close with a timeout cause" {
+async test "an idle connection gets one Ping, and a silent client is closed" {
   let causes = []
+  let time = ManualClock::new()
   let options = @server.ServerOptions::new(
     @signalr.EndpointPath::parse("/test"),
-    keep_alive=@signalr.TimeLimit::milliseconds(100L),
-    client_timeout=@signalr.TimeLimit::milliseconds(450L),
+    clock=time.clock(),
   )
   with_server(options~, service=behavior_service(causes), (address, _) => {
     let ws = connect_test(address)
+    time.advance(15000L)
     assert_eq(next_text(ws), "{\"type\":6}\u{1E}")
-    let mut last = ""
-    while !last.contains("\"type\":7") {
-      last = next_text(ws)
-    }
-    assert_true(last.contains("timeout"))
-    @async.sleep(50)
-    assert_true(causes.contains(TimedOut))
+    time.advance(15250L)
+    let close = next_text(ws)
+    assert_true(close.contains("Client timeout elapsed"), msg=close)
     ws.close()
+    while causes.is_empty() {
+      @async.sleep(1)
+    }
+    assert_eq(causes, [TimedOut])
   })
 }
 
 ///|
-async test "no handshake in the handshake timeout ends the WebSocket" {
+async test "no handshake in 15 seconds ends the WebSocket" {
   let causes = []
+  let time = ManualClock::new()
   let options = @server.ServerOptions::new(
     @signalr.EndpointPath::parse("/test"),
-    handshake_timeout=@signalr.TimeLimit::milliseconds(100L),
+    clock=time.clock(),
   )
   with_server(options~, service=behavior_service(causes), (address, _) => {
     let ws = @websocket.Conn::connect("ws://\{address}/test")
+    // The server has the WebSocket before the clock moves.
+    @async.sleep(20)
+    time.advance(15250L)
     let ended = try {
-      ignore(ws.recv())
+      for ;; {
+        ignore(ws.recv().read_all())
+      }
       false
     } catch {
       _ => true
@@ -90,6 +101,36 @@ async test "no handshake in the handshake timeout ends the WebSocket" {
     // The hub never had the connection.
     assert_eq(causes, [])
     ws.close()
+  })
+}
+
+///|
+async test "a TCP connection with no request ends" {
+  let time = ManualClock::new()
+  let options = @server.ServerOptions::new(
+    @signalr.EndpointPath::parse("/test"),
+    max_connections=@signalr.CountLimit::of(1),
+    clock=time.clock(),
+  )
+  with_server(options~, service=behavior_service([]), (address, _) => {
+    let idle = @socket.Tcp::connect(@socket.Addr::parse(address))
+    @async.sleep(20)
+    @async.with_task_group(group => {
+      // The only place is taken until the idle connection ends.
+      let next = group.spawn(() => {
+        let (response, _) = @http.request_text(
+          Post,
+          "http://\{address}/test/negotiate",
+          "",
+        )
+        response.code
+      })
+      @async.sleep(20)
+      assert_true(next.try_wait() is None)
+      time.advance(15250L)
+      assert_eq(next.wait(), 200)
+    })
+    idle.close()
   })
 }
 
@@ -123,16 +164,17 @@ async test "unexpected errors are generic unless detailed errors are on" {
 ///|
 async test "a stop waits for an open invocation and then sends Close" {
   let causes = []
+  let started : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
   let server = @server.Server::bind(
-    "127.0.0.1:0",
+    @server.BindAddress::parse("127.0.0.1:0"),
     @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
-    behavior_service(causes),
+    behavior_service(causes, started~),
   )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
     let ws = connect_test(server.address())
     ws.send_text(invocation("1", "slow"))
-    @async.sleep(20)
+    started.get()
     let report = server.stop(drain_limit=@signalr.TimeLimit::seconds(2))
     assert_eq(report, { connections: 1, cancelled: 0, })
     assert_eq(next_text(ws), "{\"type\":3,\"invocationId\":\"1\"}\u{1E}")
@@ -145,16 +187,17 @@ async test "a stop waits for an open invocation and then sends Close" {
 
 ///|
 async test "the drain time limit cancels an invocation and reports it" {
+  let started : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
   let server = @server.Server::bind(
-    "127.0.0.1:0",
+    @server.BindAddress::parse("127.0.0.1:0"),
     @server.ServerOptions::new(@signalr.EndpointPath::parse("/test")),
-    behavior_service([]),
+    behavior_service([], started~),
   )
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => server.run())
     let ws = connect_test(server.address())
     ws.send_text(invocation("1", "forever"))
-    @async.sleep(20)
+    started.get()
     let report = server.stop(drain_limit=@signalr.TimeLimit::milliseconds(150L))
     assert_eq(report, { connections: 1, cancelled: 1, })
     assert_eq(next_text(ws), "{\"type\":7,\"allowReconnect\":true}\u{1E}")

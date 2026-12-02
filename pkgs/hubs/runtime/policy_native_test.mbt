@@ -33,10 +33,16 @@ async test "a refused method and a refused connection, from the Moon-Lander clie
         !(identity.user_id() is Some(user) && user.to_string() == "eve")
       },
     )
-    let server = @server.Server::bind("127.0.0.1:0", options, running.service())
-    let url = "http://\{server.address()}/test"
+    let server = @server.Server::bind(
+      @server.BindAddress::parse("127.0.0.1:0"),
+      options,
+      running.service(),
+    )
+    let url = @client.HubUrl::parse("http://\{server.address()}/test")
     let token = (user : String) => {
-      @client.ClientOptions::new(access_token=() => Some(user))
+      @client.ClientOptions::new(access_token=() => {
+        Some(@signalr.AccessToken::parse(user))
+      })
     }
     @async.with_task_group(group => {
       group.spawn_bg(no_wait=true, () => server.run())

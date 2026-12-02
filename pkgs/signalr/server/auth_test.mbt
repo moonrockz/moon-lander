@@ -86,12 +86,14 @@ async test "a refused token gives 401, a refused identity 403, and a failure 500
 ///|
 async test "the identity of the negotiate request stays with the connection" {
   let users = []
+  let seen : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
   let add = add_method()
   let contract = @signalr.HubContract::new(@signalr.HubName::parse("calc")).server(
     add,
   )
   let service = @server.HubService::new(contract, invoke=(_, _) => None, connected=connection => {
     users.push(connection.identity().user_id().map(user => user.to_string()))
+    seen.put(())
   })
   let events = []
   with_server(options=auth_options([], events), service~, (address, _) => {
@@ -111,7 +113,8 @@ async test "the identity of the negotiate request stays with the connection" {
       let ws = @websocket.Conn::connect("ws://\{address}\{url}")
       ws.send_text(@signalr.HandshakeRequest::json().to_frame())
       ignore(next_text(ws))
-      @async.sleep(20)
+      // The connect handler has the identity.
+      seen.get()
       ws.close()
     }
     // No event holds the connection token.

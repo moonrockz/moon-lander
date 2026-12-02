@@ -3,16 +3,33 @@ test "routes of the hub endpoint" {
   let endpoint = @signalr.EndpointPath::parse("/chat")
   assert_eq(
     @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=1"),
-    Negotiate(1),
+    Negotiate(Version1),
   )
   assert_eq(
     @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=2"),
-    Negotiate(1),
+    Negotiate(Version1),
   )
-  assert_eq(@server.route(endpoint, Post, "/chat/negotiate"), Negotiate(0))
+  assert_eq(
+    @server.route(endpoint, Post, "/chat/negotiate"),
+    Negotiate(Version0),
+  )
   assert_eq(
     @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=x"),
-    Negotiate(0),
+    Negotiate(Version0),
+  )
+  for text in ["0", "00", "", "-1", "1x"] {
+    assert_eq(
+      @server.route(endpoint, Post, "/chat/negotiate?negotiateVersion=\{text}"),
+      Negotiate(Version0),
+    )
+  }
+  assert_eq(
+    @server.route(
+      endpoint,
+      Post,
+      "/chat/negotiate?negotiateVersion=99999999999999999999",
+    ),
+    Negotiate(Version1),
   )
   assert_eq(@server.route(endpoint, Get, "/chat/negotiate"), MethodNotAllowed)
   assert_eq(@server.route(endpoint, Post, "/news/negotiate"), NotFound)
@@ -34,7 +51,7 @@ test "negotiated connections are found by token, or by connection ID for version
   let ana = @signalr.Identity::user(@signalr.UserId::parse("ana"))
   let v1 : @signalr.NegotiatedConnection = {
     connection_id: @signalr.ConnectionId::parse("c1"),
-    token: Token(version=1, token=@signalr.ConnectionToken::parse("t1")),
+    token: Version1(@signalr.ConnectionToken::parse("t1")),
     transports: ReadOnlyArray::from_array([]),
   }
   let v0 : @signalr.NegotiatedConnection = {
@@ -62,7 +79,7 @@ test "a negotiated connection expires after the negotiate timeout" {
   let nobody = @signalr.Identity::anonymous()
   let connection : @signalr.NegotiatedConnection = {
     connection_id: @signalr.ConnectionId::parse("c1"),
-    token: Token(version=1, token=@signalr.ConnectionToken::parse("t1")),
+    token: Version1(@signalr.ConnectionToken::parse("t1")),
     transports: ReadOnlyArray::from_array([]),
   }
   let registry = @server.Negotiations::new(@signalr.TimeLimit::seconds(15)).add(

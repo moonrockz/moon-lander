@@ -3,7 +3,7 @@
 async fn main {
   let contract = @signalr.HubContract::new(@signalr.HubName::parse("empty"))
   let server = @server.Server::bind(
-    "127.0.0.1:0",
+    @server.BindAddress::parse("127.0.0.1:0"),
     @server.ServerOptions::new(@signalr.EndpointPath::parse("/empty")),
     @server.HubService::new(contract, invoke=(_, _) => None),
   )

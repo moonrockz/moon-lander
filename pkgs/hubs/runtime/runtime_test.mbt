@@ -96,6 +96,9 @@ fn test_hub(log : Array[String]) -> @hubs.Hub raise {
     log.push(
       match cause {
         ClientClosed(_) => "client closed"
+        ProtocolViolation(_) => "protocol error"
+        SlowClient => "slow client"
+        TimedOut => "timeout"
         TransportError(_) => "transport"
         ServerStopped => "server stopped"
         _ => "other"
@@ -122,7 +125,11 @@ async fn with_hub(
         }
       },
     )
-    let server = @server.Server::bind("127.0.0.1:0", options, running.service())
+    let server = @server.Server::bind(
+      @server.BindAddress::parse("127.0.0.1:0"),
+      options,
+      running.service(),
+    )
     @async.with_task_group(tasks => {
       tasks.spawn_bg(no_wait=true, () => server.run())
       body(server.address(), running, server)
@@ -341,4 +348,47 @@ async test "the life of a connection, and a connection that the hub refuses" {
     assert_eq(log, ["connected bob", "ready", "server stopped"])
     last.close()
   })
+}
+
+///|
+async test "the hub gets the cause of a protocol error" {
+  let log = []
+  with_hub(log, (address, _, _) => {
+    let ws = open(address, "")
+    ws.send_text("{\"type\":9}\u{1E}")
+    assert_true(next_text(ws).contains("not supported"))
+    ws.close()
+    while log.length() < 3 {
+      @async.sleep(1)
+    }
+  })
+  assert_eq(log, ["connected -", "ready", "protocol error"])
+}
+
+///|
+async test "a send to all ends only the client that does not read" {
+  let log = []
+  with_hub(log, (address, running, _) => {
+    let slow = open(address, "")
+    let healthy = open(address, "")
+    let text = "x".repeat(100000)
+    let mut sent = 0
+    while !log.contains("slow client") {
+      assert_true(sent < 2000)
+      for _ in 0..<10 {
+        running.clients().all().send(note, text)
+        sent += 1
+      }
+      running.clients().all().send(note, "end")
+      assert_eq(notes(healthy).length(), 10)
+    }
+    while running.connection_count() > 1 {
+      @async.sleep(1)
+    }
+    // The healthy client still works.
+    invoke(healthy, "misc", "log", "still here")
+    slow.close()
+    healthy.close()
+  })
+  assert_true(log.contains("still here"))
 }

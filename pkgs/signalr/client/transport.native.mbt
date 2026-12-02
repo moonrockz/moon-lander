@@ -5,10 +5,13 @@ fn token_in_query() -> Bool {
 }
 
 ///|
-async fn open_transport(url : String, access_token : String?) -> Transport {
+async fn open_transport(
+  url : String,
+  access_token : @signalr.AccessToken?,
+) -> Transport {
   let headers : Map[@http.CaseInsensitiveString, String] = Map([])
   if access_token is Some(token) {
-    headers[@http.CaseInsensitiveString("Authorization")] = "Bearer \{token}"
+    headers[@http.CaseInsensitiveString("Authorization")] = "Bearer \{token.expose()}"
   }
   let ws = @websocket.Conn::connect(url, headers~) catch {
     @websocket.WebSocketError::HandshakeRejected(_, response) =>
@@ -17,6 +20,7 @@ async fn open_transport(url : String, access_token : String?) -> Transport {
       )
     error => raise error
   }
+  let closed = Ref(false)
   {
     send: text => ws.send_text(text),
     receive: () => {
@@ -28,6 +32,12 @@ async fn open_transport(url : String, access_token : String?) -> Transport {
         error => raise error
       }
     },
-    close: () => ws.close(),
+    finish: () => ws.send_close(),
+    close: () => {
+      if !closed.val {
+        closed.val = true
+        ws.close()
+      }
+    },
   }
 }

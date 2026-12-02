@@ -3,8 +3,9 @@
 #derive(Eq, Debug)
 pub(all) enum Route {
   /// `POST {endpoint}/negotiate` with the negotiate version that the server
-  /// answers with: 0 when the request gives none, else at most 1.
-  Negotiate(Int32)
+  /// answers with: version 0 when the request gives none, and version 1 for each
+  /// later version.
+  Negotiate(@signalr.NegotiateVersion)
   /// A request at `{endpoint}`, with the `id` query value when it has one.
   Connect(String?)
   /// Another path.
@@ -58,13 +59,10 @@ pub fn route(
   let (path, query) = split_target(target)
   if path == endpoint.negotiate() {
     guard method_ is Post else { return MethodNotAllowed }
-    let version = match query.get("negotiateVersion") {
-      None => 0
-      Some(text) =>
-        match (Some(small_int(text)) catch { _ => None }) {
-          Some(n) if n >= 1 => 1
-          _ => 0
-        }
+    let version : @signalr.NegotiateVersion = match
+      query.get("negotiateVersion") {
+      None => Version0
+      Some(text) => if is_positive(text) { Version1 } else { Version0 }
     }
     return Negotiate(version)
   }
@@ -75,15 +73,8 @@ pub fn route(
 }
 
 ///|
-/// Parse a decimal integer with no sign.
-fn small_int(text : String) -> Int32 raise {
-  guard !text.is_empty() && text.length() <= 9 else {
-    fail("not a small integer")
-  }
-  let mut value = 0
-  for char in text {
-    guard char >= '0' && char <= '9' else { fail("not a digit") }
-    value = value * 10 + (char.to_int() - '0'.to_int())
-  }
-  value
+/// True for decimal digits that are not all zero.
+fn is_positive(text : String) -> Bool {
+  text.iter().all(char => char >= '0' && char <= '9') &&
+  text.iter().any(char => char != '0')
 }

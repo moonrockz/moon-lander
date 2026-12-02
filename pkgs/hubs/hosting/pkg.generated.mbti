@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn[S] hub_service(@moon-lander-hosting.HostBuilder[S], HubScope, &@moon-lander-hosting.IntoServiceName, String, @server.ServerOptions, @moon-lander-hubs.Hub, drain_limit? : @signalr.TimeLimit, logger? : &@moon-lander-logging.Logger, started? : (HostedHub) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+pub fn[S] hub_service(@moon-lander-hosting.HostBuilder[S], HubScope, &@moon-lander-hosting.IntoServiceName, @server.BindAddress, @server.ServerOptions, @moon-lander-hubs.Hub, drain_limit? : @signalr.TimeLimit, logger? : &@moon-lander-logging.Logger, started? : (HostedHub) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
 
 pub async fn[X] with_hubs(async (HubScope) -> X) -> X
 

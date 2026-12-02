@@ -9,7 +9,7 @@ test "read a version 1 negotiate response" {
   guard response is Connection(connection) else {
     fail("expected a connection")
   }
-  assert_eq(connection.negotiate_version(), 1)
+  assert_eq(connection.negotiate_version(), Version1)
   assert_eq(connection.connection_id.to_string(), "abc")
   assert_eq(connection.transport_id(), "tok123")
   assert_eq(connection.transports.length(), 1)
@@ -57,7 +57,7 @@ test "version 0 has no token and connects with the connection ID" {
   guard response is Connection(connection) else {
     fail("expected a connection")
   }
-  assert_eq(connection.negotiate_version(), 0)
+  assert_eq(connection.negotiate_version(), Version0)
   assert_eq(connection.token, Version0)
   assert_eq(connection.transport_id(), "abc")
   // Version 1 needs a token.
@@ -89,7 +89,7 @@ test "the debug view of a negotiate result hides the token" {
 test "a server writes the negotiate response" {
   let connection : @signalr.NegotiatedConnection = {
     connection_id: @signalr.ConnectionId::parse("id1"),
-    token: Token(version=1, token=@signalr.ConnectionToken::parse("tok1")),
+    token: Version1(@signalr.ConnectionToken::parse("tok1")),
     transports: ReadOnlyArray::from_array([
       @signalr.AvailableTransport::websockets(),
     ]),
@@ -119,4 +119,15 @@ test "an access token is redacted" {
   }
   assert_false(error.contains("bad token"))
   assert_true(error.contains("[REDACTED]"))
+}
+
+///|
+test "a response of a later negotiate version reads as version 1" {
+  let response = @signalr.NegotiateResponse::parse(
+    "{\"negotiateVersion\":3,\"connectionId\":\"abc\",\"connectionToken\":\"t\"}",
+  )
+  guard response is Connection(connection) else {
+    fail("expected a connection")
+  }
+  assert_eq(connection.negotiate_version(), Version1)
 }

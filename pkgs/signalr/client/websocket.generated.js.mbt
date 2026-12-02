@@ -56,7 +56,7 @@ extern "js" fn websocket_adapter() -> WebSocketAdapter =
   #|    const server = versions?.node !== undefined || versions?.bun !== undefined;
   #|    return server && host.document === undefined ? 1 : 0;
   #|  }
-  #|  function open(url, token) {
+  #|  function open(url, token, signal) {
   #|    return new Promise((resolve, reject) => {
   #|      const ws = token === "" ? new WebSocket(url) : new WebSocket(url, {
   #|        headers: { Authorization: `Bearer ${token}` }
@@ -88,16 +88,23 @@ extern "js" fn websocket_adapter() -> WebSocketAdapter =
   #|        if (!opened)
   #|          reject(new Error("The WebSocket failed to open"));
   #|      };
+  #|      const abort = () => {
+  #|        ws.close();
+  #|        reject(new Error("The start of the WebSocket was cancelled"));
+  #|      };
+  #|      signal.addEventListener("abort", abort, { once: true });
   #|      ws.onopen = () => {
   #|        opened = true;
+  #|        signal.removeEventListener("abort", abort);
   #|        resolve({
-  #|          next: () => {
+  #|          next: (nextSignal) => {
   #|            if (queue.length > 0)
   #|              return Promise.resolve(1);
-  #|            if (closed)
+  #|            if (closed || nextSignal.aborted)
   #|              return Promise.resolve(0);
   #|            return new Promise((resolveNext) => {
   #|              waiter = resolveNext;
+  #|              nextSignal.addEventListener("abort", wake, { once: true });
   #|            });
   #|          },
   #|          take: () => queue.shift() ?? "",

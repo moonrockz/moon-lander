@@ -14,8 +14,8 @@ import {
 /// The check builds `tests/signalr-calc-server` for native and wasm and `tests/signalr-js-client`
 /// for js, and installs the pinned packages of `tests/signalr-js`. It runs
 /// `tests/signalr-js/smoke.mjs` in Node.js with `@microsoft/signalr` 11.x against two servers: the
-/// native program, and the wasm program under Moonrun with a policy that permits only its bind
-/// address. It then runs the one js client program in Node.js, Bun and Chromium against the native
+/// native program, and the wasm program under Moonrun with the policy of
+/// `pkgs/signalr/README.mbt.md`, which permits only its bind address. It then runs the one js client program in Node.js, Bun and Chromium against the native
 /// server, with an access token; the Chromium leg checks that the WebSocket URL holds the token in
 /// `access_token`. A failed leg exits nonzero and names the leg. The Chromium leg needs the browser
 /// of `mise run browsers:install`.
@@ -24,7 +24,7 @@ import {
 /// `moonx scripts/toolchain.mbtx scripts/check-signalr-smoke.mbtx`.
 
 ///|
-/// The bind address of the wasm server. The policy permits only this address.
+/// The bind address of the wasm server, as in the guide. The policy permits only this address.
 let wasm_address : String = "127.0.0.1:5187"
 
 ///|
@@ -55,16 +55,30 @@ async fn must(label : String, command : String, args : Array[String]) -> Unit {
 }
 
 ///|
-/// The policy text that permits a bind to `address` and nothing else.
-fn bind_only_policy(address : String) -> String {
-  "{ \"net\": { \"bind\": [\"\{address}\"] } }\n"
+/// The policy that the guide `pkgs/signalr/README.mbt.md` documents: its first JSON block after the
+/// heading of the Moonrun section.
+fn documented_policy(guide : String) -> String raise {
+  guard guide.find("### Under Moonrun with a policy") is Some(section) else {
+    fail("the guide has no section about the Moonrun policy")
+  }
+  let rest = guide[section:]
+  guard rest.find("```json\n") is Some(start) else {
+    fail("the section has no JSON block")
+  }
+  let block = rest[start + 8:]
+  guard block.find("```") is Some(end) else {
+    fail("the JSON block has no end")
+  }
+  block[:end].to_owned()
 }
 
 ///|
-test "the policy permits only the bind address" {
+test "the documented policy is the JSON block of its section" {
   assert_eq(
-    bind_only_policy("127.0.0.1:5187"),
-    "{ \"net\": { \"bind\": [\"127.0.0.1:5187\"] } }\n",
+    documented_policy(
+      "```json\n{\"other\":1}\n```\n### Under Moonrun with a policy\ntext\n```json\n{\"net\":{}}\n```\n",
+    ),
+    "{\"net\":{}}\n",
   )
 }
 
@@ -148,7 +162,15 @@ async fn main {
   let dir = @fs.tmpdir(prefix="signalr-smoke")
   defer @fs.rmdir(dir, recursive=true)
   let policy = "\{dir}/policy.json"
-  @fs.write_file(policy, bind_only_policy(wasm_address))
+  // The documented policy, with the documented address.
+  let documented = documented_policy(
+    @fs.read_file("pkgs/signalr/README.mbt.md").text(),
+  )
+  guard documented.contains("\"\{wasm_address}\"") else {
+    fail_with("The documented policy does not permit \{wasm_address}")
+    return
+  }
+  @fs.write_file(policy, documented)
   let stock = fn(address : String) -> ClientRun {
     {
       label: "@microsoft/signalr 11.x in Node.js",

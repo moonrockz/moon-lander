@@ -542,3 +542,15 @@ test "a wire value of two different enum cases is rejected" {
     assert_eq(names.decode(names.encode(priority)), priority)
   }
 }
+
+///|
+test "a value that encodes as null inside an option is an error, and not None" {
+  let nested = @signalr.option(@signalr.option(@signalr.int()))
+  assert_eq(nested.decode(nested.encode(Some(Some(3)))), Some(Some(3)))
+  assert_eq(nested.decode(nested.encode(None)), None)
+  let error = codec_error(() => ignore(nested.encode(Some(None))))
+  guard error is Some(NullInOption(path~)) else {
+    fail("expected NullInOption")
+  }
+  assert_eq(path.to_string(), "$")
+}

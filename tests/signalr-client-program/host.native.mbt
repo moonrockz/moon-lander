@@ -5,7 +5,7 @@ fn arguments() -> Array[String] {
 }
 
 ///|
-/// End the program with a failure.
-fn exit_failed() -> Unit {
-  @env.exit(1)
+/// End the program.
+fn exit(code : Int32) -> Unit {
+  @env.exit(code)
 }

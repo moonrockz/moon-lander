@@ -19,7 +19,7 @@ async fn main {
       |> @hubs_hosting.hub_service(
         hubs,
         "numbers",
-        "127.0.0.1:0",
+        @server.BindAddress::parse("127.0.0.1:0"),
         @server.ServerOptions::new(@signalr.EndpointPath::parse("/numbers")),
         hub,
         started=hosted => running.val = Some(hosted),

@@ -19,8 +19,8 @@ import {
 /// - clients: the Moon-Lander client on native, in Node.js and in Bun, the .NET client on .NET 10 and
 ///   .NET 11, and `@microsoft/signalr` 10.x and 11.x in Node.js and in Bun.
 ///
-/// Each pair gets a fresh server and runs every scenario that both sides support. Then the suite sends
-/// SIGINT and SIGTERM to the MoonBit hub program while a stock client is connected. The suite fails
+/// Each pair gets a fresh server and runs every scenario that both sides support. Then the suite runs the
+/// Moon-Lander client against a server that stops answering, and sends SIGINT and SIGTERM to the MoonBit hub program while a stock client is connected. The suite fails
 /// when a scenario fails or does not run, when a pair has no scenario, when a .NET fixture runs on
 /// another runtime, and when `global.json` and the mise pin name different SDKs. Each failure names
 /// the pair and the scenario.
@@ -485,6 +485,51 @@ async fn run_signal(
 }
 
 ///|
+/// Run the Moon-Lander client against a server that stops answering. No stock server does this. The
+/// js builds need it most, because a wait for a promise cannot be cancelled without an abort signal.
+async fn run_silent(client : ClientKind, port : Int32) -> Array[String] {
+  let label = "\{client.name()} -> silent server"
+  let expected = ["mute-server", "quiet-server", "cancel-silent-call"]
+  let found = []
+  @async.with_task_group(group => {
+    let server = @process.spawn(
+      group,
+      "node",
+      ["tests/signalr-js/silent-server.mjs", port.to_string()],
+      no_wait=true,
+    )
+    let origin = "http://127.0.0.1:\{port}"
+    if wait_ready("\{origin}/quiet") is None {
+      found.push("\{label}: the server did not start")
+    } else {
+      let (command, args) = client_command(client)
+      let (_, out, err) = @process.collect_output(
+        command,
+        [
+          ..args,
+          "\{origin}/quiet",
+          "\{origin}/mute",
+          "moon-lander",
+          "run-\{port}",
+          ..expected,
+        ],
+      )
+      for id in expected {
+        if !out.text().contains("pass \{id}") {
+          found.push("\{label}: \{id}: \{out.text()}\{err.text()}")
+        }
+      }
+    }
+    server.cancel()
+    group.return_immediately(())
+  })
+  if found.is_empty() {
+    println("✅ \{label}: \{expected.length()} scenarios")
+  }
+  found
+}
+
+///|
 /// The values after each `name` in `args`.
 fn option_values(args : Array[String], name : String) -> Array[String] {
   let found = []
@@ -556,6 +601,9 @@ async fn main {
     }
   })
   if only.is_empty() {
+    for i, client in [ClientKind::MoonNative, MoonJs("node"), MoonJs("bun")] {
+      found.append(run_silent(client, 5420 + i))
+    }
     // Moonrun ends the process by the signal itself (moonrun-host-driver).
     for
       i, leg in [

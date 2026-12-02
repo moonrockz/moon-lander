@@ -1,12 +1,18 @@
 ///|
-/// `None` as null and `Some(value)` as the value. A missing record property
+/// `None` as null and `Some(value)` as the value. A value that encodes as null,
+/// such as the `None` of a nested option, raises `NullInOption`, because a decode
+/// could not tell it from `None`. A missing record property
 /// decodes to `None`.
 pub fn[T] option(codec : Codec[T]) -> Codec[T?] {
   {
     encoder: (value, path) => {
       match value {
         None => Null
-        Some(inner) => (codec.encoder)(inner, path)
+        Some(inner) => {
+          let encoded = (codec.encoder)(inner, path)
+          guard !(encoded is Null) else { raise NullInOption(path~) }
+          encoded
+        }
       }
     },
     decoder: (value, path) => {

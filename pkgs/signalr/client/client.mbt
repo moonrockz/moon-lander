@@ -62,7 +62,7 @@ pub extend CloseInfo with @debug.Debug::{to_repr}
 ///|
 /// The options of a client connection.
 pub struct ClientOptions {
-  priv access_token : (async () -> String?)?
+  priv access_token : (async () -> @signalr.AccessToken?)?
   priv skip_negotiation : Bool
   priv peer : @signalr.PeerProfile
   priv keep_alive : @signalr.TimeLimit
@@ -71,14 +71,16 @@ pub struct ClientOptions {
   priv on_unknown_method : (@signalr.MethodName) -> Unit
   priv on_handler_error : (@signalr.MethodName, Error) -> Unit
   priv on_close : (CloseInfo) -> Unit
+  priv clock : @signalr.Clock
 }
 
 ///|
 /// Client options. `access_token` gives the token before each negotiate and
 /// each WebSocket start. `peer` decides the cancellation of calls with one
-/// result; the default is the safe choice, a .NET 10 server.
+/// result; the default is the safe choice, a .NET 10 server. Each time limit uses
+/// `clock`, which a test replaces.
 pub fn ClientOptions::new(
-  access_token? : async () -> String?,
+  access_token? : async () -> @signalr.AccessToken?,
   skip_negotiation~ : Bool = false,
   peer~ : @signalr.PeerProfile = DotNet10,
   keep_alive~ : @signalr.TimeLimit = @signalr.TimeLimit::default_keep_alive(),
@@ -87,6 +89,7 @@ pub fn ClientOptions::new(
   on_unknown_method~ : (@signalr.MethodName) -> Unit = _ => (),
   on_handler_error~ : (@signalr.MethodName, Error) -> Unit = (_, _) => (),
   on_close~ : (CloseInfo) -> Unit = _ => (),
+  clock~ : @signalr.Clock = @timing.system_clock(),
 ) -> ClientOptions {
   {
     access_token,
@@ -98,6 +101,7 @@ pub fn ClientOptions::new(
     on_unknown_method,
     on_handler_error,
     on_close,
+    clock,
   }
 }
 
@@ -131,6 +135,8 @@ priv struct Outbound {
   text : String
   /// The text is an upload item, which holds a place of `upload_room`.
   upload : Bool
+  /// The number of the `send` that waits until the text is written.
+  send : Int32?
 }
 
 ///|
@@ -156,6 +162,9 @@ pub struct HubConnection {
   priv handlers : Map[@signalr.MethodName, Handler]
   priv options : ClientOptions
   priv closed : Ref[CloseInfo?]
+  /// The calls of `send` that wait until their message is written.
+  priv sends : Map[Int32, @aqueue.Queue[Reply]]
+  priv next_send : Ref[Int32]
   priv connection_id : @signalr.ConnectionId?
   priv timers : Ref[@signalr.KeepAlive]
 }
@@ -163,7 +172,7 @@ pub struct HubConnection {
 ///|
 /// The access token that the program gives now. An error of the program's
 /// function ends the start, so a client never connects without its token.
-async fn token(options : ClientOptions) -> String? {
+async fn token(options : ClientOptions) -> @signalr.AccessToken? {
   match options.access_token {
     Some(get) => get()
     None => None
@@ -175,34 +184,34 @@ async fn token(options : ClientOptions) -> String? {
 /// connect to, the negotiated connection and the access token of the last
 /// redirect.
 async fn negotiate(
-  hub : String,
+  hub : HubUrl,
   options : ClientOptions,
-) -> (String, @signalr.NegotiatedConnection, String?) {
+) -> (HubUrl, @signalr.NegotiatedConnection, @signalr.AccessToken?) {
   let mut url = hub
-  let mut redirect_token : String? = None
+  let mut redirect_token : @signalr.AccessToken? = None
   for redirects = 0; ; redirects = redirects + 1 {
     guard redirects <= 100 else { raise TooManyRedirects }
     let bearer = match redirect_token {
-      Some(text) => Some(text)
+      Some(token) => Some(token)
       None => token(options)
     }
     let headers : Map[@http.CaseInsensitiveString, String] = Map([])
-    if bearer is Some(text) {
-      headers[@http.CaseInsensitiveString("Authorization")] = "Bearer \{text}"
+    if bearer is Some(token) {
+      headers[@http.CaseInsensitiveString("Authorization")] = "Bearer \{token.expose()}"
     }
     let (response, body) = @http.request_text(
       Post,
-      negotiate_url(url),
+      url.negotiate(),
       "",
       headers~,
     ) catch {
-      error => raise NegotiateFailed(error.to_string())
-    }
-    let text = body.text() catch {
-      error => raise NegotiateFailed(error.to_string())
+      error => raise NegotiateFailed(hide(error.to_string(), [], bearer))
     }
     guard response.code == 200 else {
       raise NegotiateFailed("HTTP \{response.code} \{response.reason}")
+    }
+    let text = body.text() catch {
+      error => raise NegotiateFailed(error.to_string())
     }
     let parsed = @signalr.NegotiateResponse::parse(text) catch {
       error => raise NegotiateFailed(error.message())
@@ -211,8 +220,10 @@ async fn negotiate(
       Connection(connection) => return (url, connection, redirect_token)
       Refused(error) => raise NegotiateFailed(error)
       Redirect(url=next, access_token~) => {
-        url = next
-        redirect_token = access_token.map(value => value.expose())
+        url = HubUrl::parse(next) catch {
+          error => raise NegotiateFailed("the server redirects: \{error}")
+        }
+        redirect_token = access_token
       }
     }
   }
@@ -254,19 +265,8 @@ async fn handshake(
 }
 
 ///|
-/// The limit as a timeout of `moonbitlang/core/async`.
-fn timeout_of(limit : @signalr.TimeLimit) -> Int32 {
-  let milliseconds = limit.to_milliseconds()
-  if milliseconds > 2147483647L {
-    2147483647
-  } else {
-    milliseconds.to_int()
-  }
-}
-
-///|
 /// The time that the Close message has to reach the server.
-let flush_milliseconds : Int32 = 1000
+let flush_milliseconds : Int64 = 1000L
 
 ///|
 /// Start a connection to the hub at `hub`, for example
@@ -276,7 +276,7 @@ let flush_milliseconds : Int32 = 1000
 /// the client methods at the start of `body`, before its first wait, so that no
 /// call from the server comes before its handler.
 pub async fn[X] connect(
-  hub : String,
+  hub : HubUrl,
   body : async (HubConnection) -> X,
   options~ : ClientOptions = ClientOptions::new(),
 ) -> X {
@@ -287,12 +287,11 @@ pub async fn[X] connect(
     (url, Some(connection), redirect_token)
   }
   let bearer = match redirect_token {
-    Some(text) => Some(text)
+    Some(token) => Some(token)
     None => token(options)
   }
   let in_query = token_in_query()
-  let url = websocket_url(
-    target,
+  let url = target.websocket(
     id?=negotiated.map(connection => connection.transport_id()),
     access_token?=if in_query { bearer } else { None },
   )
@@ -308,13 +307,16 @@ pub async fn[X] connect(
     }
   }
   defer (transport.close)()
-  let opened = @async.with_timeout_opt(timeout_of(options.handshake_timeout), () => {
-    handshake(transport)
-  })
+  let clock = options.clock
+  let opened = @timing.within(
+    clock,
+    options.handshake_timeout.to_milliseconds(),
+    () => handshake(transport),
+  )
   guard opened is Some((state, early)) else {
     raise HandshakeFailed("The server sent no handshake response in time.")
   }
-  let now = @async.now()
+  let now = clock.now()
   let connection : HubConnection = {
     state: Ref(state),
     outbox: @aqueue.Queue(kind=Unbounded),
@@ -323,6 +325,8 @@ pub async fn[X] connect(
     handlers: Map([]),
     options,
     closed: Ref(None),
+    sends: Map([]),
+    next_send: Ref(0),
     connection_id: negotiated.map(connection => connection.connection_id),
     timers: Ref(
       @signalr.KeepAlive::new(
@@ -352,7 +356,7 @@ pub async fn[X] connect(
     // Let the writer send the last messages and the Close message.
     connection.outbox.close()
     ignore(
-      @async.with_timeout_opt(flush_milliseconds, () => writer.wait()) catch {
+      @timing.within(clock, flush_milliseconds, () => writer.wait()) catch {
         _ => None
       },
     )
@@ -379,10 +383,11 @@ fn HubConnection::queue(
   self : HubConnection,
   outputs : Array[@signalr.Output],
   upload~ : Bool = false,
+  send? : Int32,
 ) -> Unit {
   for output in outputs {
     if output is Send(text) {
-      put_now(self.outbox, { text, upload, })
+      put_now(self.outbox, { text, upload, send, })
     }
   }
 }
@@ -396,6 +401,10 @@ fn HubConnection::lose(self : HubConnection, info : CloseInfo) -> Unit {
     put_now(waiter, Lost(info))
   }
   self.waiters.clear()
+  for _, waiter in self.sends {
+    put_now(waiter, Lost(info))
+  }
+  self.sends.clear()
   self.outbox.close()
   (self.options.on_close)(info)
 }
@@ -405,8 +414,7 @@ async fn HubConnection::write_loop(
   self : HubConnection,
   transport : Transport,
 ) -> Unit {
-  for ;; {
-    let item = self.outbox.get() catch { _ => return }
+  while (Some(self.outbox.get()) catch { _ => None }) is Some(item) {
     (transport.send)(item.text) catch {
       error => {
         self.lose({ error: Some(error.to_string()), allow_reconnect: false, })
@@ -416,7 +424,16 @@ async fn HubConnection::write_loop(
     if item.upload {
       self.upload_room.release()
     }
-    self.timers.val = self.timers.val.sent(@async.now())
+    if item.send is Some(number) && self.sends.get(number) is Some(waiter) {
+      self.sends.remove(number)
+      put_now(waiter, Done(NoResult))
+    }
+    self.timers.val = self.timers.val.sent(self.options.clock.now())
+  }
+  // The connection ended and each message is written. End the WebSocket too, so a
+  // server that does not answer cannot hold it open.
+  (transport.finish)() catch {
+    _ => ()
   }
 }
 
@@ -437,7 +454,7 @@ async fn HubConnection::read_loop(
       self.lose({ error: None, allow_reconnect: false, })
       return
     }
-    self.timers.val = self.timers.val.received(@async.now())
+    self.timers.val = self.timers.val.received(self.options.clock.now())
     let (next, outputs) = self.state.val.receive(text)
     self.state.val = next
     self.handle(group, outputs)
@@ -530,28 +547,20 @@ fn HubConnection::dispatch(
 
 ///|
 async fn HubConnection::timer_loop(self : HubConnection) -> Unit {
-  for ;; {
-    guard self.closed.val is None else { return }
-    match self.timers.val.action(@async.now()) {
-      WaitUntil(at) => {
-        let wait = at - @async.now()
-        @async.sleep(
-          if wait < 1L {
-            1
-          } else if wait > 250L {
-            250
-          } else {
-            wait.to_int()
-          },
-        )
-      }
+  let clock = self.options.clock
+  while self.closed.val is None {
+    let now = clock.now()
+    match self.timers.val.action(now) {
+      WaitUntil(at) =>
+        // A message from the server moves the time, so look again in short steps.
+        clock.sleep_until(if at > now + 250L { now + 250L } else { at })
       SendPing => {
         let (next, outputs) = self.state.val.ping() catch {
           _ => (self.state.val, [])
         }
         self.state.val = next
         self.queue(outputs)
-        self.timers.val = self.timers.val.sent(@async.now())
+        self.timers.val = self.timers.val.sent(now)
       }
       TimedOut | HandshakeTimedOut => {
         let (next, outputs) = self.state.val.close()
@@ -563,7 +572,6 @@ async fn HubConnection::timer_loop(self : HubConnection) -> Unit {
           ),
           allow_reconnect: false,
         })
-        return
       }
     }
   }
@@ -730,15 +738,31 @@ pub async fn[A, R] HubConnection::invoke(
 }
 
 ///|
-/// Send `method_` with `arguments` as a non-blocking invocation. The call
-/// returns when the message is queued; the server sends no reply.
-pub fn[A, R] HubConnection::send(
+/// Send `method_` with `arguments` as a non-blocking invocation. The call returns
+/// when the message is written to the WebSocket; the server sends no reply. When the
+/// connection ends first, it raises `Disconnected`.
+pub async fn[A, R] HubConnection::send(
   self : HubConnection,
   method_ : @signalr.HubMethod[A, R],
   arguments : A,
-) -> Unit raise {
+) -> Unit {
   let values = method_.arguments().encode(arguments)
-  ignore(self.start_call(NonBlocking, method_.name(), values, 0))
+  self.check_open()
+  let (next, _, outputs) = self.state.val.call(
+    NonBlocking,
+    method_.name(),
+    values,
+  )
+  self.state.val = next
+  let number = self.next_send.val
+  self.next_send.val += 1
+  let waiter : @aqueue.Queue[Reply] = @aqueue.Queue(kind=Unbounded)
+  self.sends[number] = waiter
+  defer self.sends.remove(number)
+  self.queue(outputs, send=number)
+  if waiter.get() is Lost(info) {
+    raise Disconnected(error=info.error, allow_reconnect=info.allow_reconnect)
+  }
 }
 
 ///|
@@ -824,6 +848,8 @@ pub fn HubConnection::stop(self : HubConnection) -> Unit {
     put_now(waiter, Lost({ error: None, allow_reconnect: false, }))
   }
   self.waiters.clear()
+  // The writer sends the queued messages and then ends the WebSocket.
+  self.outbox.close()
   (self.options.on_close)({ error: None, allow_reconnect: false, })
 }
 
@@ -835,14 +861,17 @@ fn[X] put_now(queue : @aqueue.Queue[X], value : X) -> Unit {
 
 ///|
 /// `text` with each secret replaced by `[REDACTED]`.
-fn hide(text : String, secrets : Array[String], token : String?) -> String {
+fn hide(
+  text : String,
+  secrets : Array[String],
+  token : @signalr.AccessToken?,
+) -> String {
   let mut shown = text
   for secret in secrets {
     shown = shown.replace_all(old=secret, new="[REDACTED]")
   }
   match token {
-    Some(secret) if !secret.is_empty() =>
-      shown.replace_all(old=secret, new="[REDACTED]")
-    _ => shown
+    Some(token) => shown.replace_all(old=token.expose(), new="[REDACTED]")
+    None => shown
   }
 }

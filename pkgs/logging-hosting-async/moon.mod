@@ -1,10 +1,10 @@
 name = "moonrockz/moon-lander-logging-hosting-async"
 
-version = "0.14.0"
+version = "0.15.0"
 
 import {
-  "moonrockz/moon-lander-core@0.14.0",
-  "moonrockz/moon-lander-logging@0.14.0",
+  "moonrockz/moon-lander-core@0.15.0",
+  "moonrockz/moon-lander-logging@0.15.0",
 }
 
 description = "Console and rolling file delivery for Moon-Lander logging, with bounded async sessions"

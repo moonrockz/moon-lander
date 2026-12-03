@@ -1,12 +1,12 @@
 name = "moonrockz/moon-lander-hosting"
 
-version = "0.14.0"
+version = "0.15.0"
 
 import {
-  "moonrockz/moon-lander-core@0.14.0",
-  "moonrockz/moon-lander-config@0.14.0",
-  "moonrockz/moon-lander-logging@0.14.0",
-  "moonrockz/moon-lander-logging-hosting-async@0.14.0",
+  "moonrockz/moon-lander-core@0.15.0",
+  "moonrockz/moon-lander-config@0.15.0",
+  "moonrockz/moon-lander-logging@0.15.0",
+  "moonrockz/moon-lander-logging-hosting-async@0.15.0",
   "moonbit-community/unicode-data@0.8.1",
   "moonrockz/expect@0.8.0",
 }

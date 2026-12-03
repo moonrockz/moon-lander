@@ -1,4 +1,4 @@
 ///|
 test "library is usable on every supported target" {
-  inspect(@lander.version(), content="0.14.0")
+  inspect(@lander.version(), content="0.15.0")
 }

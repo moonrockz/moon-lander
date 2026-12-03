@@ -407,19 +407,19 @@ run = "mise tasks"
 experimental = true
 
 [tasks."validate:publication"]
-description = "Enforce the twelve-library allowlist and private tooling manifests"
+description = "Enforce the fourteen-library allowlist and private tooling manifests"
 run = "moonx scripts/toolchain.mbtx scripts/publish.mbtx --check"
 
 [tasks."release:package"]
-description = "Package and audit all twelve release libraries and record approved checksums"
+description = "Package and audit all fourteen release libraries and record approved checksums"
 run = "moonx scripts/toolchain.mbtx scripts/check-framework-registry.mbtx --package"
 
 [tasks."check:framework-registry"]
-description = "Verify all twelve candidate archives with isolated registry consumers on supported targets"
+description = "Verify all fourteen candidate archives with isolated registry consumers on supported targets"
 run = "moonx scripts/toolchain.mbtx scripts/check-framework-registry.mbtx"
 
 [tasks."check:framework-published"]
-description = "Release gate: verify all twelve public archives against release:package checksums"
+description = "Release gate: verify all fourteen public archives against release:package checksums"
 run = "moonx scripts/toolchain.mbtx scripts/check-framework-registry.mbtx --published"
 
 [tasks."openspec:check"]

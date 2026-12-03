@@ -4,7 +4,7 @@ name = "moonrockz/moon-lander-site"
 
 private = true
 
-version = "0.12.0"
+version = "0.13.0"
 
 import {
   "moonrockz/telescope@0.7.0",

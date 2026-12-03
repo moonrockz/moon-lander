@@ -140,7 +140,8 @@ the publication approval. The pull request sets the shared version with
 workflow runs `mise run check`, packages and audits the fourteen libraries with
 `mise run release:package`, and publishes them with the `MOONCAKES_USER_TOKEN`
 organization secret. The publication order is core, logging, config, mediator,
-logging-hosting-async, actors, hosting, Moonx, the umbrella, notebooks, OpenRPC, then Sigstore. Every
+logging-hosting-async, actors, hosting, Moonx, the umbrella, notebooks, OpenRPC, Sigstore,
+SignalR, then hubs. Every
 sibling import uses the shared release version. Repository access to the secret
 must be verified before the first run.
 

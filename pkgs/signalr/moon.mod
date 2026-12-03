@@ -1,6 +1,6 @@
 name = "moonrockz/signalr"
 
-version = "0.12.0"
+version = "0.13.0"
 
 description = "ASP.NET Core SignalR hub protocol, payload codecs, server and client for MoonBit"
 

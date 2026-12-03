@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.13.0 - 2026-12-02
+
+All fourteen libraries share this minor version. Moon-Lander gets SignalR hubs
+that the stock ASP.NET Core SignalR clients can use, in two new libraries, and a
+host driver for wasm under Moonrun. One change in hosting is breaking; see
+"Changed (breaking)".
+
+### Added
+
+- `moonrockz/signalr`, a new standalone library for the ASP.NET Core SignalR hub
+  protocol with JSON. It imports only the MoonBit core library (#159).
+  - The root package has the protocol types, typed methods and contracts, and
+    `Codec[T]` with the System.Text.Json defaults of SignalR. It runs on all four
+    targets.
+  - `moonrockz/signalr/server` is a hub server for native and for wasm under
+    Moonrun, with the WebSocket transport, sign-in, time and size limits, and a
+    graceful drain.
+  - `moonrockz/signalr/client` is a typed client for native and js (browsers,
+    Node.js and Bun), with streams in both directions.
+- `moonrockz/moon-lander-hubs`, a new optional library for typed hubs: handlers,
+  connections, groups and users, method policies, a recorder for tests with no
+  network, and `hub_service`, which runs a hub server in a host (#159).
+- `moonrockz/moon-lander-hosting/moonrun`: a host driver for wasm under Moonrun
+  and `moonx`. Hooks and the command can wait, the shutdown timeout applies, and
+  SIGINT and SIGTERM stop the host gracefully. `@hosting.run` is now available on
+  wasm, where it reads configuration from the injected file tree (#159).
+- The [SignalR guides](https://moonrockz.github.io/moon-lander/docs/guides/signalr/):
+  a first chat, clients, rooms and users, streams, payloads, sign-in, tests,
+  production, troubleshooting, and a page for ASP.NET Core users (#160).
+
+The test suite runs the server and the client against ASP.NET Core on .NET 10 and
+11 and against `@microsoft/signalr` 10.x and 11.x.
+
+### Changed (breaking)
+
+- `moonrockz/moon-lander-hosting`: `SignalKind` has the new case `Unidentified`,
+  with the exit code 1. Code that matches every case of `SignalKind` must add it.
+  Only the Moonrun driver gives this case.
+
+### Known limits
+
+- SignalR: there is no MessagePack, Server-Sent Events, long polling, stateful
+  reconnect or backplane. One server knows only its own connections.
+- SignalR: the server has no TLS and no CORS. Put it behind a proxy; see the
+  production guide.
+- The Moonrun driver cannot name the signal that stops the host, and a second
+  signal does not stop the process at once. These limits stay until core async
+  has a public signal observer (moonbitlang/core#5041).
+
 ## 0.12.0 - 2026-12-01
 
 All twelve libraries share this minor version. The libraries move to MoonBit

@@ -198,7 +198,7 @@ script. Also update the assessed versions above.
 
 ## Layout and current scope
 
-- `moon.mod` holds the shared version, currently `0.12.0`.
+- `moon.mod` holds the shared version, currently `0.13.0`.
 - `moon.work` lists the workspace members.
 - `pkgs/core/` contains [`moonrockz/moon-lander-core`](pkgs/core/README.mbt.md),
   imported as `@lander_core`: the shared domain types `AppName` and `TimeLimit`.
@@ -304,6 +304,10 @@ publishes releases.
 
 ## Releases
 
+The `0.13.0` release adds SignalR hubs in two new libraries, `moonrockz/signalr` and
+`moonrockz/moon-lander-hubs`, and a host driver for wasm under Moonrun. Start with
+[the SignalR guides](docs/guides/signalr/index.md).
+
 The `0.9.0` release adds the optional Moonx parent launcher with typed process
 plans, private Node payloads and completion after cleanup. POSIX preserves
 original SIGINT/SIGTERM. Stock Windows Moonrun delivers Ctrl-C as Ctrl-Break,
@@ -345,9 +349,9 @@ queries, runtime cell capability inspection, and Ion-backed metadata. See
 Release versions are shared across workspace members. The framework modules
 listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` and
 `moonrockz/signalr` are in the publication allowlist of fourteen libraries and publish
-to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` publish for the
-first time with the release after `0.12.0`. Install a module at an exact version,
-for example `moon add moonrockz/moon-lander@0.12.0`. The workspace root, docs site, `tests`
+to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
+`0.13.0` on. Install a module at an exact version,
+for example `moon add moonrockz/moon-lander@0.13.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
 

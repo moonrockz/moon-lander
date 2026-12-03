@@ -18,6 +18,7 @@ import {
   "moonrockz/signalr",
   "moonrockz/signalr/server",
   "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/socket",
   "moonbitlang/core/async/websocket",

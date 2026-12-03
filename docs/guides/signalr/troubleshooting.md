@@ -16,6 +16,7 @@ Find the text that you see. Turn on the log of the JavaScript client first:
 | You see | Cause | Do this |
 | --- | --- | --- |
 | `blocked by CORS policy` | The page and the hub have different origins | Use one origin, or skip the negotiation. See [A web page](clients.md#a-web-page) |
+| Status 403 for each request of a page | `admit` denies the `Host` or the `Origin`, for example `localhost` in place of `127.0.0.1` | Open the address that `admit` permits. The log has the reason |
 | Status 401 | No token, or `authenticate` refused it | Read the reason in the log of the hub. See [Sign-in](sign-in.md) |
 | Status 403 | `authorize` refused the user | Check the rule and the claims |
 | Status 404 | The path is wrong, or the connection waited too long after `negotiate` | Compare the URL with `EndpointPath`. The client must open the WebSocket within 15 seconds |

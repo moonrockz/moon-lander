@@ -2,11 +2,13 @@
 /// A service with the method `work(n)`, which waits 60 ms, the stream
 /// `count(n)`, the method `flood(n)`, which sends `n` large messages to the
 /// connections in `all`, and the method `ask`, which asks the caller for a
-/// result. `log` gets the order of the hub's work.
+/// result. `log` gets the order of the hub's work. The connect handler waits for
+/// `gate`, or 30 ms with no gate.
 fn order_service(
   log : Array[String],
   all : Array[@server.Connection],
   causes : Array[@signalr.DisconnectCause],
+  gate? : @aqueue.Queue[Unit],
 ) -> @server.HubService raise {
   let mut contract = @signalr.HubContract::new(@signalr.HubName::parse("order"))
   for name in ["work", "flood"] {
@@ -81,7 +83,10 @@ fn order_service(
     },
     connected=connection => {
       all.push(connection)
-      @async.sleep(30)
+      match gate {
+        Some(gate) => gate.get()
+        None => @async.sleep(30)
+      }
       connection.send(note, [String("welcome")])
       log.push("connected")
     },
@@ -161,27 +166,28 @@ async test "a higher limit runs calls of one connection at the same time" {
 ///|
 async test "a call that waits can be cancelled, and its handler does not run" {
   let log = []
-  with_server(options=order_options(), service=order_service(log, [], []), (
-    address,
-    _,
-  ) => {
-    let ws = open_raw(address)
-    ws.send_text(
-      call_text("1", "work", 1) +
-      call_text("2", "work", 2) +
-      "{\"type\":5,\"invocationId\":\"2\"}\u{1E}",
-    )
-    let texts = []
-    for _ in 0..<3 {
-      texts.push(next_text(ws))
-    }
-    assert_eq(
-      texts[0],
-      "{\"type\":3,\"invocationId\":\"2\",\"error\":\"Invocation canceled by the client.\"}\u{1E}",
-    )
-    assert_eq(texts[2], "{\"type\":3,\"invocationId\":\"1\"}\u{1E}")
-    ws.close()
-  })
+  let gate : @aqueue.Queue[Unit] = @aqueue.Queue(kind=Unbounded)
+  with_server(
+    options=order_options(),
+    service=order_service(log, [], [], gate~),
+    (address, _) => {
+      let ws = open_raw(address)
+      ws.send_text(
+        call_text("1", "work", 1) +
+        call_text("2", "work", 2) +
+        "{\"type\":5,\"invocationId\":\"2\"}\u{1E}",
+      )
+      // The connect handler still runs, so the two calls wait.
+      assert_eq(
+        next_text(ws),
+        "{\"type\":3,\"invocationId\":\"2\",\"error\":\"Invocation canceled by the client.\"}\u{1E}",
+      )
+      gate.put(())
+      assert_true(next_text(ws).contains("welcome"))
+      assert_eq(next_text(ws), "{\"type\":3,\"invocationId\":\"1\"}\u{1E}")
+      ws.close()
+    },
+  )
   assert_false(log.contains("start 2"))
 }
 

@@ -130,6 +130,7 @@ For a rule about the whole hub, give `authorize` to `ServerOptions`. A refused c
 
 | Check | Place | Client gets |
 | --- | --- | --- |
+| Does the request come from my site? | `admit`, see [A web page](clients.md#serve-the-page-from-the-hub-server) | 403 |
 | Is the token good? | `authenticate` | 401 |
 | May this user use the hub? | `authorize` | 403 |
 | May this user call this method? | `policy` in `on` | An error for that call |

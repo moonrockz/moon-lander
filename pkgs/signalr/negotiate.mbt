@@ -240,8 +240,11 @@ fn transports_field(
 /// does not know are ignored, so that a newer server does not break it.
 pub fn NegotiateResponse::parse(
   text : StringView,
+  max_depth~ : DepthLimit = DepthLimit::default_message_depth(),
 ) -> NegotiateResponse raise ProtocolError {
-  guard parse_json(text) is Object(object) else { raise NotAnObject }
+  guard parse_json(text, max_depth~) is Object(object) else {
+    raise NotAnObject
+  }
   if object.get("error") is Some(error) && !(error is Null) {
     return Refused(string_field(error, "error"))
   }

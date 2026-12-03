@@ -387,6 +387,99 @@ async test "a handshake error names the step" {
 }
 
 ///|
+async test "a deep negotiate response fails without overflowing the stack" {
+  let deep = "{\"connectionId\":\"c1\",\"negotiateVersion\":0,\"availableTransports\":[],\"extra\":" +
+    "[".repeat(16000) +
+    "]".repeat(16000) +
+    "}"
+  with_raw((_, conn) => reply_json(conn, deep), address => {
+    let error = try {
+      @client.connect(@client.HubUrl::parse("http://\{address}/chat"), _ => ())
+      None
+    } catch {
+      @client.ClientError::NegotiateFailed(text) => Some(text)
+      _ => None
+    }
+    assert_true(
+      error is Some(text) && text.contains("the maximum depth of 64 levels"),
+    )
+  })
+}
+
+///|
+async test "a deep message from the server closes the client cleanly" {
+  let closed : @async.Queue[@client.CloseInfo] = @async.Queue(kind=Unbounded)
+  let handler = async fn(
+    request : @http.RequestHeader,
+    conn : @http.ServerConnection,
+  ) -> Unit {
+    let ws = @websocket.Conn::from_http_server(request, conn)
+    ignore(ws.recv().read_all())
+    ws.send_text("{}\u{1E}")
+    let deep = "{\"type\":1,\"target\":\"note\",\"arguments\":[" +
+      "[".repeat(16000) +
+      "]".repeat(16000) +
+      "]}\u{1E}"
+    ws.send_text(deep)
+    ignore(ws.recv().read_all()) catch {
+      _ => ()
+    }
+    ws.close()
+  }
+  with_raw(handler, address => {
+    let options = @client.ClientOptions::new(skip_negotiation=true, on_close=info => {
+      ignore(closed.try_put(info)) catch {
+        _ => ()
+      }
+    })
+    @client.connect(@client.HubUrl::parse("http://\{address}/chat"), options~, _ => {
+      let info = closed.get()
+      assert_true(
+        info.error is Some(text) &&
+        text.contains("the maximum depth of 64 levels"),
+      )
+      assert_eq(info.allow_reconnect, false)
+    })
+  })
+}
+
+///|
+async test "a client with max_message_size closes on a larger frame" {
+  let closed : @async.Queue[@client.CloseInfo] = @async.Queue(kind=Unbounded)
+  let handler = async fn(
+    request : @http.RequestHeader,
+    conn : @http.ServerConnection,
+  ) -> Unit {
+    let ws = @websocket.Conn::from_http_server(request, conn)
+    ignore(ws.recv().read_all())
+    ws.send_text("{}\u{1E}")
+    ws.send_text(
+      "{\"type\":1,\"target\":\"note\",\"arguments\":[\"" +
+      "x".repeat(200) +
+      "\"]}\u{1E}",
+    )
+    ignore(ws.recv().read_all()) catch {
+      _ => ()
+    }
+    ws.close()
+  }
+  with_raw(handler, address => {
+    let options = @client.ClientOptions::new(
+      skip_negotiation=true,
+      max_message_size=@signalr.SizeLimit::bytes(64),
+      on_close=info => ignore(closed.try_put(info)) catch { _ => () },
+    )
+    @client.connect(@client.HubUrl::parse("http://\{address}/chat"), options~, _ => {
+      let info = closed.get()
+      assert_true(
+        info.error is Some(text) &&
+        text.contains("the maximum message size is 64 bytes"),
+      )
+    })
+  })
+}
+
+///|
 async test "a negotiate redirect with an access token" {
   let bearers = []
   with_hub(new_seen(), hub => {

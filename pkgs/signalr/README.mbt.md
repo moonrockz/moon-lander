@@ -349,6 +349,7 @@ The program `tests/signalr-calc-server` is a full example with a stream.
 | `handshake_timeout` | 15 s | Close a WebSocket with no complete handshake in this time |
 | `negotiate_timeout` | 15 s | Remove a negotiated connection that gets no WebSocket in this time |
 | `max_message_size` | 32768 bytes | Close a connection that sends a larger hub message |
+| `max_message_depth` | 64 levels | Close a connection that sends a deeper JSON message |
 | `outgoing_messages` | 128 | End a connection with the cause `SlowClient` when this many calls to the client wait |
 | `parallel_calls` | 1 | The calls of one connection that run at the same time; a stream to the client frees its place when it starts |
 | `max_connections` | 1000 | The TCP connections at the same time; more wait |

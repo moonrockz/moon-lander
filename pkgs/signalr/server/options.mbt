@@ -8,6 +8,7 @@ pub struct ServerOptions {
   priv handshake_timeout : @signalr.TimeLimit
   priv negotiate_timeout : @signalr.TimeLimit
   priv max_message_size : @signalr.SizeLimit
+  priv max_message_depth : @signalr.DepthLimit
   priv outgoing_messages : @signalr.CountLimit
   priv parallel_calls : @signalr.CountLimit
   priv max_connections : @signalr.CountLimit
@@ -69,6 +70,7 @@ pub fn ServerOptions::new(
   handshake_timeout~ : @signalr.TimeLimit = @signalr.TimeLimit::default_handshake_timeout(),
   negotiate_timeout~ : @signalr.TimeLimit = @signalr.TimeLimit::default_handshake_timeout(),
   max_message_size~ : @signalr.SizeLimit = @signalr.SizeLimit::default_message_size(),
+  max_message_depth~ : @signalr.DepthLimit = @signalr.DepthLimit::default_message_depth(),
   outgoing_messages~ : @signalr.CountLimit = @signalr.CountLimit::default_outgoing_messages(),
   parallel_calls~ : @signalr.CountLimit = @signalr.CountLimit::default_parallel_calls(),
   max_connections~ : @signalr.CountLimit = default_connections(),
@@ -87,6 +89,7 @@ pub fn ServerOptions::new(
     handshake_timeout,
     negotiate_timeout,
     max_message_size,
+    max_message_depth,
     outgoing_messages,
     parallel_calls,
     max_connections,

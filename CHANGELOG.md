@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.15.0 - 2026-12-03
+
+All fourteen libraries share this minor version. `moonrockz/signalr` now limits JSON
+nesting depth to 64 levels by default and converts `HubValue` to and from JSON
+iteratively, so a deeply nested frame cannot overflow the call stack. The API changes
+only add to 0.14.0.
+
+### Added
+
+- `moonrockz/signalr`: `DepthLimit` (`DepthLimit::levels`, `DepthLimit::to_levels` and
+  `DepthLimit::default_message_depth()`, default 64 levels matching ASP.NET Core
+  SignalR and `System.Text.Json`), `LimitError::NotPositiveDepth`, and
+  `ProtocolError::MessageTooDeep` (#164).
+- `moonrockz/signalr`: `max_depth~` on `HubMessage::parse`, `HandshakeRequest::parse`,
+  `HandshakeResponse::parse`, `NegotiateResponse::parse`, `HubValue::parse_json` and
+  `HubValue::from_json`, and `max_message_depth~` on `ProtocolState::server` and
+  `ProtocolState::client` (#164).
+- `moonrockz/signalr/server`: `max_message_depth~` on `ServerOptions::new`, default 64
+  levels (#164).
+- `moonrockz/signalr/client`: `max_message_depth~` (default 64 levels) and optional
+  `max_message_size?` (default none) on `ClientOptions::new` (#164).
+
+### Fixed
+
+- `moonrockz/signalr`: enforce JSON nesting depth in an iterative pre-parse scanner
+  before `@json.parse` runs and rewrite `HubValue::from_json` and `HubValue::to_json`
+  iteratively so deeply nested JSON cannot overflow the call stack on `wasm`,
+  `wasm-gc`, `js` or `native` (#164).
+
 ## 0.14.0 - 2026-12-03
 
 All fourteen libraries share this minor version. One program can now serve a web page

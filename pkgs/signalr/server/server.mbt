@@ -102,7 +102,54 @@ fn Server::replied(
 }
 
 ///|
-/// Skip the request body, reply, and tell the program.
+/// The part of a body that a client must take in one handshake timeout.
+let body_part : Int32 = 65536
+
+///|
+/// Skip the request body, send a reply, and tell the program. A client that does
+/// not send its request body, or does not take the next part of the reply, in the
+/// handshake timeout loses the connection.
+async fn Server::send(
+  self : Server,
+  request : @http.RequestHeader,
+  conn : @http.ServerConnection,
+  status : Int32,
+  reason : String,
+  headers : @http.Headers,
+  body : Bytes,
+) -> AfterRequest {
+  let limit = self.options.handshake_timeout.to_milliseconds()
+  let in_time = async fn(step : async () -> Unit) -> Bool {
+    @timing.within(self.options.clock, limit, step) is Some(_)
+  }
+  guard in_time(() => conn.skip_request_body()) else { return Ended }
+  let headers = headers.copy()
+  // HTTP permits no Content-Length with 204, and a 304 has the length of another
+  // reply.
+  if !(status is (204 | 304)) {
+    headers["Content-Length"] = body.length().to_string()
+  }
+  self.replied(request, status)
+  guard in_time(() => conn.send_response(status, reason, extra_headers=headers)) else {
+    return Ended
+  }
+  if !(request.meth is Head) {
+    for rest = body[:]; !rest.is_empty(); {
+      let length = if rest.length() > body_part {
+        body_part
+      } else {
+        rest.length()
+      }
+      guard in_time(() => conn.write(rest[:length])) else { return Ended }
+      continue rest[length:]
+    }
+  }
+  guard in_time(() => conn.end_response()) else { return Ended }
+  KeepOpen
+}
+
+///|
+/// Send a reply of the server itself.
 async fn Server::respond(
   self : Server,
   request : @http.RequestHeader,
@@ -110,20 +157,47 @@ async fn Server::respond(
   code : Int32,
   reason : String,
   body? : String,
-) -> Unit {
-  conn.skip_request_body()
-  let headers : Map[@http.CaseInsensitiveString, String] = Map([])
-  let bytes = @utf8.encode(body.unwrap_or(""))
+) -> AfterRequest {
+  let headers : @http.Headers = Map([])
   if body is Some(_) {
-    headers[@http.CaseInsensitiveString("Content-Type")] = "application/json"
+    headers["Content-Type"] = "application/json"
   }
-  headers[@http.CaseInsensitiveString("Content-Length")] = bytes
-    .length()
-    .to_string()
-  self.replied(request, code)
-  conn.send_response(code, reason, extra_headers=headers)
-  conn.write(bytes)
-  conn.end_response()
+  self.send(
+    request,
+    conn,
+    code,
+    reason,
+    headers,
+    @utf8.encode(body.unwrap_or("")),
+  )
+}
+
+///|
+/// Tell the program why the server refused a request. The reason comes from the
+/// program and can hold a secret of the request.
+fn Server::refused(
+  self : Server,
+  request : @http.RequestHeader,
+  reason : String,
+) -> Unit {
+  let query = split_target(request.path).1
+  let secrets = [
+      bearer_text(request),
+      query.get("access_token"),
+      query.get("id"),
+    ]
+    .filter_map(secret => secret)
+    .filter(secret => !secret.is_empty())
+  // The longest first, because one can be a part of another.
+  secrets.sort_by((a, b) => b.length().compare(a.length()))
+  let reason = secrets
+    .iter()
+    .fold(init=reason, (text, secret) => {
+      text.replace_all(old=secret, new="[REDACTED]")
+    })
+  (self.options.on_event)(
+    Refused(target=@signalr.redact_target(request.path), reason~),
+  )
 }
 
 ///|
@@ -134,16 +208,24 @@ priv enum Access {
 }
 
 ///|
+/// The token text of the bearer header.
+fn bearer_text(request : @http.RequestHeader) -> String? {
+  guard header(request, "Authorization") is Some(value) else { return None }
+  let value = value.trim(chars=" ").to_owned()
+  guard value.length() > 7 && value[:7].to_owned().to_lower() == "bearer " else {
+    return None
+  }
+  Some(value[7:].trim(chars=" ").to_owned())
+}
+
+///|
 /// The access token text of a request: the bearer header, or the
 /// `access_token` query value when the request has no bearer header.
 fn token_text(request : @http.RequestHeader) -> String? {
-  if header(request, "Authorization") is Some(value) {
-    let value = value.trim(chars=" ").to_owned()
-    if value.length() > 7 && value[:7].to_owned().to_lower() == "bearer " {
-      return Some(value[7:].trim(chars=" ").to_owned())
-    }
+  match bearer_text(request) {
+    Some(text) => Some(text)
+    None => split_target(request.path).1.get("access_token")
   }
-  split_target(request.path).1.get("access_token")
 }
 
 ///|
@@ -154,15 +236,7 @@ async fn Server::access(self : Server, request : @http.RequestHeader) -> Access 
     Some(authenticate) => {
       let text = token_text(request)
       let refuse = (reason : String) => {
-        // The reason comes from the program and can hold the token.
-        let reason = match text {
-          Some(secret) if !secret.is_empty() =>
-            reason.replace_all(old=secret, new="[REDACTED]")
-          _ => reason
-        }
-        (self.options.on_event)(
-          Refused(target=@signalr.redact_target(request.path), reason~),
-        )
+        self.refused(request, reason)
         Access::Denied(code=401, reason="Unauthorized")
       }
       let token = match text {
@@ -281,7 +355,7 @@ async fn Server::serve_connection(
 priv enum AfterRequest {
   /// The TCP connection can carry one more request.
   KeepOpen
-  /// The TCP connection was a WebSocket, which ended.
+  /// The TCP connection was a WebSocket, which ended, or its client was too slow.
   Ended
 }
 
@@ -293,10 +367,41 @@ async fn Server::handle(
 ) -> AfterRequest {
   let reply = async fn(code : Int32, reason : String) -> AfterRequest {
     self.respond(request, conn, code, reason)
-    KeepOpen
+  }
+  let seen = HttpRequest::of(request)
+  if (self.options.admit)(seen) is Deny(reason) {
+    self.refused(request, reason)
+    return reply(403, "Forbidden")
   }
   match route(self.options.endpoint, request.meth, request.path) {
-    NotFound => reply(404, "Not Found")
+    NotFound =>
+      match self.options.fallback {
+        None => reply(404, "Not Found")
+        // A success would open a tunnel, which this server is not.
+        Some(_) if request.meth is Connect => reply(405, "Method Not Allowed")
+        Some(fallback) => {
+          guard !self.stopping.val else {
+            return reply(503, "Service Unavailable")
+          }
+          let answer = fallback(seen) catch {
+            error => {
+              if @async.is_being_cancelled() {
+                raise error
+              }
+              self.refused(request, "the fallback failed: \{error}")
+              return reply(500, "Internal Server Error")
+            }
+          }
+          self.send(
+            request,
+            conn,
+            answer.status,
+            reason_phrase(answer.status),
+            answer.headers,
+            answer.body,
+          )
+        }
+      }
     MethodNotAllowed => reply(405, "Method Not Allowed")
     Negotiate(version) => {
       guard !self.stopping.val else { return reply(503, "Service Unavailable") }
@@ -312,7 +417,6 @@ async fn Server::handle(
             .add(connection, identity, now)
           let response : @signalr.NegotiateResponse = Connection(connection)
           self.respond(request, conn, 200, "OK", body=response.to_json_text())
-          KeepOpen
         }
       }
     }

@@ -8,7 +8,7 @@ order: 9
 | Task | Do this |
 | --- | --- |
 | Encrypt the traffic | Put a proxy with TLS in front. The hub server has no TLS |
-| Let a web page connect | Serve the page and the hub from one origin |
+| Let a web page connect | Serve the page and the hub from one origin, through the proxy or [from the hub server](clients.md#serve-the-page-from-the-hub-server) |
 | Keep tokens secret | Remove `access_token` from the log of the proxy |
 | Survive a restart | Use clients with automatic reconnect, and enter the rooms again |
 | Run more than one server | Not supported: a server knows only its own connections |
@@ -73,7 +73,9 @@ Each connection uses one file descriptor. Set the limit of the system (`ulimit -
 ## Logs and errors
 
 Give `hub_service` a `logger`. It gets the start, the stop, each reply with its status, and each
-refused token with the reason. The texts hold no tokens.
+refused request with the reason. The log hides the bearer token and the query values `access_token` and
+`id`. It hides nothing else, so give a secret in the URL of a page one of these names, and put no cookie
+in a reason of `admit`.
 
 ```moonbit notest
   builder

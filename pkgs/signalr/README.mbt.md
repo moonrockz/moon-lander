@@ -354,6 +354,13 @@ The program `tests/signalr-calc-server` is a full example with a stream.
 | `max_connections` | 1000 | The TCP connections at the same time; more wait |
 | `clock` | the platform | The time of each limit; a test gives its own clock |
 | `detailed_errors` | off | Put the error text in Completion errors |
+| `admit` | each request | See each request first, for the hub and for other paths; `Deny` gives the status 403 |
+| `fallback` | none, the status 404 | Answer each request for a path that is not of the hub, for example with a web page |
+
+With `fallback`, one server gives a web page and its hub one origin. A WebSocket has no
+CORS check, so `admit` is the place to refuse a page of another origin. The
+[client guide](../../docs/guides/signalr/clients.md#serve-the-page-from-the-hub-server) has an
+example of the two.
 
 The calls of one connection run in the order of arrival, one at a time, after
 the connect handler. Upload items wait for their handler: when it reads slowly, the

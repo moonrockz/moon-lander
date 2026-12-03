@@ -35,6 +35,23 @@ pub fn ConnectionLost::equal(Self, Self) -> Bool
 pub fn ConnectionLost::not_equal(Self, Self) -> Bool
 pub fn ConnectionLost::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub suberror HttpReplyError {
+  InvalidStatus(Int32)
+  BodyNotAllowed(status~ : Int32)
+  InvalidHeaderName(String)
+  InvalidHeaderValue(name~ : String)
+  ReservedHeader(String)
+  DuplicateHeader(String)
+}
+pub fn HttpReplyError::equal(Self, Self) -> Bool
+pub fn HttpReplyError::message(Self) -> String
+pub fn HttpReplyError::not_equal(Self, Self) -> Bool
+pub fn HttpReplyError::output(Self, &Logger) -> Unit
+pub fn HttpReplyError::to_repr(Self) -> @debug.Repr
+pub fn HttpReplyError::to_string(Self) -> String
+pub impl Show for HttpReplyError
+
 #derive(@debug.Debug)
 pub suberror ServerError {
   NoEntropy
@@ -48,6 +65,15 @@ pub fn ServerError::to_string(Self) -> String
 pub impl Show for ServerError
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Admission {
+  Admit
+  Deny(String)
+}
+pub fn Admission::equal(Self, Self) -> Bool
+pub fn Admission::not_equal(Self, Self) -> Bool
+pub fn Admission::to_repr(Self) -> @debug.Repr
+
 pub struct BindAddress {
   // private fields
 }
@@ -80,6 +106,24 @@ pub struct Entropy {
 }
 pub fn Entropy::fixed(Array[Bytes]) -> Self
 pub fn Entropy::platform() -> Self
+
+pub struct HttpReply {
+  // private fields
+}
+pub fn HttpReply::body(Self) -> Bytes
+pub fn HttpReply::header(Self, String) -> String?
+pub fn HttpReply::new(Int32, headers? : ArrayView[(String, String)], body? : Bytes) -> Self raise HttpReplyError
+pub fn HttpReply::not_found() -> Self
+pub fn HttpReply::status(Self) -> Int32
+
+pub struct HttpRequest {
+  // private fields
+}
+pub fn HttpRequest::header(Self, String) -> String?
+pub fn HttpRequest::method_(Self) -> @http.RequestMethod
+pub fn HttpRequest::new(@http.RequestMethod, String, headers? : ArrayView[(String, String)]) -> Self
+pub fn HttpRequest::path(Self) -> String
+pub fn HttpRequest::query(Self, String) -> String?
 
 pub struct HubService {
   // private fields
@@ -140,7 +184,7 @@ pub struct ServerOptions {
   // private fields
 }
 pub fn ServerOptions::endpoint(Self) -> @signalr.EndpointPath
-pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, max_connections? : @signalr.CountLimit, detailed_errors? : Bool, authenticate? : async (@signalr.Credentials) -> @signalr.Identity, authorize? : (@signalr.Identity) -> Bool, on_event? : (ServerEvent) -> Unit, clock? : @signalr.Clock) -> Self
+pub fn ServerOptions::new(@signalr.EndpointPath, keep_alive? : @signalr.TimeLimit, client_timeout? : @signalr.TimeLimit, handshake_timeout? : @signalr.TimeLimit, negotiate_timeout? : @signalr.TimeLimit, max_message_size? : @signalr.SizeLimit, outgoing_messages? : @signalr.CountLimit, parallel_calls? : @signalr.CountLimit, max_connections? : @signalr.CountLimit, detailed_errors? : Bool, authenticate? : async (@signalr.Credentials) -> @signalr.Identity, authorize? : (@signalr.Identity) -> Bool, admit? : (HttpRequest) -> Admission, fallback? : async (HttpRequest) -> HttpReply, on_event? : (ServerEvent) -> Unit, clock? : @signalr.Clock) -> Self
 pub fn ServerOptions::with_listener(Self, (ServerEvent) -> Unit) -> Self
 
 // Type aliases

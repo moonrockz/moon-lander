@@ -14,6 +14,8 @@ pub struct ServerOptions {
   priv detailed_errors : Bool
   priv authenticate : (async (@signalr.Credentials) -> @signalr.Identity)?
   priv authorize : (@signalr.Identity) -> Bool
+  priv admit : (HttpRequest) -> Admission
+  priv fallback : (async (HttpRequest) -> HttpReply)?
   priv on_event : (ServerEvent) -> Unit
   priv clock : @signalr.Clock
 }
@@ -28,7 +30,8 @@ pub(all) enum ServerEvent {
   /// The server could not accept a connection, for example because the process
   /// has no free file descriptor. It tries again.
   AcceptFailed(String)
-  /// The authenticator refused a request, with its reason.
+  /// The `admit` check or the authenticator refused a request, or the `fallback`
+  /// handler failed, with the reason.
   Refused(target~ : String, reason~ : String)
 }
 
@@ -47,8 +50,17 @@ pub extend ServerEvent with @debug.Debug::{to_repr}
 /// connection is anonymous. `authorize` is the policy for every connection; a
 /// refusal gives the status 403. `on_event` gets the events for a log.
 ///
+/// `admit` sees each request first, for the hub and for other paths, and a denial
+/// gives the status 403. A WebSocket has no CORS check, so use `admit` to refuse a
+/// page of another origin. `fallback` answers each request for a path that is not
+/// of the hub, so one server gives a web page and its hub the same origin. It gets
+/// no request body, and an error in it gives the status 500. With no `fallback`,
+/// such a request gets the status 404. A drain gives the status 503 to a new
+/// request for the fallback, and the end of the server cancels one that runs.
+///
 /// More than `max_connections` TCP connections wait until one ends. A connection
-/// with no complete request in `handshake_timeout` ends. Each time limit uses
+/// with no complete request in `handshake_timeout` ends, and so does one that does
+/// not take the next 64 KiB of a reply in that time. Each time limit uses
 /// `clock`, which a test replaces.
 pub fn ServerOptions::new(
   endpoint : @signalr.EndpointPath,
@@ -63,6 +75,8 @@ pub fn ServerOptions::new(
   detailed_errors~ : Bool = false,
   authenticate? : async (@signalr.Credentials) -> @signalr.Identity,
   authorize~ : (@signalr.Identity) -> Bool = _ => true,
+  admit~ : (HttpRequest) -> Admission = _ => Admit,
+  fallback? : async (HttpRequest) -> HttpReply,
   on_event~ : (ServerEvent) -> Unit = _ => (),
   clock~ : @signalr.Clock = @timing.system_clock(),
 ) -> ServerOptions {
@@ -79,6 +93,8 @@ pub fn ServerOptions::new(
     detailed_errors,
     authenticate,
     authorize,
+    admit,
+    fallback,
     on_event,
     clock,
   }

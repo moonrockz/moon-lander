@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serve pages from the hub server: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Serve pages from the hub server: design</h1>
+<p class="meta">OpenSpec change <code>serve-pages-from-hub-server</code> | 2026-12-03 | approved by the owner</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p><code>moonrockz/signalr/server</code> has its own HTTP server on
+<code>moonbitlang/core/async</code>. Its function <code>route</code> knows the endpoint path and the
+negotiate URL, and each other path is <code>NotFound</code>. The <code>authenticate</code> option sees only
+the token of a request. <code>moon-lander-hubs/hosting</code> passes <code>ServerOptions</code> to this
+server, so an option there is also available to a hosted hub.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> one program gives a web page and its hub the same origin, and it can refuse
+a page of another site. This works on native and on wasm under Moonrun and <code>moonx</code>.</p>
+<p><strong>Non-goals:</strong> a web framework. The proposal has the full list.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>The example is a local tool at <code>http://127.0.0.1:3080</code> with its hub at <code>/hub</code>.
+Its user opens the page, and later a page of <code>https://other.example</code> tries to use the hub.</p>
+
+<svg viewBox="0 0 760 250" role="img" aria-labelledby="flow-title" style="color: var(--fg)">
+<title id="flow-title">Each request goes to admit first. A denial gives 403. Then the path selects the hub or the fallback.</title>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="95" width="110" height="50" rx="6"/>
+<rect x="180" y="95" width="110" height="50" rx="6"/>
+<rect x="350" y="95" width="110" height="50" rx="6"/>
+<rect x="540" y="20" width="200" height="50" rx="6"/>
+<rect x="540" y="95" width="200" height="50" rx="6"/>
+<rect x="180" y="190" width="110" height="40" rx="6"/>
+<g marker-end="url(#a)">
+<path d="M120 120h58"/><path d="M290 120h58"/><path d="M460 110 538 50"/><path d="M460 120h78"/><path d="M235 145v43"/>
+</g></g>
+<g fill="currentColor" font-family="system-ui, sans-serif" font-size="14" text-anchor="middle">
+<text x="65" y="125">request</text><text x="235" y="125">admit</text><text x="405" y="125">path</text>
+<text x="640" y="42">/hub, /hub/negotiate</text><text x="640" y="60">token, then the hub</text>
+<text x="640" y="117">each other path</text><text x="640" y="135">fallback, or 404</text>
+<text x="235" y="215">403</text><text x="275" y="172">Deny</text><text x="320" y="112">Admit</text>
+</g></svg>
+
+<h3 id="route-1">ROUTE-1. A fallback function in the options (Call)</h3>
+<p>The user opens <code>/</code>. The path is not of the hub, so the server calls
+<code>fallback</code> with the request and sends its reply. The hub always has the first choice: a
+fallback cannot take the endpoint path or the negotiate URL.</p>
+<p>Alternatives:</p>
+<ul>
+<li><strong>The program owns the HTTP server and gives the hub its requests.</strong> This is the
+ASP.NET Core form and it is more general. It makes the connection handling public, with its limits,
+its drain and its upgrade rules, and each program must then do those correctly. A later change can
+add it, and <code>fallback</code> stays useful.</li>
+<li><strong>A second port for the page.</strong> The page and the hub then have different origins,
+which is the problem to solve.</li>
+<li><strong>A list of files.</strong> This cannot give a login redirect or a page with a value in
+it. A function can also serve a list of files.</li>
+</ul>
+<p>An error in the fallback gives <code>500</code> with no detail, and the program gets the reason as
+a <code>Refused</code> event. A new case of <code>ServerEvent</code> would break each exhaustive match
+in a program, so the documentation of <code>Refused</code> is wider instead. During a drain, a new
+request gets <code>503</code>, as a negotiate request does.</p>
+
+<h3 id="route-2">ROUTE-2. One check before each request (Call)</h3>
+<p>The page of <code>https://other.example</code> opens a WebSocket to
+<code>ws://127.0.0.1:3080/hub</code>. The browser sends the <code>Origin</code> of the page, and no CORS
+rule stops it. <code>admit</code> runs before the routing, the token and the upgrade, so it denies the
+request and no connection starts. The same check sees <code>Host</code>, which stops a site that points
+its own name at the machine of the user (DNS rebinding).</p>
+<p>The check is a synchronous function of the request, because the rule needs only the headers. The
+reason goes to the log with the token replaced, and the client gets only <code>403</code>.</p>
+<p>Alternative: a built-in list of permitted origins. The correct list depends on the bind address,
+the proxy and the names of the site, so a wrong default would lock out correct clients or give a false
+feeling of safety. The guide has a rule of five lines.</p>
+
+<h3 id="http-1">HTTP-1. Small values for the request and the reply (Call)</h3>
+<p><code>HttpRequest</code> has accessors and no public fields, and a test can make one with no socket.
+The path is the raw text of the request with no percent-decoding, so a comparison with
+<code>/app.js</code> is exact, and a program that reads files decides the decoding itself.</p>
+<p><code>HttpReply::new</code> parses the status, the header names and the header values, and it
+raises <code>HttpReplyError</code>. A line break in a value would let a program write a second header by
+accident. The server sets <code>Content-Length</code> and the connection headers, so a reply cannot hold
+them. The errors hold no header value, because a value can be a session cookie.</p>
+<p>The program gives the headers as a list, and the type joins repeated values with a comma. The HTTP
+parser does the same, so a test of an <code>admit</code> rule sees what a client can send.</p>
+<p>The reply has a full body. The bundle of a page is in memory, and a stream would need rules for an
+error after the status.</p>
+
+<h3 id="slow-1">SLOW-1. Time limits on the body and on the reply (Call)</h3>
+<p>A client requests the bundle of the page and reads nothing. Each earlier reply of this server was
+small enough for the buffer of the socket, but a bundle is not, so the write waits and the client holds
+its place of <code>max_connections</code>. The server now writes 64 KiB at a time, and each part has the
+handshake timeout. A slow download continues, and a client that takes nothing loses its connection. The
+body of a request has the same limit in full, because the server only skips it.</p>
+<p>Alternative: one limit for the full reply. It would cut a correct download on a slow line.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A program uses the fallback as a web framework</td><td>It gets no request body and gives no stream. The guide says what it is for, and sends public sites to a proxy</td></tr>
+<tr><td>A reply sets only one cookie, because each header is there one time</td><td>A later option can give a list of cookies. The documentation states the limit</td></tr>
+<tr><td>A slow fallback holds its connection</td><td>It counts as one of <code>max_connections</code>, and the end of the server cancels it</td></tr>
+<tr><td>A secret in the URL of a page goes to the log</td><td>The log hides <code>access_token</code> and <code>id</code>. The production guide says to use no other name</td></tr>
+<tr><td>A program gives a fallback and no <code>admit</code></td><td>The behavior of the hub is the same as before. The documentation of the option and the guide show the two together</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

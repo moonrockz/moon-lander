@@ -21,11 +21,12 @@ two names.
 
 A stock client first sends a `negotiate` request, and then it opens a WebSocket. A
 browser blocks that request when the page comes from another origin, because the hub
-server sends no CORS headers. You have two choices.
+server sends no CORS headers. You have three choices.
 
 | Choice | When |
 | --- | --- |
-| Serve the page and the hub from one origin, through a proxy | Production. The [production guide](production.md#tls-and-one-origin) has the proxy file |
+| Serve the page from the hub server | A local tool or a small site. See [Serve the page from the hub server](#serve-the-page-from-the-hub-server) |
+| Serve the page and the hub from one origin, through a proxy | A public site. The [production guide](production.md#tls-and-one-origin) has the proxy file |
 | Skip the negotiation | Development, or a page on another origin |
 
 With one origin, the URL is a path and you need no options:
@@ -51,7 +52,52 @@ const connection = new signalR.HubConnectionBuilder()
 
 > [!WARNING]
 > A WebSocket has no CORS check, so a page on any origin can open one to your hub. If
-> the hub is not public, demand a token. See [Sign-in](sign-in.md).
+> the hub is not public, demand a token, as in [Sign-in](sign-in.md), or refuse the other
+> origins, as in the next section.
+
+### Serve the page from the hub server
+
+`fallback` answers each request for a path that is not of the hub, so one server gives the page
+and the hub one origin. `admit` sees each request first. Here it stops the scripts of other sites
+from the use of the hub.
+
+```moonbit notest
+pub fn same_site(request : @server.HttpRequest) -> @server.Admission {
+  match (request.header("Host"), request.header("Origin")) {
+    (Some("127.0.0.1:5080"), None | Some("http://127.0.0.1:5080")) => Admit
+    _ => Deny("the request is from another site")
+  }
+}
+
+pub fn site(request : @server.HttpRequest) -> @server.HttpReply raise {
+  match (request.method_(), request.path()) {
+    (Get | Head, "/") =>
+      @server.HttpReply::new(
+        200,
+        headers=[("Content-Type", "text/html; charset=utf-8")],
+        body=@utf8.encode(page),
+      )
+    _ => @server.HttpReply::not_found()
+  }
+}
+
+pub fn site_options() -> @server.ServerOptions raise {
+  @server.ServerOptions::new(
+    @signalr.EndpointPath::parse("/chat"),
+    admit=same_site,
+    fallback=request => site(request),
+  )
+}
+```
+
+`page` is a text with the HTML. A request that `admit` denies gets the status 403, also for a
+WebSocket. The check of `Host` stops a site that points its own name at your machine.
+
+Another site can still link to your page, because a browser sends no `Origin` for a link. So let a `GET`
+request only read, and never change something.
+
+The fallback gets no request body, and it gives the full reply at once. It is not a web framework:
+use it for the files of a page, and send the data through the hub.
 
 ## Node.js and Bun
 

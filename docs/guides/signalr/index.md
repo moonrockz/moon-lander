@@ -51,12 +51,9 @@ Do you know ASP.NET Core SignalR already? Read
 ## What you need
 
 - MoonBit 1.0.0-rc1 or later.
+- Moon-Lander 0.13.0 or later.
 - For a server: the native target, or wasm under Moonrun.
 - For a MoonBit client: the native target, or js in a browser, Node.js or Bun.
-
-> [!NOTE]
-> The SignalR modules came after Moon-Lander 0.12.0. If `moon add` does not find
-> them, the registry has no release with them yet.
 
 For the inside of a hub, read [How SignalR hubs work](../../design/signalr-hubs.md).
 Moon-Lander is not affiliated with Microsoft.

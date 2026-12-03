@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add explicit logging context enrichment: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Add explicit logging context enrichment: design</h1>
+<p class="meta">OpenSpec change add-logging-context-enrichment | 2026-12-03 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation and <a href="specs/logging/spec.md">specs/logging/spec.md</a>, <a href="specs/logging-sinks/spec.md">specs/logging-sinks/spec.md</a>, and <a href="specs/object-json-properties/spec.md">specs/object-json-properties/spec.md</a> for requirements. In <code>pkgs/logging</code>, <code>LogEvent::message()</code> and <code>LogEvent::segments()</code> resolve template holes by calling <code>self.find(name)</code> over <code>self.props</code>. MoonBit has no built-in <code>AsyncLocal</code> across async tasks, and <code>pkgs/logging</code> imports only the MoonBit core library.</p>
+<p>Labels identify the source of a decision. <strong>Owner</strong> means the user confirmed it. <strong>Call</strong> means this proposal chooses it for review.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> pure, explicit context enrichment across all four targets, strict isolation between enriched properties and template hole interpolation, natural last-wins precedence in JSONL v2 without a schema version bump, and opt-in context rendering on console and readable text files.</p>
+<p><strong>Non-goals:</strong> ambient async-local scope stacks, named/templated breadcrumb frames, and configuration binding (handled in Change 3).</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<h3 id="ctx-1">CTX-1. Flat explicit logger enrichment over ambient scope stacks (Owner, 2026-12-03)</h3>
+<p>Provide pure combinators that return a derived <code>&amp;Logger</code>:</p>
+<pre><code class="language-moonbit">pub fn with_property(logger : &amp;Logger, name : String, value : Json) -&gt; &amp;Logger
+pub fn with_properties(logger : &amp;Logger, properties : Array[(String, Json)]) -&gt; &amp;Logger
+pub fn[T] scoped(
+  logger : &amp;Logger,
+  properties : Array[(String, Json)],
+  body : (&amp;Logger) -&gt; T raise,
+) -&gt; T raise</code></pre>
+<p><code>with_property</code> and <code>with_properties</code> deep-copy incoming JSON values once when constructing the wrapper. When <code>log(event)</code> runs, the wrapper prepends its copied context pairs before any context pairs already attached by inner call-site wrappers—wait: trace the flow carefully! When a caller chains:</p>
+<pre><code class="language-moonbit">let log = root
+  |&gt; @logging.with_property("Tenant", "acme")
+  |&gt; @logging.with_property("RequestId", "req-42")
+log.info("Handled", [])</code></pre>
+<p>The event enters the <em>innermost</em> (call-site) wrapper (<code>RequestId</code>) first, and flows toward <code>root</code> through the <em>outer</em> wrapper (<code>Tenant</code>). Therefore, each wrapper prepends its own entries ahead of <code>event.context_props</code> so that when the event reaches <code>root</code>, <code>event.context()</code> is ordered strictly outer-to-inner: <code>[("Tenant", "acme"), ("RequestId", "req-42")]</code>.</p>
+<p>Alternative: .NET-style ambient <code>BeginScope</code> with templated breadcrumb frames. Rejected because MoonBit has no task-local storage across async spawns, and flat structured key-value properties cover correlation IDs and operation tags without adding nested scope-frame arrays to JSONL.</p>
+
+<h3 id="ctx-2">CTX-2. Separate context storage on <code>LogEvent</code> for template isolation (Owner, 2026-12-03)</h3>
+<p>Add a private field <code>priv context_props : Array[(String, Json)]</code> to <code>LogEvent</code>, distinct from <code>priv props : Array[(String, Json)]</code> (template-bound properties). Keep <code>LogEvent::properties()</code> returning template-bound properties, <code>LogEvent::property(name)</code> checking template-bound properties (preserving existing contract), and add:</p>
+<ul>
+<li><code>LogEvent::context(self) -&gt; Array[(String, Json)]</code> (deep-copied context pairs in outer-to-inner order)</li>
+<li><code>LogEvent::all_properties(self) -&gt; Array[(String, Json)]</code> (deep-copied context pairs followed by template-bound properties)</li>
+</ul>
+<p>Because <code>message()</code> and <code>segments()</code> continue to look up holes only in <code>self.props</code>, an enriched property can never hijack a bound hole or accidentally fill an omitted argument.</p>
+
+<h3 id="fmt-1">FMT-1. Unified <code>properties</code> in JSONL v1 and v2 (Owner, 2026-12-03)</h3>
+<p><code>LogRecord::capture</code> snapshots both <code>context</code> and template <code>properties</code>. Both <code>format_json_line</code> (schema version 1) and <code>format_json_object_line</code> (schema version 2) iterate <code>record.all_properties()</code> (context outer-to-inner, then template properties in hole order).</p>
+<p>In schema version 2 (<code>NamedObject</code>), existing last-wins logic automatically gives the right precedence: event template property &gt; inner context property &gt; outer context property, while <code>duplicateProperties</code> retains every occurrence in exact chronological enrichment order. No schema version 3 is needed, and events without context produce identical bytes.</p>
+<p>Alternative: add a separate top-level <code>"context"</code> key to JSONL. Rejected because log queries (such as <code>jq .properties.RequestId</code>) would have to search two objects.</p>
+
+<h3 id="fmt-2">FMT-2. Opt-in console and readable text context rendering (Owner, 2026-12-03; Call: layout)</h3>
+<p>Add <code>include_context~ : Bool = false</code> to <code>ConsoleSink::new</code> and <code>FileSink::new</code> (affecting <code>Text</code> only), plus pure formatting helpers (or optional <code>include_context~ : Bool = false</code> parameter on <code>format_console</code> and <code>format_text</code>—keeping existing 2-argument and 1-argument call sites source-compatible).</p>
+<p>When <code>include_context</code> is <code>true</code> and <code>record.context()</code> is non-empty, render a trailing context block on the event header line (before any error lines), for example:</p>
+<pre><code class="language-console">[14:23:07.012Z INF] morphir.build: Loaded 3 files {Tenant=acme RequestId=req-42}</code></pre>
+<p>Every key and value passes through the existing control-character escaper, and under <code>Theme::Literate</code> keys use muted style and values use their JSON-type color with ANSI reset before LF.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Adding optional labeled parameter <code>include_context~ : Bool = false</code> to <code>format_console</code> / <code>format_text</code> changes their function signatures when passed as first-class function values.</td><td>Check all internal and acceptance callers; if first-class function compatibility matters, provide separate <code>format_console_with</code> / <code>format_text_with</code> or a <code>FormatOptions</code> overload while keeping <code>format_console(record, theme)</code> unchanged.</td></tr>
+<tr><td>Prepending context arrays on every wrapper layer allocates per layer on hot paths.</td><td>Chain wrappers or coalesce consecutive <code>WithProperties</code> wrappers when wrapping another <code>WithProperties</code> logger so one event allocates at most one combined context array.</td></tr>
+<tr><td>Large context values increase per-record UTF-8 size in bounded queues.</td><td>Existing <code>RecordByteLimit</code> and <code>QueueByteLimit</code> measure rendered destination payloads, so oversized enriched records are automatically bounded and counted as <code>oversized</code>.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>Additive across <code>pkgs/logging</code>, <code>pkgs/logging/formatting</code>, and <code>pkgs/logging-hosting-async</code>. Depends on Change 1 (<code>add-logging-routing-and-switches</code>) only for <code>WithProperties</code> forwarding <code>enabled_for</code> cleanly; otherwise independent.</p>
+
+</main>
+</body>
+</html>

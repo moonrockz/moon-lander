@@ -68,6 +68,8 @@ pub struct ClientOptions {
   priv keep_alive : @signalr.TimeLimit
   priv server_timeout : @signalr.TimeLimit
   priv handshake_timeout : @signalr.TimeLimit
+  priv max_message_size : @signalr.SizeLimit?
+  priv max_message_depth : @signalr.DepthLimit
   priv on_unknown_method : (@signalr.MethodName) -> Unit
   priv on_handler_error : (@signalr.MethodName, Error) -> Unit
   priv on_close : (CloseInfo) -> Unit
@@ -86,6 +88,8 @@ pub fn ClientOptions::new(
   keep_alive~ : @signalr.TimeLimit = @signalr.TimeLimit::default_keep_alive(),
   server_timeout~ : @signalr.TimeLimit = @signalr.TimeLimit::default_client_timeout(),
   handshake_timeout~ : @signalr.TimeLimit = @signalr.TimeLimit::default_handshake_timeout(),
+  max_message_size? : @signalr.SizeLimit,
+  max_message_depth~ : @signalr.DepthLimit = @signalr.DepthLimit::default_message_depth(),
   on_unknown_method~ : (@signalr.MethodName) -> Unit = _ => (),
   on_handler_error~ : (@signalr.MethodName, Error) -> Unit = (_, _) => (),
   on_close~ : (CloseInfo) -> Unit = _ => (),
@@ -98,6 +102,8 @@ pub fn ClientOptions::new(
     keep_alive,
     server_timeout,
     handshake_timeout,
+    max_message_size,
+    max_message_depth,
     on_unknown_method,
     on_handler_error,
     on_close,
@@ -213,7 +219,10 @@ async fn negotiate(
     let text = body.text() catch {
       error => raise NegotiateFailed(error.to_string())
     }
-    let parsed = @signalr.NegotiateResponse::parse(text) catch {
+    let parsed = @signalr.NegotiateResponse::parse(
+      text,
+      max_depth=options.max_message_depth,
+    ) catch {
       error => raise NegotiateFailed(error.message())
     }
     match parsed {
@@ -234,8 +243,12 @@ async fn negotiate(
 /// open state and the outputs of hub messages that came with the response.
 async fn handshake(
   transport : Transport,
+  options : ClientOptions,
 ) -> (@signalr.ProtocolState, Array[@signalr.Output]) {
-  let (state, outputs) = @signalr.ProtocolState::client()
+  let (state, outputs) = @signalr.ProtocolState::client(
+    max_message_size?=options.max_message_size,
+    max_message_depth=options.max_message_depth,
+  )
   let mut state = state
   for output in outputs {
     if output is Send(text) {
@@ -311,7 +324,7 @@ pub async fn[X] connect(
   let opened = @timing.within(
     clock,
     options.handshake_timeout.to_milliseconds(),
-    () => handshake(transport),
+    () => handshake(transport, options),
   )
   guard opened is Some((state, early)) else {
     raise HandshakeFailed("The server sent no handshake response in time.")

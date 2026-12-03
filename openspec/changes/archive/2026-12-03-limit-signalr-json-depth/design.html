@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limit SignalR JSON nesting depth: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Limit SignalR JSON nesting depth: design</h1>
+<p class="meta">OpenSpec change <code>limit-signalr-json-depth</code> | 2026-12-03 | approved by the owner</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p><code>moonrockz/signalr</code> bounds incoming message size with <code>SizeLimit</code> (default
+32768 bytes), matching ASP.NET Core SignalR. That size limit permits a single frame with up to
+16000 nested <code>[</code> or <code>{</code> tokens. On MoonBit 1.0.0-rc1, <code>@json.parse</code>
+uses its <code>max_nesting_depth</code> argument (default 128) only as the threshold to switch from
+call-stack recursion to its heap-allocated <code>stack_safe_parse</code>; it does not reject deeply
+nested JSON. <code>Json::stringify</code> in core is also iterative.</p>
+<p>By contrast, <code>HubValue::from_json</code> and <code>HubValue::to_json</code> in
+<code>pkgs/signalr/json.mbt</code> recurse on the call stack. On Windows x64,
+<code>HubValue::from_json</code> overflows the stack between 2100 and 7100 levels depending on target
+and build mode, and <code>HubValue::to_json</code> overflows from about 1090 levels on js and 1270
+levels on wasm-gc. Neither native <code>0xc00000fd</code> nor JS/Wasm <code>RangeError</code> can be
+caught by MoonBit <code>catch</code>, so one hostile frame ends the process.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> reject overly deep JSON messages cleanly with a typed
+<code>ProtocolError::MessageTooDeep</code> on every target and toolchain, match ASP.NET Core
+SignalR's default depth of 64 levels, expose a parsed <code>DepthLimit</code> on protocol, server
+and client APIs, and make both <code>HubValue::from_json</code> and <code>HubValue::to_json</code>
+iterative so neither can overflow the call stack.</p>
+<p><strong>Non-goals:</strong> HTTP header size limits in <code>moonbitlang/core/async/http</code>,
+element/key count limits beyond <code>max_message_size</code>, or replacing derived
+<code>Eq</code>/<code>Hash</code>/<code>Debug</code> on <code>HubValue</code>.</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<svg viewBox="0 0 760 220" role="img" aria-labelledby="depth-flow-title" style="color: var(--fg)">
+<title id="depth-flow-title">Incoming frame passes size check, then iterative pre-parse depth scan, then @json.parse, then iterative HubValue::from_json with depth limit.</title>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="currentColor"/></marker></defs>
+<g fill="none" stroke="currentColor" stroke-width="1.5">
+<rect x="10" y="65" width="120" height="50" rx="6"/>
+<rect x="165" y="65" width="145" height="50" rx="6"/>
+<rect x="345" y="65" width="135" height="50" rx="6"/>
+<rect x="515" y="65" width="230" height="50" rx="6"/>
+<rect x="165" y="155" width="210" height="45" rx="6"/>
+<g marker-end="url(#a)">
+<path d="M130 90h33"/><path d="M310 90h33"/><path d="M480 90h33"/><path d="M237 115v38"/>
+</g></g>
+<g fill="currentColor" font-family="system-ui, sans-serif" font-size="13" text-anchor="middle">
+<text x="70" y="87">SizeLimit</text><text x="70" y="104">default 32768 B</text>
+<text x="237" y="87">Pre-parse depth scan</text><text x="237" y="104">O(n), zero alloc</text>
+<text x="412" y="87">@json.parse</text><text x="412" y="104">core default 128</text>
+<text x="630" y="87">Iterative HubValue::from_json</text><text x="630" y="104">checks DepthLimit too</text>
+<text x="270" y="182">MessageTooDeep -&gt; Close</text>
+<text x="285" y="140">depth &gt; limit</text>
+</g></svg>
+
+<h3 id="depth-1">DEPTH-1. Parsed DepthLimit type with default 64 (Call)</h3>
+<p><code>DepthLimit</code> sits beside <code>SizeLimit</code> and <code>CountLimit</code> in
+<code>pkgs/signalr/limits.mbt</code>. <code>DepthLimit::levels(levels)</code> rejects values
+<code>&lt;= 0</code> with <code>LimitError::NotPositiveDepth(levels~)</code>.
+<code>DepthLimit::default_message_depth()</code> returns 64 levels, counted as the maximum number
+of nested JSON arrays and objects from the root (scalars have depth 0; <code>{}</code> and
+<code>[]</code> have depth 1). This matches ASP.NET Core SignalR's <code>System.Text.Json</code>
+default <code>MaxDepth</code> of 64.</p>
+
+<h3 id="depth-2">DEPTH-2. Pre-parse scanner instead of @json.parse max_nesting_depth (Call)</h3>
+<p><code>parse_json</code> runs a single-pass iterative scanner over the input
+<code>StringView</code> before calling <code>@json.parse</code>. Outside JSON strings (tracking
+<code>"</code> and <code>\</code> escapes), each <code>[</code> or <code>{</code> increments the
+nesting counter and immediately raises <code>ProtocolError::MessageTooDeep(limit~)</code> if the
+counter exceeds <code>max_depth.to_levels()</code>; each <code>]</code> or <code>}</code>
+decrements it when positive.</p>
+<p>Why not pass <code>max_nesting_depth=max_depth.to_levels()</code> to <code>@json.parse</code>?
+On MoonBit 1.0.0-rc1, <code>@json.parse</code> never raises <code>DepthLimitExceeded</code>; instead,
+a larger <code>max_nesting_depth</code> keeps <code>@json.parse</code> on the native call stack
+longer before switching to <code>stack_safe_parse</code>, which would worsen stack overflow risk when
+a caller configures a high depth limit. Keeping <code>@json.parse</code> at its default 128 while
+checking depth in our own scanner gives identical behavior across all toolchains and avoids
+allocating a deep <code>Json</code> tree for rejected messages, including unknown fields in
+handshake and negotiate payloads.</p>
+
+<h3 id="depth-3">DEPTH-3. Iterative HubValue::from_json and HubValue::to_json (Call)</h3>
+<p>Both <code>HubValue::from_json</code> and <code>HubValue::to_json</code> use an explicit heap
+frame stack instead of call-stack recursion:</p>
+<ul>
+<li><code>HubValue::from_json(json, max_depth~ = DepthLimit::default_message_depth())</code>
+tracks container depth as it descends into <code>Json::Array</code> and <code>Json::Object</code>
+and raises <code>MessageTooDeep(limit~)</code> when depth exceeds the limit. Direct callers passing
+an already-parsed <code>Json</code> get the same protection as wire callers, and callers that
+explicitly raise <code>DepthLimit</code> cannot overflow the call stack.</li>
+<li><code>HubValue::to_json(self)</code> keeps its non-raising signature and converts arbitrarily
+deep <code>HubValue</code> trees iteratively, eliminating the <code>iter().map().collect()</code>
+closure recursion that crashed at ~1090 levels on js and ~1270 levels on wasm-gc.</li>
+</ul>
+
+<h3 id="depth-4">DEPTH-4. Protocol, server and client wiring (Call)</h3>
+<p><code>ProtocolState</code> stores <code>max_message_depth : DepthLimit</code> (default 64 for
+both server and client). <code>ServerOptions::new</code> and <code>ClientOptions::new</code> take
+<code>max_message_depth~ : DepthLimit = DepthLimit::default_message_depth()</code>.
+<code>ClientOptions::new</code> also takes <code>max_message_size? : SizeLimit</code> (default
+<code>None</code>, matching <code>ProtocolState::client</code> and ASP.NET Core clients where
+server responses have no default 32 KiB cap). All existing call sites keep working without source
+changes because every new parameter has a default or is optional.</p>
+<p>On a violation after handshake, <code>ProtocolState::violation</code> emits
+<code>Violation(MessageTooDeep(limit~))</code>, sends a <code>Close</code> frame with
+<code>error</code> naming the limit and <code>allowReconnect: false</code>, and closes only that
+connection.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Adding a variant to <code>ProtocolError</code> or <code>LimitError</code> breaks exhaustive matches</td><td>Both errors are protocol/limit suberrors; existing callers match selectively or call <code>.message()</code>. Verified across the workspace.</td></tr>
+<tr><td>Malformed unclosed brackets (<code>[[[[...</code>) raise <code>MessageTooDeep</code> instead of <code>InvalidJson</code></td><td>Matches <code>System.Text.Json</code> streaming reader behavior and prevents deep allocation before syntax validation.</td></tr>
+<tr><td>Programmatically built <code>HubValue</code> deeper than 1000 levels compared with <code>==</code></td><td>Incoming values are bounded by <code>DepthLimit</code> (64). Outgoing <code>to_json</code> is iterative and safe at arbitrary depth.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

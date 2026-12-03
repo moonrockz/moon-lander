@@ -42,6 +42,9 @@ pub suberror ProtocolError {
   UnexpectedMessage(message_type~ : Int32)
   /// A message has more bytes than the maximum message size.
   MessageTooLarge(limit~ : Int32, size~ : Int32)
+  /// A message or payload value has more JSON nesting levels than the maximum
+  /// depth limit.
+  MessageTooDeep(limit~ : Int32)
 }
 
 ///|
@@ -79,6 +82,8 @@ pub fn ProtocolError::message(self : ProtocolError) -> String {
       "A message of type \{message_type} is not expected by this endpoint."
     MessageTooLarge(limit~, size~) =>
       "The message has \{size} bytes; the maximum message size is \{limit} bytes."
+    MessageTooDeep(limit~) =>
+      "The message has more than the maximum depth of \{limit} levels."
   }
 }
 

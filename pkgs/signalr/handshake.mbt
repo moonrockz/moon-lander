@@ -24,8 +24,11 @@ pub fn HandshakeRequest::json() -> HandshakeRequest {
 /// Properties that the reader does not know are ignored.
 pub fn HandshakeRequest::parse(
   text : StringView,
+  max_depth~ : DepthLimit = DepthLimit::default_message_depth(),
 ) -> HandshakeRequest raise ProtocolError {
-  guard parse_json(text) is Object(object) else { raise NotAnObject }
+  guard parse_json(text, max_depth~) is Object(object) else {
+    raise NotAnObject
+  }
   guard object.get("protocol") is Some(protocol) else {
     raise MissingField(field="protocol")
   }
@@ -87,8 +90,11 @@ pub fn HandshakeResponse::for_request(
 /// Properties that the reader does not know are ignored.
 pub fn HandshakeResponse::parse(
   text : StringView,
+  max_depth~ : DepthLimit = DepthLimit::default_message_depth(),
 ) -> HandshakeResponse raise ProtocolError {
-  guard parse_json(text) is Object(object) else { raise NotAnObject }
+  guard parse_json(text, max_depth~) is Object(object) else {
+    raise NotAnObject
+  }
   match object.get("error") {
     None | Some(Null) => Accepted
     Some(error) => Refused(string_field(error, "error"))

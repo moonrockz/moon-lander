@@ -667,6 +667,7 @@ async fn run_session(
       stream_room: @async.Semaphore(stream_item_limit),
       state: @signalr.ProtocolState::server(
         max_message_size=options.max_message_size,
+        max_message_depth=options.max_message_depth,
       ),
       timers: @signalr.KeepAlive::new(
         clock.now(),

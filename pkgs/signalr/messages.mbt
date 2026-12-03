@@ -259,13 +259,16 @@ fn method_field(json : Json, field : String) -> MethodName raise ProtocolError {
 }
 
 ///|
-fn arguments_field(json : Json) -> ReadOnlyArray[HubValue] raise ProtocolError {
+fn arguments_field(
+  json : Json,
+  max_depth : DepthLimit,
+) -> ReadOnlyArray[HubValue] raise ProtocolError {
   guard json is Array(items) else {
     raise WrongFieldType(field="arguments", expected="an array")
   }
   let values = []
   for item in items {
-    values.push(HubValue::from_json(item))
+    values.push(HubValue::from_json(item, max_depth~))
   }
   ReadOnlyArray::from_array(values)
 }
@@ -319,8 +322,13 @@ fn headers_field(json : Json?) -> Headers raise ProtocolError {
 /// Read one hub message from its JSON text, without the record separator. The
 /// reader is strict: a missing required field, a field of the wrong type and a
 /// field that the type does not define are errors.
-pub fn HubMessage::parse(text : StringView) -> HubMessage raise ProtocolError {
-  guard parse_json(text) is Object(object) else { raise NotAnObject }
+pub fn HubMessage::parse(
+  text : StringView,
+  max_depth~ : DepthLimit = DepthLimit::default_message_depth(),
+) -> HubMessage raise ProtocolError {
+  guard parse_json(text, max_depth~) is Object(object) else {
+    raise NotAnObject
+  }
   let fields : Fields = { object, taken: [], }
   let message_type = match fields.require("type") {
     Number(value, ..) if value.floor() == value &&
@@ -339,7 +347,7 @@ pub fn HubMessage::parse(text : StringView) -> HubMessage raise ProtocolError {
       Invocation({
         invocation_id,
         target: method_field(fields.require("target"), "target"),
-        arguments: arguments_field(fields.require("arguments")),
+        arguments: arguments_field(fields.require("arguments"), max_depth),
         stream_ids: stream_ids_field(fields.take("streamIds")),
         headers: headers_field(fields.take("headers")),
       })
@@ -350,7 +358,7 @@ pub fn HubMessage::parse(text : StringView) -> HubMessage raise ProtocolError {
           fields.require("invocationId"),
           "invocationId",
         ),
-        item: HubValue::from_json(fields.require("item")),
+        item: HubValue::from_json(fields.require("item"), max_depth~),
         headers: headers_field(fields.take("headers")),
       })
     3 => {
@@ -362,7 +370,7 @@ pub fn HubMessage::parse(text : StringView) -> HubMessage raise ProtocolError {
       let error = fields.take("error")
       let outcome = match (result, error) {
         (Some(_), Some(_)) => raise ResultAndError(invocation_id~)
-        (Some(value), None) => Result(HubValue::from_json(value))
+        (Some(value), None) => Result(HubValue::from_json(value, max_depth~))
         (None, Some(text)) => Error(string_field(text, "error"))
         (None, None) => NoResult
       }
@@ -379,7 +387,7 @@ pub fn HubMessage::parse(text : StringView) -> HubMessage raise ProtocolError {
           "invocationId",
         ),
         target: method_field(fields.require("target"), "target"),
-        arguments: arguments_field(fields.require("arguments")),
+        arguments: arguments_field(fields.require("arguments"), max_depth),
         stream_ids: stream_ids_field(fields.take("streamIds")),
         headers: headers_field(fields.take("headers")),
       })

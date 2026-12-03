@@ -169,6 +169,7 @@ pub suberror LimitError {
   NotPositiveTime(milliseconds~ : Int64)
   NotPositiveCount(count~ : Int32)
   NotPositiveSize(bytes~ : Int32)
+  NotPositiveDepth(levels~ : Int32)
 }
 pub fn LimitError::equal(Self, Self) -> Bool
 pub fn LimitError::message(Self) -> String
@@ -194,6 +195,7 @@ pub suberror ProtocolError {
   MessageBeforeHandshake
   UnexpectedMessage(message_type~ : Int32)
   MessageTooLarge(limit~ : Int32, size~ : Int32)
+  MessageTooDeep(limit~ : Int32)
 }
 pub fn ProtocolError::equal(Self, Self) -> Bool
 pub fn ProtocolError::message(Self) -> String
@@ -403,6 +405,23 @@ pub fn Credentials::equal(Self, Self) -> Bool
 pub fn Credentials::not_equal(Self, Self) -> Bool
 pub fn Credentials::to_repr(Self) -> @debug.Repr
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DepthLimit {
+  // private fields
+}
+pub fn DepthLimit::compare(Self, Self) -> Int32
+pub fn DepthLimit::default_message_depth() -> Self
+pub fn DepthLimit::equal(Self, Self) -> Bool
+pub fn DepthLimit::hash(Self) -> Int32
+pub fn DepthLimit::hash_combine(Self, Hasher) -> Unit
+pub fn DepthLimit::levels(Int32) -> Self raise LimitError
+pub fn DepthLimit::not_equal(Self, Self) -> Bool
+pub fn DepthLimit::output(Self, &Logger) -> Unit
+pub fn DepthLimit::to_levels(Self) -> Int32
+pub fn DepthLimit::to_repr(Self) -> @debug.Repr
+pub fn DepthLimit::to_string(Self) -> String
+pub impl Show for DepthLimit
+
 #derive(Eq, @debug.Debug)
 pub(all) enum DisconnectCause {
   ClientClosed(String?)
@@ -500,7 +519,7 @@ pub(all) struct HandshakeRequest {
 pub fn HandshakeRequest::equal(Self, Self) -> Bool
 pub fn HandshakeRequest::json() -> Self
 pub fn HandshakeRequest::not_equal(Self, Self) -> Bool
-pub fn HandshakeRequest::parse(StringView) -> Self raise ProtocolError
+pub fn HandshakeRequest::parse(StringView, max_depth? : DepthLimit) -> Self raise ProtocolError
 pub fn HandshakeRequest::to_frame(Self) -> String
 pub fn HandshakeRequest::to_repr(Self) -> @debug.Repr
 
@@ -512,7 +531,7 @@ pub(all) enum HandshakeResponse {
 pub fn HandshakeResponse::equal(Self, Self) -> Bool
 pub fn HandshakeResponse::for_request(HandshakeRequest) -> Self
 pub fn HandshakeResponse::not_equal(Self, Self) -> Bool
-pub fn HandshakeResponse::parse(StringView) -> Self raise ProtocolError
+pub fn HandshakeResponse::parse(StringView, max_depth? : DepthLimit) -> Self raise ProtocolError
 pub fn HandshakeResponse::to_frame(Self) -> String
 pub fn HandshakeResponse::to_repr(Self) -> @debug.Repr
 
@@ -574,7 +593,7 @@ pub(all) enum HubMessage {
 pub fn HubMessage::equal(Self, Self) -> Bool
 pub fn HubMessage::message_type(Self) -> Int32
 pub fn HubMessage::not_equal(Self, Self) -> Bool
-pub fn HubMessage::parse(StringView) -> Self raise ProtocolError
+pub fn HubMessage::parse(StringView, max_depth? : DepthLimit) -> Self raise ProtocolError
 pub fn HubMessage::to_frame(Self) -> String
 pub fn HubMessage::to_json_text(Self) -> String
 pub fn HubMessage::to_repr(Self) -> @debug.Repr
@@ -618,12 +637,12 @@ pub(all) enum HubValue {
 }
 pub fn HubValue::array(ArrayView[Self]) -> Self
 pub fn HubValue::equal(Self, Self) -> Bool
-pub fn HubValue::from_json(@json.Json) -> Self raise ProtocolError
+pub fn HubValue::from_json(@json.Json, max_depth? : DepthLimit) -> Self raise ProtocolError
 pub fn HubValue::hash(Self) -> Int32
 pub fn HubValue::hash_combine(Self, Hasher) -> Unit
 pub fn HubValue::kind(Self) -> ValueKind
 pub fn HubValue::not_equal(Self, Self) -> Bool
-pub fn HubValue::parse_json(StringView) -> Self raise ProtocolError
+pub fn HubValue::parse_json(StringView, max_depth? : DepthLimit) -> Self raise ProtocolError
 pub fn HubValue::to_json(Self) -> @json.Json
 pub fn HubValue::to_json_text(Self) -> String
 pub fn HubValue::to_repr(Self) -> @debug.Repr
@@ -762,7 +781,7 @@ pub(all) enum NegotiateResponse {
 }
 pub fn NegotiateResponse::equal(Self, Self) -> Bool
 pub fn NegotiateResponse::not_equal(Self, Self) -> Bool
-pub fn NegotiateResponse::parse(StringView) -> Self raise ProtocolError
+pub fn NegotiateResponse::parse(StringView, max_depth? : DepthLimit) -> Self raise ProtocolError
 pub fn NegotiateResponse::to_json_text(Self) -> String
 pub fn NegotiateResponse::to_repr(Self) -> @debug.Repr
 
@@ -855,7 +874,7 @@ pub struct ProtocolState {
 }
 pub fn ProtocolState::call(Self, CallMode, MethodName, ArrayView[HubValue], uploads? : Int32, headers? : Headers) -> (Self, Invoked, Array[Output]) raise UsageError
 pub fn ProtocolState::cancel(Self, InvocationId) -> (Self, Array[Output]) raise UsageError
-pub fn ProtocolState::client(max_message_size? : SizeLimit) -> (Self, Array[Output])
+pub fn ProtocolState::client(max_message_size? : SizeLimit, max_message_depth? : DepthLimit) -> (Self, Array[Output])
 pub fn ProtocolState::close(Self, error? : String, allow_reconnect? : Bool) -> (Self, Array[Output])
 pub fn ProtocolState::complete(Self, InvocationId, Outcome) -> (Self, Array[Output]) raise UsageError
 pub fn ProtocolState::end_upload(Self, StreamId, error? : String) -> (Self, Array[Output]) raise UsageError
@@ -868,7 +887,7 @@ pub fn ProtocolState::ping(Self) -> (Self, Array[Output]) raise UsageError
 pub fn ProtocolState::receive(Self, StringView) -> (Self, Array[Output])
 pub fn ProtocolState::role(Self) -> Role
 pub fn ProtocolState::send_item(Self, InvocationId, HubValue) -> (Self, Array[Output]) raise UsageError
-pub fn ProtocolState::server(max_message_size? : SizeLimit) -> Self
+pub fn ProtocolState::server(max_message_size? : SizeLimit, max_message_depth? : DepthLimit) -> Self
 pub fn ProtocolState::upload_item(Self, StreamId, HubValue) -> (Self, Array[Output]) raise UsageError
 
 #derive(Eq, @debug.Debug)

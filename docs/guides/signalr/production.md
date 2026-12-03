@@ -63,6 +63,7 @@ pub fn production_options() -> @server.ServerOptions raise {
 | --- | --- | --- |
 | `max_connections` | 1000 | New clients wait until one leaves |
 | `max_message_size` | 32 KiB | The hub closes the connection that sent more |
+| `max_message_depth` | 64 levels | The hub closes the connection that sent deeper JSON |
 | `outgoing_messages` | 128 | The hub closes a client that reads too slowly. The others get their messages |
 | `parallel_calls` | 1 | The next call of that connection waits. A running stream to the client does not count |
 | `client_timeout` | 30 s | The hub closes a client that sent nothing, not even a ping |

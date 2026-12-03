@@ -111,6 +111,8 @@ test "client options" {
 | `keep_alive` | 15 s | Sends a Ping when the client sent nothing for this time |
 | `server_timeout` | 30 s | Ends the connection when the server sent nothing for this time |
 | `handshake_timeout` | 15 s | Fails the start when the server sends no handshake response in this time |
+| `max_message_size` | none | Closes the connection when a received frame is larger than this byte limit |
+| `max_message_depth` | 64 levels | Closes the connection when a received JSON message is deeper than this limit |
 | `clock` | the platform | The time of each limit; a test gives its own clock |
 
 The token goes into the `Authorization` header of the negotiate request. For the

@@ -8,6 +8,8 @@ pub suberror LimitError {
   NotPositiveCount(count~ : Int32)
   /// A size limit must be more than 0 bytes.
   NotPositiveSize(bytes~ : Int32)
+  /// A nesting depth limit must be more than 0 levels.
+  NotPositiveDepth(levels~ : Int32)
 }
 
 ///|
@@ -26,6 +28,8 @@ pub fn LimitError::message(self : LimitError) -> String {
       "Invalid count limit \{count}: it must be more than 0"
     NotPositiveSize(bytes~) =>
       "Invalid size limit \{bytes} bytes: it must be more than 0"
+    NotPositiveDepth(levels~) =>
+      "Invalid depth limit \{levels} levels: it must be more than 0"
   }
 }
 
@@ -199,6 +203,54 @@ pub fn CountLimit::default_parallel_calls() -> CountLimit {
 pub fn CountLimit::default_outgoing_messages() -> CountLimit {
   { count: 128, }
 }
+
+///|
+/// A JSON nesting depth limit of more than 0 levels, counted from the JSON
+/// root.
+#derive(Eq, Compare, Hash, Debug)
+pub struct DepthLimit {
+  priv levels : Int32
+}
+
+///|
+pub extend DepthLimit with Eq::{equal, not_equal}
+
+///|
+pub extend DepthLimit with Compare::{compare}
+
+///|
+pub extend DepthLimit with Hash::{hash, hash_combine}
+
+///|
+pub extend DepthLimit with @debug.Debug::{to_repr}
+
+///|
+/// A depth limit of `levels` nested JSON arrays and objects.
+pub fn DepthLimit::levels(levels : Int32) -> DepthLimit raise LimitError {
+  guard levels > 0 else { raise NotPositiveDepth(levels~) }
+  { levels, }
+}
+
+///|
+/// The limit in levels.
+pub fn DepthLimit::to_levels(self : DepthLimit) -> Int32 {
+  self.levels
+}
+
+///|
+/// The default maximum JSON nesting depth of ASP.NET Core SignalR
+/// (`System.Text.Json`): 64 levels.
+pub fn DepthLimit::default_message_depth() -> DepthLimit {
+  { levels: 64, }
+}
+
+///|
+pub impl Show for DepthLimit with fn output(self, logger) {
+  logger.write_string("\{self.levels} levels")
+}
+
+///|
+pub extend DepthLimit with Show::{output, to_string}
 
 ///|
 /// The number of UTF-8 bytes of `text`.

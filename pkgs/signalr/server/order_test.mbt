@@ -299,6 +299,71 @@ async test "a message far over the limit closes with an error that names the lim
 }
 
 ///|
+fn echo_depth_service() -> @server.HubService raise {
+  let contract = @signalr.HubContract::new(@signalr.HubName::parse("depth")).server(
+    @signalr.HubMethod::call(
+      @signalr.MethodName::parse("echo"),
+      @signalr.args1(@signalr.hub_value()),
+      @signalr.hub_value(),
+    ),
+  )
+  @server.HubService::new(contract, invoke=(_, call) => Some(call.arguments[0]))
+}
+
+///|
+async test "a 16000-level message closes only its connection and leaves other clients healthy" {
+  with_server(options=order_options(), service=echo_depth_service(), (
+    address,
+    _,
+  ) => {
+    let hostile = open_raw(address)
+    let healthy = open_raw(address)
+    let deep = "{\"type\":1,\"invocationId\":\"1\",\"target\":\"echo\",\"arguments\":[" +
+      "[".repeat(16000) +
+      "]".repeat(16000) +
+      "]}\u{1E}"
+    hostile.send_text(deep)
+    assert_true(next_text(hostile).contains("the maximum depth of 64 levels"))
+    hostile.close()
+    healthy.send_text(call_text("ok", "echo", 1))
+    assert_eq(
+      next_text(healthy),
+      "{\"type\":3,\"invocationId\":\"ok\",\"result\":1}\u{1E}",
+    )
+    healthy.close()
+  })
+}
+
+///|
+async test "a server enforces a custom max_message_depth" {
+  let options = @server.ServerOptions::new(
+    @signalr.EndpointPath::parse("/order"),
+    max_message_depth=@signalr.DepthLimit::levels(8),
+  )
+  with_server(options~, service=echo_depth_service(), (address, _) => {
+    let ws = open_raw(address)
+    // Depth 8: root (1) -> arguments (2) -> 6 nested arrays (8).
+    let at_limit = "{\"type\":1,\"invocationId\":\"1\",\"target\":\"echo\",\"arguments\":[" +
+      "[".repeat(6) +
+      "]".repeat(6) +
+      "]}\u{1E}"
+    ws.send_text(at_limit)
+    assert_eq(
+      next_text(ws),
+      "{\"type\":3,\"invocationId\":\"1\",\"result\":[[[[[[]]]]]]}\u{1E}",
+    )
+    // Depth 9 exceeds the custom limit of 8.
+    let over_limit = "{\"type\":1,\"invocationId\":\"2\",\"target\":\"echo\",\"arguments\":[" +
+      "[".repeat(7) +
+      "]".repeat(7) +
+      "]}\u{1E}"
+    ws.send_text(over_limit)
+    assert_true(next_text(ws).contains("the maximum depth of 8 levels"))
+    ws.close()
+  })
+}
+
+///|
 async test "a call to a client that the server closes ends with the connection" {
   let all = []
   let lost = []

@@ -187,15 +187,19 @@ pub struct ProtocolState {
   priv uploads_out : @hashmap.HashMap[StreamId, Unit]
   /// The maximum size of a received message, or `None` for no limit.
   priv max_message_size : SizeLimit?
+  /// The maximum JSON nesting depth of a received message.
+  priv max_message_depth : DepthLimit
 }
 
 ///|
 fn ProtocolState::new(
   role : Role,
   max_message_size : SizeLimit?,
+  max_message_depth : DepthLimit,
 ) -> ProtocolState {
   {
     max_message_size,
+    max_message_depth,
     role,
     phase: Handshake,
     frames: FrameBuffer::empty(),
@@ -209,12 +213,14 @@ fn ProtocolState::new(
 
 ///|
 /// A server end that waits for the handshake request. A received message with
-/// more bytes than `max_message_size` closes the connection with an error that
-/// names the limit.
+/// more bytes than `max_message_size`, or more JSON nesting levels than
+/// `max_message_depth`, closes the connection with an error that names the
+/// limit.
 pub fn ProtocolState::server(
   max_message_size~ : SizeLimit = SizeLimit::default_message_size(),
+  max_message_depth~ : DepthLimit = DepthLimit::default_message_depth(),
 ) -> ProtocolState {
-  ProtocolState::new(Server, Some(max_message_size))
+  ProtocolState::new(Server, Some(max_message_size), max_message_depth)
 }
 
 ///|
@@ -222,9 +228,10 @@ pub fn ProtocolState::server(
 /// protocol.
 pub fn ProtocolState::client(
   max_message_size? : SizeLimit,
+  max_message_depth~ : DepthLimit = DepthLimit::default_message_depth(),
 ) -> (ProtocolState, Array[Output]) {
   (
-    ProtocolState::new(Client, max_message_size),
+    ProtocolState::new(Client, max_message_size, max_message_depth),
     [Send(HandshakeRequest::json().to_frame())],
   )
 }
@@ -347,13 +354,21 @@ fn ProtocolState::receive_handshake(
 ) -> ProtocolState {
   match self.role {
     Server => {
-      let request = HandshakeRequest::parse(text) catch {
+      let request = HandshakeRequest::parse(
+        text,
+        max_depth=self.max_message_depth,
+      ) catch {
         error => {
           // A hub message or other text before the handshake: close with no
           // handshake response.
           outputs.push(
             Violation(
-              if (Some(HubMessage::parse(text)) catch { _ => None }) is Some(_) {
+              if (Some(
+                  HubMessage::parse(text, max_depth=self.max_message_depth),
+                ) catch {
+                  _ => None
+                })
+                is Some(_) {
                 MessageBeforeHandshake
               } else {
                 error
@@ -378,7 +393,10 @@ fn ProtocolState::receive_handshake(
       }
     }
     Client => {
-      let response = HandshakeResponse::parse(text) catch {
+      let response = HandshakeResponse::parse(
+        text,
+        max_depth=self.max_message_depth,
+      ) catch {
         error => {
           outputs.push(Violation(error))
           outputs.push(Closed)
@@ -432,7 +450,7 @@ fn ProtocolState::apply(
   text : String,
   outputs : Array[Output],
 ) -> ProtocolState raise ProtocolError {
-  match HubMessage::parse(text) {
+  match HubMessage::parse(text, max_depth=self.max_message_depth) {
     Invocation(message) => {
       let mut state = self
       if message.invocation_id is Some(id) {

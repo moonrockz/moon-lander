@@ -57,6 +57,8 @@ const connection = new signalR.HubConnectionBuilder()
 
 ### Serve the page from the hub server
 
+This needs Moon-Lander 0.14.0 or later.
+
 `fallback` answers each request for a path that is not of the hub, so one server gives the page
 and the hub one origin. `admit` sees each request first. Here it stops the scripts of other sites
 from the use of the hub.

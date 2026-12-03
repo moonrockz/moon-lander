@@ -1,6 +1,6 @@
 name = "moonrockz/notebooks"
 
-version = "0.13.0"
+version = "0.14.0"
 
 import {
   "moonbit-community/toml@0.5.2",

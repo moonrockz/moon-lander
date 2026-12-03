@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.14.0 - 2026-12-03
+
+All fourteen libraries share this minor version. One program can now serve a web page
+and its SignalR hub from one origin, with no proxy in front. The API changes only add
+to 0.13.0.
+
+### Added
+
+- `moonrockz/signalr/server`: two options of `ServerOptions` (#162). A hub of
+  `moonrockz/moon-lander-hubs` gets them through `hub_service`.
+  - `fallback` answers each request for a path that is not of the hub, for example
+    with a web page. Before, such a request always got the status 404.
+  - `admit` sees each request first, for the hub and for other paths. A denial gives
+    the status 403, also for a WebSocket, which has no CORS check.
+- The types `HttpRequest`, `HttpReply`, `HttpReplyError` and `Admission` for the two
+  options. A test makes them with no socket (#162).
+- The guide [Connect a client](https://moonrockz.github.io/moon-lander/docs/guides/signalr/clients/)
+  shows a page and its hub on one server (#162).
+
+### Changed
+
+- `moonrockz/signalr/server`: a client that does not send its request body, or does
+  not take the next 64 KiB of a reply, loses its connection after
+  `handshake_timeout`. Before, it could hold a place of `max_connections` with no end
+  (#162).
+- `moonrockz/signalr/server`: the reason of a `Refused` event hides the bearer token
+  and the query values `access_token` and `id`. Before, it hid only the token that the
+  server used (#162).
+
+### Known limits
+
+- The fallback gets no request body, gives no stream, and sets at most one cookie in a
+  reply.
+
 ## 0.13.0 - 2026-12-02
 
 All fourteen libraries share this minor version. Moon-Lander gets SignalR hubs

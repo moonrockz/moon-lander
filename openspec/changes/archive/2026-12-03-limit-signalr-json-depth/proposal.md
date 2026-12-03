@@ -30,7 +30,7 @@ None.
 
 ## Tracking
 
-Tracking bead to be assigned upon review.
+The owner approved the change and its release on 2026-12-03. Epic `lander-ndy` (`lander-ndy.1`, `lander-ndy.2`).
 
 ## Impact
 

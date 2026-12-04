@@ -65,6 +65,10 @@ pub(all) enum Scenario {
   HostConfigFailure
   Routing
   Context
+  ConfiguredHelp
+  ConfiguredBad
+  ConfiguredCli
+  ConfiguredSignal
 }
 pub fn Scenario::parse(String) -> Self?
 

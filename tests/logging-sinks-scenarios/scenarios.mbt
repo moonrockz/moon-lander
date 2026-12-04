@@ -60,6 +60,14 @@ pub(all) enum Scenario {
   Routing
   /// Explicit context enrichment across console, readable text, and JSONL v2 files.
   Context
+  /// Config-driven host with --help creates no log directories or lock markers.
+  ConfiguredHelp
+  /// Config-driven host with invalid logging config reports error and creates no files.
+  ConfiguredBad
+  /// Config-driven host with TOML file sinks and CLI --log-level override.
+  ConfiguredCli
+  /// Config-driven host with early signal, session-aware factory, and completion callback.
+  ConfiguredSignal
 }
 
 ///|
@@ -94,6 +102,10 @@ pub fn Scenario::parse(text : String) -> Scenario? {
     "probe-legacy" => Some(ProbeLegacy)
     "routing" => Some(Routing)
     "context" => Some(Context)
+    "configured-help" => Some(ConfiguredHelp)
+    "configured-bad" => Some(ConfiguredBad)
+    "configured-cli" => Some(ConfiguredCli)
+    "configured-signal" => Some(ConfiguredSignal)
     "probe-failure" => Some(ProbeFailure)
     "object-properties" => Some(ObjectProperties)
     "standalone" => Some(Standalone)
@@ -746,6 +758,10 @@ pub async fn run(
     Volume => volume(dir)
     Routing => routing(dir)
     Context => context_enrichment(dir)
+    ConfiguredHelp => configured_help(dir)
+    ConfiguredBad => configured_bad(dir)
+    ConfiguredCli => configured_cli(dir)
+    ConfiguredSignal => configured_signal(dir)
     _ => hosted(scenario, dir)
   }
 }

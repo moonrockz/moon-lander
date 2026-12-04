@@ -18,8 +18,8 @@ Bead: pending approval
 Bead: pending approval
 
 - [x] 2.1 Introduce the internal two-phase host preparation seam in `pkgs/hosting` (argument parsing and config loading separated cleanly from services factory and engine execution) so a wrapper can start a `Session` after `Config` loads and still keep failure reporting, signals, timeouts, and exit-code precedence intact; verify all existing `pkgs/hosting` and `tests/console-host-scenarios` suites pass unchanged on native and JS.
-- [ ] 2.2 Add `run_configured` and `run_configured_with_session` to `pkgs/hosting/logging` using `bind_session_settings` with `content_root` as default `base_dir`, wiring default failure reporting, unconditional bounded drain, sink-failure stderr reporting, `SignalProbe`, and `completed`; verify native and Node/Bun tests covering `--help` side-effect freedom, invalid config reporting, CLI `--log-level` override, rolling file output, first-signal drain, and early hosted close.
-- [ ] 2.3 Update `pkgs/hosting/logging/README.mbt.md` and `tests/logging-sinks-acceptance` with runnable end-to-end config-driven host examples, and verify `mise run format`, `mise run check`, and `mise exec -- openspec validate --all --strict`.
+- [x] 2.2 Add `run_configured` and `run_configured_with_session` to `pkgs/hosting/logging` using `bind_session_settings` with `content_root` as default `base_dir`, wiring default failure reporting, unconditional bounded drain, sink-failure stderr reporting, `SignalProbe`, and `completed`; verify native and Node/Bun tests covering `--help` side-effect freedom, invalid config reporting, CLI `--log-level` override, rolling file output, first-signal drain, and early hosted close.
+- [x] 2.3 Update `pkgs/hosting/logging/README.mbt.md` and `tests/logging-sinks-acceptance` with runnable end-to-end config-driven host examples, and verify `mise run format`, `mise run check`, and `mise exec -- openspec validate --all --strict`.
 
 ## Workflow follow-up
 

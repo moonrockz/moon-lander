@@ -195,3 +195,40 @@ test "the completion callback example compiles" {
   ignore(report_an_unstarted_command)
 }
 ```
+
+## Config-driven logging startup
+
+Use `run_configured` or `run_configured_with_session` to bind `SessionSettings`
+from the loaded `Config` (default section `"logging"`, resolving relative log
+directories against `content_root`) after CLI argument parsing succeeds.
+`--help`, `--version`, and invalid configuration never create log directories or
+lock markers, and CLI overrides such as `--log-level` compose through standard
+`@hosting.map(...)`:
+
+```mbt check
+///|
+async fn configured_logging_main(args : Array[String]) -> Unit {
+  let builder = @hosting.builder(@lander_core.AppName::parse("acme"), args)
+    |> @hosting.command(
+      name => {
+        @hosting_argparse.Command(name, options=[
+          @hosting_argparse.OptionArg("log-level"),
+        ])
+      },
+      mappings=[
+        @hosting.map(
+          @hosting.OverrideOption::parse("log-level"),
+          @config.KeyPath::parse("logging.level"),
+        ),
+      ],
+    )
+  @hosting_logging.run_configured(builder, (_ctx, logger) => logger, ctx => {
+    (ctx.services : &@lander_logging.Logger).debug("Configured run", [])
+  })
+}
+
+///|
+test "the configured bridge example compiles" {
+  ignore(configured_logging_main)
+}
+```

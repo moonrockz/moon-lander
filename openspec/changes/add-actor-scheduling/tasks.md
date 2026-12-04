@@ -18,8 +18,8 @@ Bead: lander-8fh.1
 
 Bead: lander-8fh.2
 
-- [ ] 2.1 Add the opaque Schedule in the portable root with fixed_delay, exponential (doubling up to a maximum), up_to and delays; verify the exponential and limited sequences, a schedule without up_to that keeps repeating, the maximum boundary and constructor privacy on wasm, wasm-gc, js and native
-- [ ] 2.2 Document schedules with runnable examples that list their delays; verify the examples compile and run on all four targets
+- [x] 2.1 Add the opaque Schedule in the portable root with fixed_delay, exponential (doubling up to a maximum), up_to and delays; verify the exponential and limited sequences, a schedule without up_to that keeps repeating, the maximum boundary and constructor privacy on wasm, wasm-gc, js and native
+- [x] 2.2 Document schedules with runnable examples that list their delays; verify the examples compile and run on all four targets
 
 ## 3. Scope-owned scheduled and repeated sends
 

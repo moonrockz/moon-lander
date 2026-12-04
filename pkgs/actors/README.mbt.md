@@ -8,7 +8,7 @@ The module has two packages:
 
 | Package | Alias | Targets | Contents |
 | --- | --- | --- | --- |
-| `moonrockz/moon-lander-actors` | `@policy` | `wasm`, `wasm-gc`, `js`, `native` | Checked policy values: `MailboxCapacity`, `MessageCount`, `MailboxPolicy`, `Admission`, `PayloadPolicy` |
+| `moonrockz/moon-lander-actors` | `@policy` | `wasm`, `wasm-gc`, `js`, `native` | Checked policy values: `MailboxCapacity`, `MessageCount`, `MailboxPolicy`, `Admission`, `PayloadPolicy`, `Schedule` |
 | `moonrockz/moon-lander-actors/runtime` | `@actors` | `wasm`, `js`, `native` | Scopes, actors, references, replies and `Receive` values. See [the runtime guide](runtime/README.mbt.md) |
 
 The module imports `moonrockz/moon-lander-core`, `moonbitlang/core/async` and
@@ -62,6 +62,39 @@ test "the default policy is bounded at 128" {
   assert_true(
     @policy.MailboxPolicy::Unbounded != @policy.MailboxPolicy::default(),
   )
+}
+```
+
+## Schedules
+
+A `Schedule` is an immutable sequence of delays for repeated sends. It holds no
+clock, so a test can list its delays on all four targets with no runtime.
+
+| Form | Delays |
+| --- | --- |
+| `Schedule::fixed_delay(limit)` | The same delay each time |
+| `Schedule::exponential(first~, maximum~)` | `first`, then twice the previous delay, at most `maximum` |
+| `schedule.up_to(count)` | The same delays, for at most a `MessageCount` of sends |
+
+Without `up_to`, a schedule has no end, and a repeated send goes on until it is
+cancelled.
+
+```mbt check
+///|
+test "retry five times, with a delay that grows to five seconds" {
+  let retries = @policy.Schedule::exponential(
+    first=@lander_core.TimeLimit::seconds(1),
+    maximum=@lander_core.TimeLimit::seconds(5),
+  ).up_to(@policy.MessageCount::from_int(5))
+  let delays = retries.delays().map(delay => delay.to_string()).to_array()
+  assert_eq(delays, ["1s", "2s", "4s", "5s", "5s"])
+}
+
+///|
+test "poll every minute without an end" {
+  let polls = @policy.Schedule::fixed_delay(@lander_core.TimeLimit::parse("1m"))
+  let delays = polls.delays().take(3).map(delay => delay.to_string()).to_array()
+  assert_eq(delays, ["1m", "1m", "1m"])
 }
 ```
 

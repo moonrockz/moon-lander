@@ -1,8 +1,10 @@
 import {
+  "moonrockz/moon-lander-core" @lander_core,
   "moonbitlang/core/debug",
   "moonrockz/ion/ion",
 }
 
 import {
   "moonrockz/moon-lander-actors" @policy,
+  "moonrockz/moon-lander-core" @lander_core,
 } for "test"

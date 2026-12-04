@@ -10,4 +10,5 @@ pub using @policy {
   type NameError,
   type NameRule,
   type PayloadPolicy,
+  type Schedule,
 }

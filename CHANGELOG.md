@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.16.0 - 2026-12-03
+
+All fourteen libraries share this minor version. This release completes the
+`add-host-lifecycle` batteries-included `@lander` entry points, returns
+`moonrockz/moon-lander-hosting` to upstream `moonbitlang/core/argparse`, and
+adds category routing, dynamic level switches, explicit context enrichment, and
+declarative logging configuration binding. The API changes only add to 0.15.0.
+
+### Added
+
+- `moonrockz/moon-lander`: batteries-included `@lander` host pipeline (`cli`,
+  `formats`, `conventions`, `no_standard_flags`, `no_environments`, `command`,
+  `build`, and target-dispatched `run` / `run_app`), compiled README examples,
+  a single-source 4-target driver fixture, and acceptance suites covering
+  defaults, formats, partial settings, and native `SIGINT` (#167).
+- `moonrockz/moon-lander-hosting`: `Program` trait, `StandardFlag` and
+  `StandardFlags` (`command_with_standard`, `enable_standard_flags`,
+  `disable_standard_flags`), `enable_environments` / `disable_environments`,
+  `default_formats` / `select_formats` (with snapshotted format extensions),
+  `with_factory` / `build_ready`, `HostError::{UnknownFormat, MissingServicesFactory}`,
+  `run_app` / `run_embedded_app`, and the Morphir-shape bare `@hosting`
+  integration acceptance suite (#167).
+- `moonrockz/moon-lander-logging`: category routing and dynamic level switches
+  (`Logger::enabled_for`, `LevelFilter`, `CategoryPrefix`, `FilterError`,
+  `FilterRules`, `LevelSwitch`, `FilterSwitch`) and explicit context enrichment
+  (`context()`, `all_properties()`, `with_property`, `with_properties`,
+  `scoped`) with JSONL v1/v2 emission and opt-in `include_context` on text
+  formatters (#166).
+- `moonrockz/moon-lander-logging-hosting-async`: session-level and per-sink
+  `FilterRules` / `FilterSwitch` support and opt-in `include_context` on
+  `ConsoleSink` and `FileSink` (#166).
+- `moonrockz/moon-lander-hosting/logging/config` and `moonrockz/moon-lander-hosting/logging`:
+  portable declarative logging configuration binding (`[logging]`,
+  `[logging.categories]`, `[logging.console]`, `[logging.files.<name>]`,
+  `[logging.queue]`), post-config `run_with_setup`, and config-driven
+  `run_configured` / `run_configured_with_session` entry points (#166).
+
+### Changed
+
+- `moonrockz/moon-lander-hosting`: switch back from vendored argparse to
+  upstream `moonbitlang/core/argparse` via `Command::parse_outcome` and remove
+  `pkgs/hosting/vendor/` (#167).
+
 ## 0.15.0 - 2026-12-03
 
 All fourteen libraries share this minor version. `moonrockz/signalr` now limits JSON

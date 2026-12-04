@@ -25,9 +25,9 @@ Bead: lander-8fh.2
 
 Bead: lander-8fh.3
 
-- [ ] 3.1 Add send_after with Timer and cancel outcomes Stopped and AlreadyFired; verify a send after a delay, cancel before and after admission, scope exit cancellation and closed-scope rejection on the test clock
-- [ ] 3.2 Add send_repeated with fixed delay measured from admission; verify count limits, a full mailbox delaying the next send without loss, cancel, scope exit, and a closed target ending the repeated send without a scope failure
-- [ ] 3.3 Add runnable examples for session expiry and retries; verify they compile and pass on all runtime targets, and verify no timer task remains after scope exit
+- [x] 3.1 Add send_after with Timer and cancel outcomes Stopped and AlreadyFired; verify a send after a delay, cancel before and after admission, scope exit cancellation and closed-scope rejection on the test clock
+- [x] 3.2 Add send_repeated with fixed delay measured from admission; verify count limits, a full mailbox delaying the next send without loss, cancel, scope exit, and a closed target ending the repeated send without a scope failure
+- [x] 3.3 Add runnable examples for session expiry and retries; verify they compile and pass on all runtime targets, and verify no timer task remains after scope exit
 
 ## 4. Actor-owned keyed timers
 

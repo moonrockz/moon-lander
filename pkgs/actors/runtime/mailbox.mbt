@@ -175,8 +175,8 @@ fn[M] Mailbox::offer(self : Mailbox[M], message : M) -> @policy.Admission {
 }
 
 ///|
-/// Wait for space, then admit. Give false when the mailbox admits no more
-/// messages. A cancellation while the producer waits leaves no message, and
+/// Wait for space, then admit. Report the message as undelivered and give
+/// false when the mailbox admits no more messages. A cancellation while the producer waits leaves no message, and
 /// the condition variable removes the waiter.
 async fn[M] Mailbox::admit_when_space(
   self : Mailbox[M],
@@ -186,7 +186,10 @@ async fn[M] Mailbox::admit_when_space(
   for ;; {
     match self.admit(message, origin) {
       Accepted => return true
-      Closed => return false
+      Closed => {
+        self.report(message, Closed)
+        return false
+      }
       Full => {
         self.waiting_producers += 1
         defer {
@@ -205,8 +208,8 @@ async fn[M] Mailbox::admit_when_space(
 }
 
 ///|
-/// Wait for space and admit `message`. Raise `Closed` and report the message
-/// as undelivered when the mailbox admits no more messages.
+/// Like `admit_when_space`, but raise `Closed` when the mailbox admits no more
+/// messages.
 async fn[M] Mailbox::put(
   self : Mailbox[M],
   address : ActorAddress,
@@ -218,7 +221,6 @@ async fn[M] Mailbox::put(
     None => Plain
   }
   if !self.admit_when_space(message, origin) {
-    self.report(message, Closed)
     fail_unless_cancelled(ActorError::Closed(address))
   }
 }

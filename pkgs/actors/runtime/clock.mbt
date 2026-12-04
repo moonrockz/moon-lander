@@ -197,10 +197,11 @@ async fn TestClock::settle(self : TestClock) -> Unit {
 /// at a time, in deadline order, with ties in the order in which they started.
 /// The tasks that one wakes run before the next one ends, and new waits of
 /// these tasks that are due within `limit` also end. When `advance` returns,
-/// the effects have happened.
+/// the actors have handled their messages and wait again.
 ///
-/// The clock waits for the tasks of the actor runtime. It does not wait for
-/// real time or I/O: a task that sleeps with `@async.sleep` or reads a file
+/// The clock waits until the actor runtime does nothing for 16 scheduler
+/// rounds. So it does not wait for real time or I/O, and not for a handler
+/// that yields more than 16 times between two actor operations: such a handler
 /// can still be in progress when the time moves on. Actors that send messages
 /// to each other without an end keep `advance` from returning.
 pub async fn TestClock::advance(

@@ -197,9 +197,22 @@ async fn[M] Runner::wait(self : Runner[M]) -> Turn[M]? {
 }
 
 ///|
-/// Count one taken message. After a batch of `BATCH_CHECK` messages that has
-/// run for `BATCH_SLICE_MS` or more, let other tasks run.
-async fn[M] Runner::count_taken(self : Runner[M]) -> Unit {
+/// Let other tasks run after a batch of `BATCH_CHECK` messages that has run for
+/// `BATCH_SLICE_MS` or more. Call it before a take, never between a take and
+/// its handler: another task can then still close the mailbox or cancel a
+/// keyed timer with no taken message in between.
+async fn[M] Runner::yield_after_batch(self : Runner[M]) -> Unit {
+  if self.batch > 0 &&
+    self.batch % BATCH_CHECK == 0 &&
+    self.mailbox.clock.batch_is_over(self.batch_start) {
+    self.batch = 0
+    @aio.pause()
+  }
+}
+
+///|
+/// Count one taken message. Only a live runner has batches.
+fn[M] Runner::count_taken(self : Runner[M]) -> Unit {
   guard self.live else { return }
   let clock = self.mailbox.clock
   clock.step()
@@ -207,10 +220,6 @@ async fn[M] Runner::count_taken(self : Runner[M]) -> Unit {
     self.batch_start = clock.now()
   }
   self.batch += 1
-  if self.batch % BATCH_CHECK == 0 && clock.batch_is_over(self.batch_start) {
-    self.batch = 0
-    @aio.pause()
-  }
 }
 
 ///|
@@ -218,6 +227,7 @@ async fn[M] Runner::count_taken(self : Runner[M]) -> Unit {
 /// first before a wait, then continue from the first message not tested.
 async fn[M] Runner::take(self : Runner[M], take : Take[M]) -> Turn[M] {
   let mailbox = self.mailbox
+  self.yield_after_batch()
   mailbox.cursor = 0
   for ;; {
     while mailbox.cursor < mailbox.queue.length() {
@@ -254,6 +264,7 @@ async fn[M] Runner::take(self : Runner[M], take : Take[M]) -> Turn[M] {
 async fn[M] Runner::repeat(self : Runner[M], repeat : Repeat[M]) -> Turn[M] {
   let mailbox = self.mailbox
   for ;; {
+    self.yield_after_batch()
     if mailbox.queue.length() > 0 {
       let message = mailbox.take_at(0)
       // Count the message before the handler, also when it ends the loop, so
@@ -373,8 +384,10 @@ pub(all) enum ScriptStep[M] {
 ///|
 /// Run `receive` on a test clock while `script` delivers messages and moves
 /// the time forward, with no actor scope and no real waiting. Give the result,
-/// or `None` when the receive still waits after the script. A new test clock
-/// is the default; give `clock` when the async work of the receive uses a
+/// or `None` when the receive still waits after the script. The script ends
+/// when the receive ends, so later steps do not run. Like `advance`, the end
+/// of the script does not wait for real time or I/O in the receive. A new test
+/// clock is the default; give `clock` when the async work of the receive uses a
 /// scope with that clock. An error that no `recover` catches is raised.
 pub async fn[M, R] run_script(
   receive : Receive[M, R],

@@ -11,7 +11,8 @@ lifetimes, and let tests control time without real waiting.
 
 Every wait of the actors runtime SHALL use one clock: receive time limits, ask
 deadlines, cleanup budgets and timers. The default clock SHALL use real time. A
-scope and the receive test runner SHALL accept a test clock instead.
+scope and the receive test runner SHALL accept a test clock instead. An ask of a
+destination that belongs to no scope SHALL use real time.
 
 #### Scenario: Receive time limit on the test clock
 

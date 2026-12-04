@@ -65,8 +65,8 @@ pub fn MailboxCapacity::to_int(self : MailboxCapacity) -> Int32 {
 }
 
 ///|
-/// The largest number of messages that a finite receive takes, from 1 to the
-/// largest `Int`.
+/// The largest number of messages that a finite receive takes or that a
+/// schedule sends, from 1 to the largest `Int`.
 #derive(Eq, Hash, Debug)
 pub struct MessageCount {
   priv value : Int32

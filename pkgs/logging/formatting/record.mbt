@@ -10,6 +10,7 @@ pub struct LogRecord {
   priv message : String
   priv segments : Array[@logging.MessageSegment]
   priv properties : Array[(String, Json)]
+  priv context : Array[(String, Json)]
   priv error_text : String?
 }
 
@@ -28,6 +29,7 @@ pub fn LogRecord::capture(
     message: event.message(),
     segments: event.segments(),
     properties: event.properties(),
+    context: event.context(),
     error_text: event.error.map(error => "\{error}"),
   }
 }
@@ -79,6 +81,27 @@ pub fn LogRecord::segments(self : LogRecord) -> Array[@logging.MessageSegment] {
 /// the result, or to a JSON value in it, does not change the record.
 pub fn LogRecord::properties(self : LogRecord) -> Array[(String, Json)] {
   self.properties.map(entry => (entry.0, copy_json(entry.1)))
+}
+
+///|
+/// A copy of the context properties in outer-to-inner order. A change to the
+/// result, or to a JSON value in it, does not change the record.
+pub fn LogRecord::context(self : LogRecord) -> Array[(String, Json)] {
+  self.context.map(entry => (entry.0, copy_json(entry.1)))
+}
+
+///|
+/// A copy of all structured properties: context properties in outer-to-inner
+/// order followed by template-bound properties in hole order.
+pub fn LogRecord::all_properties(self : LogRecord) -> Array[(String, Json)] {
+  let all : Array[(String, Json)] = []
+  for entry in self.context {
+    all.push((entry.0, copy_json(entry.1)))
+  }
+  for entry in self.properties {
+    all.push((entry.0, copy_json(entry.1)))
+  }
+  all
 }
 
 ///|

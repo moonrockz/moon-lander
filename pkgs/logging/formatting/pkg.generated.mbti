@@ -10,11 +10,15 @@ import {
 // Values
 pub fn format_console(LogRecord, Theme) -> String
 
+pub fn format_console_with(LogRecord, Theme, include_context? : Bool) -> String
+
 pub fn format_json_line(LogRecord) -> String
 
 pub fn format_json_object_line(LogRecord) -> String
 
 pub fn format_text(LogRecord) -> String
+
+pub fn format_text_with(LogRecord, include_context? : Bool) -> String
 
 pub fn utf8_length(String) -> Int64
 
@@ -39,8 +43,10 @@ pub fn JsonProperties::to_repr(Self) -> @debug.Repr
 pub struct LogRecord {
   // private fields
 }
+pub fn LogRecord::all_properties(Self) -> Array[(String, @json.Json)]
 pub fn LogRecord::capture(@moon-lander-logging.LogEvent, LogTimestamp) -> Self
 pub fn LogRecord::category(Self) -> String?
+pub fn LogRecord::context(Self) -> Array[(String, @json.Json)]
 pub fn LogRecord::error_text(Self) -> String?
 pub fn LogRecord::level(Self) -> @moon-lander-logging.Level
 pub fn LogRecord::message(Self) -> String

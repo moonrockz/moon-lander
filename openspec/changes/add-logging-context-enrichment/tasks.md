@@ -17,8 +17,8 @@ Bead: pending approval
 
 Bead: pending approval
 
-- [ ] 2.1 Capture context on `LogRecord` (`context()`, `all_properties()`) and emit context outer-to-inner before template properties in `format_json_line` (v1) and `format_json_object_line` (v2); verify independent JSON parsing tests covering event-over-inner-over-outer precedence, `duplicateProperties` history, metadata isolation, and byte-identical output when context is empty on all four targets.
-- [ ] 2.2 Add opt-in `include_context` formatting support for console (`Plain` and `Literate`) and readable text layouts with control-character escaping and ANSI reset; verify default output stays unchanged, opt-in output renders escaped context cleanly, and update `pkgs/logging/formatting/README.mbt.md` and `pkg.generated.mbti`.
+- [x] 2.1 Capture context on `LogRecord` (`context()`, `all_properties()`) and emit context outer-to-inner before template properties in `format_json_line` (v1) and `format_json_object_line` (v2); verify independent JSON parsing tests covering event-over-inner-over-outer precedence, `duplicateProperties` history, metadata isolation, and byte-identical output when context is empty on all four targets.
+- [x] 2.2 Add opt-in `include_context` formatting support for console (`Plain` and `Literate`) and readable text layouts with control-character escaping and ANSI reset; verify default output stays unchanged, opt-in output renders escaped context cleanly, and update `pkgs/logging/formatting/README.mbt.md` and `pkg.generated.mbti`.
 
 ## 3. Sink integration for opt-in console and text context
 

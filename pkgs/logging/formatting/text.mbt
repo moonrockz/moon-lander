@@ -148,9 +148,21 @@ fn Painter::plain(self : Painter, text : String) -> Unit {
 }
 
 ///|
-/// Write the category and the message of `record`, then each line of its error
-/// text, then the final LF.
-fn Painter::body(self : Painter, record : LogRecord) -> Unit {
+fn render_context_value(value : Json) -> String {
+  match value {
+    String(text) => text
+    other => other.stringify()
+  }
+}
+
+///|
+/// Write the category and the message of `record`, optional context properties,
+/// then each line of its error text, then the final LF.
+fn Painter::body(
+  self : Painter,
+  record : LogRecord,
+  include_context : Bool,
+) -> Unit {
   if record.category is Some(category) {
     self.span(META_STYLE, escape_controls(category) + ":")
     self.plain(" ")
@@ -162,6 +174,21 @@ fn Painter::body(self : Painter, record : LogRecord) -> Unit {
         self.span(value_style(value), escape_controls(segment.text()))
     }
   }
+  if include_context && !record.context.is_empty() {
+    self.plain(" ")
+    self.span(META_STYLE, "{")
+    for index, entry in record.context {
+      if index > 0 {
+        self.plain(" ")
+      }
+      self.span(META_STYLE, escape_controls(entry.0) + "=")
+      self.span(
+        value_style(entry.1),
+        escape_controls(render_context_value(entry.1)),
+      )
+    }
+    self.span(META_STYLE, "}")
+  }
   if record.error_text is Some(error) {
     self.plain("\n" + INDENT)
     self.span(ERROR_STYLE, escape_controls(error))
@@ -172,35 +199,49 @@ fn Painter::body(self : Painter, record : LogRecord) -> Unit {
 ///|
 /// Render `record` as one console event in `theme`, for example
 /// `[14:23:07.012Z INF] workspace.loader: Loaded 3 files from src`, with a final
-/// LF. The category and its `: ` are not there when the record has no category.
-/// Each continuation line of the message, and each line of the error text, starts
-/// with four spaces.
-///
-/// The renderer replaces each C0 control character except LF and TAB, DEL and
-/// each C1 control character (U+0080 to U+009F) in caller text with the visible
-/// text `\xNN`, before it adds a style. For example ESC is `\x1b` and the CR of a
-/// CR LF pair is `\x0d`. So only the renderer can write ANSI codes. With
-/// `Literate`, each styled part ends with a reset, so the event ends with no
-/// style before its LF. With `Plain`, the output has no ESC character.
+/// LF. Context properties are omitted; use `format_console_with` to opt in.
 pub fn format_console(record : LogRecord, theme : Theme) -> String {
+  format_console_with(record, theme, include_context=false)
+}
+
+///|
+/// Render `record` as one console event in `theme`, optionally appending
+/// context properties in outer-to-inner order when `include_context` is `true`.
+/// Control characters in keys and values are escaped and all ANSI styles reset
+/// before LF.
+pub fn format_console_with(
+  record : LogRecord,
+  theme : Theme,
+  include_context~ : Bool = false,
+) -> String {
   let painter = { out: StringBuilder(), styled: theme == Literate, }
   painter.span(META_STYLE, "[" + record.timestamp.time_of_day() + " ")
   painter.span(level_style(record.level), level_code(record.level))
   painter.span(META_STYLE, "]")
   painter.plain(" ")
-  painter.body(record)
+  painter.body(record, include_context)
   painter.out.to_string()
 }
 
 ///|
 /// Render `record` as one event of a readable log file, for example
 /// `2026-10-27T14:23:07.024Z [INF] workspace.loader: Loaded 3 files from src`,
-/// with a final LF. The output has no ANSI codes. The category, the continuation
-/// lines and the escape of control characters are as in `format_console`.
+/// with a final LF. Context properties are omitted; use `format_text_with` to
+/// opt in.
 pub fn format_text(record : LogRecord) -> String {
+  format_text_with(record, include_context=false)
+}
+
+///|
+/// Render `record` as one event of a readable log file, optionally appending
+/// context properties in outer-to-inner order when `include_context` is `true`.
+pub fn format_text_with(
+  record : LogRecord,
+  include_context~ : Bool = false,
+) -> String {
   let painter = { out: StringBuilder(), styled: false, }
   painter.plain(record.timestamp.to_iso8601())
   painter.plain(" [" + level_code(record.level) + "] ")
-  painter.body(record)
+  painter.body(record, include_context)
   painter.out.to_string()
 }

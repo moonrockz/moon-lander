@@ -22,7 +22,9 @@ import {
 | `LogRecord` | One captured event and its time. It does not change after `capture` |
 | `Theme` | `Literate` (ANSI colors) or `Plain` (no ANSI codes) |
 | `format_console` | One console event, for example `[14:23:07.012Z INF] app: Started` |
+| `format_console_with` | Console event with optional `include_context` rendering |
 | `format_text` | One event of a readable log file, with the full UTC date |
+| `format_text_with` | Readable log file event with optional `include_context` rendering |
 | `format_json_line` | One JSON Lines record of schema version 1 |
 | `format_json_object_line` | One JSON Lines record of schema version 2, with named properties |
 | `utf8_length` | The UTF-8 bytes of a rendered record, for size limits |
@@ -283,6 +285,29 @@ inside `properties` and cannot replace record metadata. The formatter reads the
 whole ordered property list. It does not change `LogEvent::property`, whose
 existing first-occurrence lookup remains compatible. `format_json_line` and
 the default JSON file sink continue to write schema version 1.
+
+## Opt-in context on console and readable files
+
+`format_console` and `format_text` omit context properties by default. Use
+`format_console_with(..., include_context=true)` or
+`format_text_with(..., include_context=true)` to append escaped context pairs
+after the message text:
+
+```mbt check
+///|
+test "render context properties on opt-in" {
+  let memory = @logging.MemoryLogger::new()
+  @logging.with_property(memory, "RequestId", "req-42").info("Done", [])
+  let record = @formatting.LogRecord::capture(
+    memory.events()[0],
+    @formatting.LogTimestamp::earliest(),
+  )
+  assert_eq(
+    @formatting.format_console_with(record, Plain, include_context=true),
+    "[00:00:00.000Z INF] Done {RequestId=req-42}\n",
+  )
+}
+```
 
 ## Bytes for size limits
 

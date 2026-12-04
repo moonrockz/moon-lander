@@ -86,6 +86,7 @@ pub fn[M] ActorContext::queued_count(Self[M]) -> Int32
 pub fn[M] ActorContext::reenqueue(Self[M], M) -> @moon-lander-actors.Admission
 pub fn[M] ActorContext::scope(Self[M]) -> Scope
 pub fn[M] ActorContext::self_ref(Self[M]) -> ActorRef[M]
+pub fn[M, K : Eq + Hash] ActorContext::timers(Self[M]) -> Timers[M, K]
 
 #derive(@debug.Debug)
 pub enum ActorEnd {
@@ -318,6 +319,13 @@ pub struct Timer {
   // private fields
 }
 pub fn Timer::cancel(Self) -> CancelOutcome
+
+pub struct Timers[M, K] {
+  // private fields
+}
+pub fn[M, K : Eq + Hash] Timers::cancel(Self[M, K], K) -> Unit
+pub fn[M, K : Eq + Hash] Timers::start_repeated(Self[M, K], K, @moon-lander-actors.Schedule, M) -> Unit raise ActorError
+pub fn[M, K : Eq + Hash] Timers::start_single(Self[M, K], K, @moon-lander-core.TimeLimit, M) -> Unit raise ActorError
 
 pub struct Topic[M] {
   // private fields

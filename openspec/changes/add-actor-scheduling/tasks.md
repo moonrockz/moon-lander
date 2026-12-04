@@ -33,8 +33,8 @@ Bead: lander-8fh.3
 
 Bead: lander-8fh.4
 
-- [ ] 4.1 Add the internal tagged mailbox entry for keyed timer sends; verify that the add-typed-actors admission, selective-receive and stack tests pass unchanged, and record the local benchmark before and after
-- [ ] 4.2 Add Timers[M, K] through the actor context with start_single, start_repeated and cancel, keyed by K : Eq + Hash; verify replacement by key, cancel, that a stale message after replacement or cancel never reaches a receive (also with a waiting select), that send_after messages admitted before cancel stay queued, timers stopping at actor end, and a compile-failure probe for a key of another type
+- [x] 4.1 Add the internal tagged mailbox entry for keyed timer sends; verify that the add-typed-actors admission, selective-receive and stack tests pass unchanged, and record the local benchmark before and after
+- [x] 4.2 Add Timers[M, K] through the actor context with start_single, start_repeated and cancel, keyed by K : Eq + Hash; verify replacement by key, cancel, that a stale message after replacement or cancel never reaches a receive (also with a waiting select), that send_after messages admitted before cancel stay queued, timers stopping at actor end, and a compile-failure probe for a key of another type
 - [ ] 4.3 Add a runnable poller example with keyed timers; verify it on all runtime targets, run check:actors, mise run format, mise run check and mise exec -- openspec validate --all --strict
 
 ## Workflow follow-up

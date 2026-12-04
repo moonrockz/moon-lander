@@ -218,18 +218,23 @@ async fn[M] Runner::count_taken(self : Runner[M]) -> Unit {
 /// first before a wait, then continue from the first message not tested.
 async fn[M] Runner::take(self : Runner[M], take : Take[M]) -> Turn[M] {
   let mailbox = self.mailbox
-  let mut next = 0
+  mailbox.cursor = 0
   for ;; {
-    while next < mailbox.queue.length() {
-      let chosen = (take.choose)(mailbox.queue.at(next)) catch {
-        error => return Go(self.recover(error))
+    while mailbox.cursor < mailbox.queue.length() {
+      mailbox.testing = true
+      let chosen = (take.choose)(mailbox.queue.at(mailbox.cursor)) catch {
+        error => {
+          ignore(mailbox.end_test())
+          return Go(self.recover(error))
+        }
       }
+      guard mailbox.end_test() else { continue }
       if chosen is Some(continue_with) {
-        ignore(mailbox.take_at(next))
+        ignore(mailbox.take_at(mailbox.cursor))
         self.count_taken()
         return Go(Bounce(continue_with))
       }
-      next += 1
+      mailbox.cursor += 1
     }
     if !mailbox.admitting {
       return self.closed()
@@ -395,7 +400,7 @@ pub async fn[M, R] run_script(
     })
     for step in script {
       match step {
-        Deliver(message) => ignore(mailbox.admit(message, None))
+        Deliver(message) => ignore(mailbox.admit(message, Plain))
         Advance(limit) => clock.advance(limit)
       }
       if finished.val {

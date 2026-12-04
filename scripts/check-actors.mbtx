@@ -504,7 +504,7 @@ async test "external consumers cannot take a message outside a receive or break 
 }
 
 ///|
-async test "portable payload policies reject missing codecs and raising encoders on all targets" {
+async test "portable policies reject missing codecs, raising encoders and private fields on all targets" {
   let root = @fs.realpath("..")
   let dir = @fs.tmpdir(prefix="lander-payload-api")
   defer @fs.rmdir(dir, recursive=true)
@@ -561,6 +561,10 @@ async test "portable payload policies reject missing codecs and raising encoders
         "pub fn probe() -> @policy.PayloadPolicy[Protocol] { { encoder: None } }",
         "4036",
       ),
+      (
+        "pub fn probe() -> @policy.Schedule { { form: abort(\"x\"), count: None } }",
+        "4036",
+      ),
     ] {
     @fs.write_file("\{dir}/probe.mbt", prelude + source)
     for target in all_targets {
@@ -572,7 +576,7 @@ async test "portable payload policies reject missing codecs and raising encoders
       let output = out.text() + err.text()
       assert_true(
         code != 0,
-        msg="Invalid payload policy compiled on " + target + ": " + source,
+        msg="Invalid policy value compiled on " + target + ": " + source,
       )
       assert_true(
         output.contains(diagnostic),

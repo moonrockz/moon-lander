@@ -5,6 +5,7 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonrockz/ion/ion",
+  "moonrockz/moon-lander-core",
 }
 
 // Values
@@ -109,6 +110,18 @@ pub fn[M] PayloadPolicy::encode((M) -> @ion.Ion) -> Self[M]
 pub fn[M : @ion.ToIon] PayloadPolicy::ion() -> Self[M]
 pub fn[M : @json.ToJson] PayloadPolicy::json() -> Self[M]
 pub fn[M] PayloadPolicy::omit() -> Self[M]
+
+#derive(Eq, @debug.Debug)
+pub struct Schedule {
+  // private fields
+}
+pub fn Schedule::delays(Self) -> Iter[@moon-lander-core.TimeLimit]
+pub fn Schedule::equal(Self, Self) -> Bool
+pub fn Schedule::exponential(first~ : @moon-lander-core.TimeLimit, maximum~ : @moon-lander-core.TimeLimit) -> Self
+pub fn Schedule::fixed_delay(@moon-lander-core.TimeLimit) -> Self
+pub fn Schedule::not_equal(Self, Self) -> Bool
+pub fn Schedule::to_repr(Self) -> @debug.Repr
+pub fn Schedule::up_to(Self, MessageCount) -> Self
 
 // Type aliases
 

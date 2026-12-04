@@ -352,4 +352,6 @@ pub using @moon-lander-actors {type NameRule}
 
 pub using @moon-lander-actors {type PayloadPolicy}
 
+pub using @moon-lander-actors {type Schedule}
+
 // Traits

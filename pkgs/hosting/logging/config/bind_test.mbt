@@ -461,3 +461,40 @@ test "environment source overlays base file with Environment origin" {
   assert_true(settings.console_allows(None, Warning))
   assert_eq(settings.files()[0].minimum(), Error)
 }
+
+///|
+test "bind APIs accept typed KeyPath including nested quoted segments" {
+  assert_eq(
+    @logging_config.default_key(),
+    @lander_config.KeyPath::parse("logging"),
+  )
+  let cfg = config_from_toml(
+    (
+      #|[services."worker.a".logging]
+      #|level = "Warning"
+      #|
+      #|[services."worker.a".logging.categories]
+      #|"morphir.worker" = "Debug"
+      #|
+      #|[services."worker.a".logging.console]
+      #|enabled = false
+      #|
+      #|[services."worker.a".logging.files.worker]
+      #|directory = "logs"
+    ),
+  )
+  let key = @lander_config.KeyPath::parse("services.\"worker.a\".logging")
+  let rules = @logging_config.bind_filter_rules(cfg, key~)
+  assert_eq(rules.default_filter(), AtLeast(Warning))
+  assert_true(rules.allows(Some("morphir.worker.job"), Debug))
+  let settings = @logging_config.bind_session_settings(
+    cfg,
+    base_dir=posix_base(),
+    key~,
+  )
+  assert_true(settings.console() is None)
+  assert_eq(settings.files().length(), 1)
+  assert_eq(settings.files()[0].directory().to_string(), "/srv/acme/logs")
+  assert_true(settings.filter().allows(Some("morphir.worker.job"), Debug))
+  assert_false(settings.filter().allows(None, Information))
+}

@@ -9,9 +9,11 @@ import {
 }
 
 // Values
-pub fn bind_filter_rules(@moon-lander-config.Config, key? : String, default_level? : @moon-lander-logging.LevelFilter) -> @moon-lander-logging.FilterRules raise @moon-lander-config.ConfigError
+pub fn bind_filter_rules(@moon-lander-config.Config, key? : @moon-lander-config.KeyPath, default_level? : @moon-lander-logging.LevelFilter) -> @moon-lander-logging.FilterRules raise @moon-lander-config.ConfigError
 
-pub fn bind_session_settings(@moon-lander-config.Config, base_dir~ : @moon-lander-core.AbsolutePath, key? : String, defaults? : @moon-lander-logging-hosting-async.SessionSettings, unknown? : @moon-lander-config.UnknownKeys) -> @moon-lander-logging-hosting-async.SessionSettings raise @moon-lander-config.ConfigError
+pub fn bind_session_settings(@moon-lander-config.Config, base_dir~ : @moon-lander-core.AbsolutePath, key? : @moon-lander-config.KeyPath, defaults? : @moon-lander-logging-hosting-async.SessionSettings, unknown? : @moon-lander-config.UnknownKeys) -> @moon-lander-logging-hosting-async.SessionSettings raise @moon-lander-config.ConfigError
+
+pub fn default_key() -> @moon-lander-config.KeyPath
 
 // Errors
 

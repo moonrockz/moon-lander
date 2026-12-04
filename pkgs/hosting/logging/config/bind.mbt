@@ -11,11 +11,20 @@ impl @lander_config.FromConfig for RawNode with fn from_config(node) {
 }
 
 ///|
+/// The default configuration key path (`logging`) for declarative logging
+/// binding.
+pub fn default_key() -> @lander_config.KeyPath {
+  @lander_config.KeyPath::from_names(["logging"]) catch {
+    _ => abort("unreachable: static logging key path is always valid")
+  }
+}
+
+///|
 fn section_node(
   config : @lander_config.Config,
-  key : String,
+  key : @lander_config.KeyPath,
 ) -> @lander_config.ConfigNode raise @lander_config.ConfigError {
-  let raw : RawNode = @lander_config.bind_with(config, key)
+  let raw : RawNode = @lander_config.bind_with(config, key.to_string())
   raw.node
 }
 
@@ -457,11 +466,11 @@ fn decode_file_sink(
 
 ///|
 /// Bind only the default level and category prefix `FilterRules` from `config`
-/// at `key` (default `"logging"`). When the section is absent, returns rules
-/// with `default_level` and no category overrides.
+/// at `key` (default `default_key()`). When the section is absent, returns
+/// rules with `default_level` and no category overrides.
 pub fn bind_filter_rules(
   config : @lander_config.Config,
-  key~ : String = "logging",
+  key~ : @lander_config.KeyPath = default_key(),
   default_level~ : @logging.LevelFilter = @logging.LevelFilter::default(),
 ) -> @logging.FilterRules raise @lander_config.ConfigError {
   let node = section_node(config, key)
@@ -483,14 +492,14 @@ pub fn bind_filter_rules(
 
 ///|
 /// Bind declarative logging `SessionSettings` from `config` at `key` (default
-/// `"logging"`). Relative file sink directories resolve against `base_dir`.
+/// `default_key()`). Relative file sink directories resolve against `base_dir`.
 /// When the section is absent, returns `defaults` (or
 /// `SessionSettings::standard()`). Unknown keys are rejected by default with
 /// exact `ConfigError` provenance.
 pub fn bind_session_settings(
   config : @lander_config.Config,
   base_dir~ : @lander_core.AbsolutePath,
-  key~ : String = "logging",
+  key~ : @lander_config.KeyPath = default_key(),
   defaults? : @sinks.SessionSettings,
   unknown~ : @lander_config.UnknownKeys = Reject,
 ) -> @sinks.SessionSettings raise @lander_config.ConfigError {

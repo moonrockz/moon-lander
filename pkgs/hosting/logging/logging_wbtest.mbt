@@ -152,3 +152,17 @@ test "a console that failed does not count as showing the report" {
   )
   assert_false(console_healthy(stdout_only))
 }
+
+///|
+test "reports_on_console observes live FilterSwitch updates" {
+  let switch = @lander_logging.FilterSwitch::new(
+    initial=@lander_logging.FilterRules::from_level(Information),
+  )
+  let settings = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(),
+    filter_switch=switch,
+  )
+  assert_true(reports_on_console(settings))
+  switch.set(@lander_logging.FilterRules::off())
+  assert_false(reports_on_console(settings))
+}

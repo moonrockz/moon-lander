@@ -63,6 +63,12 @@ pub(all) enum Scenario {
   Quiet
   Volume
   HostConfigFailure
+  Routing
+  Context
+  ConfiguredHelp
+  ConfiguredBad
+  ConfiguredCli
+  ConfiguredSignal
 }
 pub fn Scenario::parse(String) -> Self?
 

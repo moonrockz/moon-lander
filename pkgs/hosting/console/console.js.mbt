@@ -111,3 +111,45 @@ pub async fn[S] run(
     adapter.exit_after(code, signal_exit_grace)
   }
 }
+
+///|
+/// Run a host builder as a console program under Node.js or Bun with a
+/// post-config async setup step that returns an optional finalizer. Signal
+/// handling, exit-code precedence, finalization and completion reporting match
+/// `run`.
+pub async fn[S] run_with_setup(
+  builder : @hosting.HostBuilder[S],
+  command : @hosting.Hook[S],
+  setup : async (
+    @hosting.BuildContext,
+    async (() -> S raise, @hosting.ReportWriter?) -> @hosting.RunOutcome,
+  ) -> (@hosting.RunOutcome, Finalizer),
+  signals? : @hosting.SignalProbe,
+  completed? : Completion,
+) -> Unit {
+  guard has_node_process() else { raise SignalHandlersUnavailable }
+  let adapter = node_adapter()
+  let (read, remove) = match signals {
+    Some(probe) => (external_signal_reader(probe), () => ())
+    None => {
+      let listeners = adapter.install_signals()
+      (() => kind_of_code(listeners.kind()), () => listeners.remove())
+    }
+  }
+  defer remove()
+  errdefer adapter.set_exit_code(1)
+  let (outcome, finalize) = @hosting.run_with_setup(
+    builder,
+    command,
+    setup,
+    signals=@hosting.SignalProbe::new(read),
+  )
+  let selected = selected_exit_code(outcome, read())
+  let finalized = finish(selected, finalize, read)
+  let code = report_completion(outcome, finalized, completed, read).to_int()
+  let signal = read()
+  adapter.set_exit_code(code)
+  if signal is Some(_) {
+    adapter.exit_after(code, signal_exit_grace)
+  }
+}

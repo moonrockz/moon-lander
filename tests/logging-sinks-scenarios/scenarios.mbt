@@ -56,6 +56,18 @@ pub(all) enum Scenario {
   Volume
   /// An unknown argument fails the configuration before any hook runs.
   HostConfigFailure
+  /// Per-sink category routing and live FilterSwitch updates in one session.
+  Routing
+  /// Explicit context enrichment across console, readable text, and JSONL v2 files.
+  Context
+  /// Config-driven host with --help creates no log directories or lock markers.
+  ConfiguredHelp
+  /// Config-driven host with invalid logging config reports error and creates no files.
+  ConfiguredBad
+  /// Config-driven host with TOML file sinks and CLI --log-level override.
+  ConfiguredCli
+  /// Config-driven host with early signal, session-aware factory, and completion callback.
+  ConfiguredSignal
 }
 
 ///|
@@ -88,6 +100,12 @@ pub fn Scenario::parse(text : String) -> Scenario? {
     "session-signal" => Some(SessionSignal)
     "session-poll" => Some(SessionPoll)
     "probe-legacy" => Some(ProbeLegacy)
+    "routing" => Some(Routing)
+    "context" => Some(Context)
+    "configured-help" => Some(ConfiguredHelp)
+    "configured-bad" => Some(ConfiguredBad)
+    "configured-cli" => Some(ConfiguredCli)
+    "configured-signal" => Some(ConfiguredSignal)
     "probe-failure" => Some(ProbeFailure)
     "object-properties" => Some(ObjectProperties)
     "standalone" => Some(Standalone)
@@ -629,6 +647,92 @@ async fn fanout(dir : String) -> Unit {
 }
 
 ///|
+/// Per-sink category routing and live FilterSwitch updates across console and
+/// rolling file destinations.
+async fn routing(dir : String) -> Unit {
+  let logs = directory(dir)
+  let build_prefix = @logging.CategoryPrefix::parse("morphir.build")
+  let noisy_prefix = @logging.CategoryPrefix::parse("noisy")
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning).with_rule(
+      noisy_prefix,
+      Off,
+    ),
+  )
+  let diag_rules = @logging.FilterRules::from_level(Information)
+    .with_rule(build_prefix, AtLeast(Debug))
+    .with_rule(noisy_prefix, Off)
+  let settings = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(stream=StandardError, color=Never),
+    files=[
+      @sinks.FileSink::new(logs, stem("diag"), policy=Daily, filter=diag_rules),
+    ],
+    filter_switch=switch,
+  )
+  let report = @sink_runtime.with_session(
+    settings,
+    clock=() => timestamp(fanout_day_one),
+    session => {
+      let build = @logging.with_category(session.logger(), "morphir.build.ir")
+      let noisy = @logging.with_category(session.logger(), "noisy.worker")
+      build.debug("before switch", [])
+      noisy.critical("muted critical", [])
+      ignore(session.drain())
+      switch.set(
+        @logging.FilterRules::from_level(Warning)
+        .with_rule(build_prefix, AtLeast(Debug))
+        .with_rule(noisy_prefix, Off),
+      )
+      build.debug("after switch", [])
+      session.close()
+    },
+  )
+  say("closed " + report_text(report))
+}
+
+///|
+/// Context enrichment across opt-in console, default/opt-in text files, and
+/// JSONL v2 rolling files.
+async fn context_enrichment(dir : String) -> Unit {
+  let logs = directory(dir)
+  let settings = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(
+      stream=StandardError,
+      color=Never,
+      include_context=true,
+    ),
+    files=[
+      @sinks.FileSink::new(logs, stem("plain"), policy=Daily),
+      @sinks.FileSink::new(
+        logs,
+        stem("textctx"),
+        policy=Daily,
+        include_context=true,
+      ),
+      @sinks.FileSink::new(
+        logs,
+        stem("jsonctx"),
+        format=JsonLines,
+        json_properties=NamedObject,
+        policy=Daily,
+      ),
+    ],
+  )
+  let report = @sink_runtime.with_session(
+    settings,
+    clock=() => timestamp(fanout_day_one),
+    session => {
+      let logger = session.logger()
+        |> @logging.with_property("Target", "native")
+        |> @logging.with_property("RequestId", "req-99")
+      logger.info("Built {Target}", ["wasm"])
+      session.close()
+    },
+  )
+  say("closed " + report_text(report))
+}
+
+///|
 /// Run the scenario. On native a host scenario ends the process inside the
 /// console driver; on js it ends when the event loop is empty.
 pub async fn run(
@@ -652,6 +756,12 @@ pub async fn run(
     Fanout => fanout(dir)
     Quiet => quiet(dir)
     Volume => volume(dir)
+    Routing => routing(dir)
+    Context => context_enrichment(dir)
+    ConfiguredHelp => configured_help(dir)
+    ConfiguredBad => configured_bad(dir)
+    ConfiguredCli => configured_cli(dir)
+    ConfiguredSignal => configured_signal(dir)
     _ => hosted(scenario, dir)
   }
 }

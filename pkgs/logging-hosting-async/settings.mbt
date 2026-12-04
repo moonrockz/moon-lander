@@ -357,13 +357,60 @@ pub fn ColorMode::styles(
 }
 
 ///|
-/// A console destination: a stream, a minimum level, a color mode and a theme.
+/// How a destination selects which events to write: either inherit the session's
+/// active filter (`FilterSwitch` or session `FilterRules`), or apply its own
+/// `FilterRules`.
+#derive(Eq, Debug)
+pub(all) enum SinkFilter {
+  /// Use the session's active filter (or `AtLeast(Information)` by default).
+  Inherit
+  /// Use these sink-specific filter rules.
+  Rules(@logging.FilterRules)
+}
+
+///|
+pub extend SinkFilter with Eq::{equal, not_equal}
+
+///|
+pub extend SinkFilter with @debug.Debug::{to_repr}
+
+///|
+fn resolve_sink_filter(
+  minimum : @logging.Level?,
+  filter : @logging.FilterRules?,
+) -> SinkFilter {
+  match filter {
+    Some(rules) => Rules(rules)
+    None =>
+      match minimum {
+        Some(level) => Rules(@logging.FilterRules::from_level(level))
+        None => Inherit
+      }
+  }
+}
+
+///|
+fn sink_minimum_level(filter : SinkFilter) -> @logging.Level {
+  match filter {
+    Inherit => Information
+    Rules(rules) =>
+      match rules.default_filter() {
+        AtLeast(level) => level
+        Off => Critical
+      }
+  }
+}
+
+///|
+/// A console destination: a stream, a filter policy, a color mode, a theme and
+/// whether context properties are rendered.
 #derive(Eq, Debug)
 pub struct ConsoleSink {
   priv stream : ConsoleStream
-  priv minimum : @logging.Level
+  priv filter : SinkFilter
   priv color : ColorMode
   priv theme : @formatting.Theme
+  priv include_context : Bool
 }
 
 ///|
@@ -373,15 +420,25 @@ pub extend ConsoleSink with Eq::{equal, not_equal}
 pub extend ConsoleSink with @debug.Debug::{to_repr}
 
 ///|
-/// A console destination. The defaults are standard error, `Information`, `Auto`
-/// colors and the `Literate` theme.
+/// A console destination. The defaults are standard error, inheriting the
+/// session filter (default `Information`), `Auto` colors, the `Literate`
+/// theme and `include_context=false`. Pass `minimum` or `filter` to override
+/// the session filter for this destination.
 pub fn ConsoleSink::new(
   stream~ : ConsoleStream = StandardError,
-  minimum~ : @logging.Level = Information,
+  minimum? : @logging.Level,
+  filter? : @logging.FilterRules,
   color~ : ColorMode = Auto,
   theme~ : @formatting.Theme = Literate,
+  include_context~ : Bool = false,
 ) -> ConsoleSink {
-  { stream, minimum, color, theme, }
+  {
+    stream,
+    filter: resolve_sink_filter(minimum, filter),
+    color,
+    theme,
+    include_context,
+  }
 }
 
 ///|
@@ -391,9 +448,16 @@ pub fn ConsoleSink::stream(self : ConsoleSink) -> ConsoleStream {
 }
 
 ///|
-/// The lowest level that the destination writes.
+/// The default floor level of the destination (`Information` when inheriting
+/// session rules). Use `filter()` for full category rules and `Off` handling.
 pub fn ConsoleSink::minimum(self : ConsoleSink) -> @logging.Level {
-  self.minimum
+  sink_minimum_level(self.filter)
+}
+
+///|
+/// The filter policy of the destination.
+pub fn ConsoleSink::filter(self : ConsoleSink) -> SinkFilter {
+  self.filter
 }
 
 ///|
@@ -406,6 +470,12 @@ pub fn ConsoleSink::color(self : ConsoleSink) -> ColorMode {
 /// The theme that the destination uses when it writes styles.
 pub fn ConsoleSink::theme(self : ConsoleSink) -> @formatting.Theme {
   self.theme
+}
+
+///|
+/// Whether context properties are appended to console lines.
+pub fn ConsoleSink::include_context(self : ConsoleSink) -> Bool {
+  self.include_context
 }
 
 ///|
@@ -429,30 +499,37 @@ pub struct FileSink {
   priv directory : LogDirectory
   priv files : @rolling.FileSet
   priv retention : @rolling.Retention
-  priv minimum : @logging.Level
+  priv filter : SinkFilter
   priv json_properties : @formatting.JsonProperties
+  priv include_context : Bool
 }
 
 ///|
 /// A file destination. The defaults are the `Text` format, daily and 10 MiB
-/// rolling, the newest 31 files including the active file, and `Information`.
-/// JsonLines uses schema version 1 OrderedArray properties by default. Select
-/// NamedObject for schema version 2. The policy has no effect on Text.
+/// rolling, the newest 31 files including the active file, `include_context=false`,
+/// and inheriting the session filter (default `Information`). Pass `minimum` or
+/// `filter` to override the session filter for this destination. JsonLines uses
+/// schema version 1 OrderedArray properties by default and always includes
+/// context in `properties`. Select NamedObject for schema version 2.
+/// `include_context` affects `Text` only.
 pub fn FileSink::new(
   directory : LogDirectory,
   stem : @rolling.LogFileStem,
   format~ : @rolling.FileFormat = Text,
   policy~ : @rolling.RollingPolicy = @rolling.RollingPolicy::default(),
   retention~ : @rolling.Retention = @rolling.Retention::default(),
-  minimum~ : @logging.Level = Information,
+  minimum? : @logging.Level,
+  filter? : @logging.FilterRules,
   json_properties~ : @formatting.JsonProperties = OrderedArray,
+  include_context~ : Bool = false,
 ) -> FileSink {
   {
     directory,
     files: @rolling.FileSet::new(stem, format, policy),
     retention,
-    minimum,
+    filter: resolve_sink_filter(minimum, filter),
     json_properties,
+    include_context,
   }
 }
 
@@ -475,15 +552,29 @@ pub fn FileSink::retention(self : FileSink) -> @rolling.Retention {
 }
 
 ///|
-/// The lowest level that the destination writes.
+/// The default floor level of the destination (`Information` when inheriting
+/// session rules). Use `filter()` for full category rules and `Off` handling.
 pub fn FileSink::minimum(self : FileSink) -> @logging.Level {
-  self.minimum
+  sink_minimum_level(self.filter)
+}
+
+///|
+/// The filter policy of the destination.
+pub fn FileSink::filter(self : FileSink) -> SinkFilter {
+  self.filter
 }
 
 ///|
 /// The JSON property policy. It affects JsonLines only.
 pub fn FileSink::json_properties(self : FileSink) -> @formatting.JsonProperties {
   self.json_properties
+}
+
+///|
+/// Whether context properties are appended to readable `Text` lines. JSON Lines
+/// always includes context under `properties`.
+pub fn FileSink::include_context(self : FileSink) -> Bool {
+  self.include_context
 }
 
 ///|
@@ -499,10 +590,13 @@ pub fn FileSink::target(self : FileSink) -> SinkTarget {
 }
 
 ///|
-/// The settings of one logging session: its destinations and its limits.
+/// The settings of one logging session: its destinations, default filter
+/// policy and queue limits.
 pub struct SessionSettings {
   priv console : ConsoleSink?
   priv files : Array[FileSink]
+  priv filter : @logging.FilterRules
+  priv filter_switch : @logging.FilterSwitch?
   priv event_limit : QueueEventLimit
   priv byte_limit : QueueByteLimit
   priv record_limit : RecordByteLimit
@@ -518,14 +612,16 @@ pub fn default_drain_limit() -> @lander_core.TimeLimit {
 }
 
 ///|
-/// Make session settings. The defaults are no console, no files, 1024
-/// outstanding records, 8 MiB outstanding payload, 1 MiB per record and a
-/// 5-second drain. It raises `RecordLimitAboveQueueLimit` when one record could
-/// never enter the queue, and `DuplicateFileSet` when two file destinations use
-/// one file set.
+/// Make session settings. The defaults are no console, no files, `Information`
+/// default filter, 1024 outstanding records, 8 MiB outstanding payload, 1 MiB
+/// per record and a 5-second drain. It raises `RecordLimitAboveQueueLimit` when
+/// one record could never enter the queue, and `DuplicateFileSet` when two file
+/// destinations use one file set.
 pub fn SessionSettings::new(
   console? : ConsoleSink,
   files~ : Array[FileSink] = [],
+  filter~ : @logging.FilterRules = @logging.FilterRules::new(),
+  filter_switch? : @logging.FilterSwitch,
   event_limit~ : QueueEventLimit = QueueEventLimit::default(),
   byte_limit~ : QueueByteLimit = QueueByteLimit::default(),
   record_limit~ : RecordByteLimit = RecordByteLimit::default(),
@@ -551,6 +647,8 @@ pub fn SessionSettings::new(
   {
     console,
     files: files.copy(),
+    filter,
+    filter_switch,
     event_limit,
     byte_limit,
     record_limit,
@@ -565,6 +663,8 @@ pub fn SessionSettings::standard() -> SessionSettings {
   {
     console: Some(ConsoleSink::new()),
     files: [],
+    filter: @logging.FilterRules::new(),
+    filter_switch: None,
     event_limit: QueueEventLimit::default(),
     byte_limit: QueueByteLimit::default(),
     record_limit: RecordByteLimit::default(),
@@ -582,6 +682,52 @@ pub fn SessionSettings::console(self : SessionSettings) -> ConsoleSink? {
 /// The file destinations, in order. The array is a copy.
 pub fn SessionSettings::files(self : SessionSettings) -> Array[FileSink] {
   self.files.copy()
+}
+
+///|
+/// The static default filter rules of the session. When `filter_switch` is set,
+/// inheriting destinations read the switch instead.
+pub fn SessionSettings::filter(self : SessionSettings) -> @logging.FilterRules {
+  self.filter
+}
+
+///|
+/// The optional live filter switch of the session.
+pub fn SessionSettings::filter_switch(
+  self : SessionSettings,
+) -> @logging.FilterSwitch? {
+  self.filter_switch
+}
+
+///|
+/// Whether the console destination accepts an event with `category` and `level`
+/// under the session's current filter policy.
+pub fn SessionSettings::console_allows(
+  self : SessionSettings,
+  category : String?,
+  level : @logging.Level,
+) -> Bool {
+  guard self.console is Some(console) else { return false }
+  self.sink_allows(console.filter, category, level)
+}
+
+///|
+/// Whether a destination with `sink_filter` accepts an event with `category`
+/// and `level` under the session's current filter policy.
+pub fn SessionSettings::sink_allows(
+  self : SessionSettings,
+  sink_filter : SinkFilter,
+  category : String?,
+  level : @logging.Level,
+) -> Bool {
+  match sink_filter {
+    Rules(rules) => rules.allows(category, level)
+    Inherit =>
+      match self.filter_switch {
+        Some(switch) => switch.allows(category, level)
+        None => self.filter.allows(category, level)
+      }
+  }
 }
 
 ///|

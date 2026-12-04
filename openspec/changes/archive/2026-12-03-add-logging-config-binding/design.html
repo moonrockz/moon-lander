@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add config-driven logging binding and host startup: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Add config-driven logging binding and host startup: design</h1>
+<p class="meta">OpenSpec change add-logging-config-binding | 2026-12-03 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for motivation and <a href="specs/logging-configuration/spec.md">specs/logging-configuration/spec.md</a> plus <a href="specs/logging-sinks/spec.md">specs/logging-sinks/spec.md</a> for requirements. Per <code>openspec/specs/framework-modules/spec.md</code>, <code>moonrockz/moon-lander-logging-hosting-async</code> MUST NOT import <code>config</code> or <code>hosting</code>, whereas <code>moonrockz/moon-lander-hosting</code> already imports <code>core</code>, <code>logging</code>, <code>config</code>, and <code>logging-hosting-async</code>. Today, <code>pkgs/hosting/logging/logging.mbt</code> starts a logging <code>Session</code> before <code>Host</code> parses CLI arguments or loads <code>Config</code>.</p>
+<p>Labels identify the source of a decision. <strong>Owner</strong> means the user confirmed it. <strong>Call</strong> means this proposal chooses it for review.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> pure 4-target config binding with full <code>Blame</code> diagnostics, layered-friendly named file sink tables, explicit base-directory resolution for relative paths, and post-config session startup in the console host bridge that keeps <code>--help</code> and broken configs side-effect-free.</p>
+<p><strong>Non-goals:</strong> automatic hot-reload of config files on disk, new framework modules, or pre-config bootstrap file sinks.</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<h3 id="cfg-1">CFG-1. Portable <code>moonrockz/moon-lander-hosting/logging/config</code> package (Owner, 2026-12-03)</h3>
+<p>Place the declarative binder in <code>pkgs/hosting/logging/config</code>. It imports only portable packages (<code>core</code>, <code>config</code>, <code>logging</code>, <code>logging/formatting</code>, <code>logging/rolling</code>, and the portable root of <code>logging-hosting-async</code>—never <code>logging-hosting-async/runtime</code> or <code>hosting/console</code>). Therefore it compiles and tests on <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, and <code>native</code>, and embedded or standalone consumers can bind <code>FilterRules</code> or <code>SessionSettings</code> directly from any <code>Config</code>.</p>
+<pre><code class="language-moonbit">pub fn bind_session_settings(
+  config : @config.Config,
+  base_dir~ : @lander_core.AbsolutePath,
+  key~ : String = "logging",
+  defaults? : @sinks.SessionSettings,
+  unknown~ : @config.UnknownKeys = Reject,
+) -&gt; @sinks.SessionSettings raise @config.ConfigError
+
+pub fn bind_filter_rules(
+  config : @config.Config,
+  key~ : String = "logging",
+  default_level~ : @logging.LevelFilter = AtLeast(Information),
+) -&gt; @logging.FilterRules raise @config.ConfigError</code></pre>
+<p>Alternative: put binding inside <code>pkgs/logging-hosting-async</code>. Rejected because it violates the module DAG (<code>logging-hosting-async</code> must stay free of <code>config</code>). Alternative: put binding directly in <code>pkgs/hosting/logging</code>. Rejected because <code>pkgs/hosting/logging</code> is restricted to <code>native</code> and <code>js</code>.</p>
+
+<h3 id="cfg-2">CFG-2. Named <code>[logging.files.&lt;name&gt;]</code> tables for layered overlays (Owner, 2026-12-03; Call: stem default &amp; case-insensitive level names)</h3>
+<p>File sinks are declared under a named map rather than an array:</p>
+<pre><code class="language-toml">[logging]
+level = "Information"
+include_context = false
+
+[logging.categories]
+"morphir.build" = "Debug"
+"noisy.dep" = "Off"
+
+[logging.console]
+enabled = true
+stream = "stderr"
+color = "auto"
+theme = "literate"
+
+[logging.files.main]
+enabled = true
+directory = "logs"
+stem = "acme"
+format = "jsonl"
+json_properties = "named_object"
+rolling = "daily_and_size"
+max_bytes = 10485760
+retain_files = 31
+
+[logging.queue]
+max_events = 1024
+max_bytes = 8388608
+max_record_bytes = 1048576
+drain_limit = "5s"</code></pre>
+<p>Named tables merge field-by-field across base files, environment files, profiles, and environment variables (such as <code>ACME__LOGGING__FILES__MAIN__LEVEL=Warning</code>), and let any layer set <code>enabled = false</code> for one sink without replacing other sinks. When <code>stem</code> is omitted, the sink name <code>&lt;name&gt;</code> is parsed through <code>LogFileStem::parse</code>; an invalid name fails with <code>ConfigError</code> blaming that sink node. Enum strings (<code>level</code>, <code>stream</code>, <code>color</code>, <code>theme</code>, <code>format</code>, <code>json_properties</code>, <code>rolling</code>) accept case-insensitive canonical names (with both <code>snake_case</code> and <code>PascalCase</code> for enum variants, e.g. <code>daily_and_size</code> / <code>DailyAndSize</code>) and reject anything else with the list of valid values and exact <code>Blame</code>. Sink order is deterministic (sorted by sink name) for reproducible <code>SessionSettings</code> equality and reports.</p>
+<p>Alternative: array-of-tables <code>[[logging.files]]</code>. Rejected because Moon-Lander's default array merge policy is <code>Replace</code>, which makes partial environment or profile overrides brittle.</p>
+
+<h3 id="cfg-3">CFG-3. Relative directory resolution against explicit <code>base_dir</code>, defaulting to <code>content_root</code> in the host bridge (Owner, 2026-12-03)</h3>
+<p>In the pure binder, every <code>files.&lt;name&gt;.directory</code> is parsed as a <code>FileTreePath</code> (or absolute path); relative paths resolve against the explicit <code>base_dir : AbsolutePath</code> via <code>FileTreePath::resolve</code> and convert to <code>AbsolutePath</code> and <code>LogDirectory::from_absolute</code>. Any NUL character or malformed path raises <code>ConfigError</code> blaming <code>logging.files.&lt;name&gt;.directory</code>. In the console host bridge, <code>base_dir</code> defaults to <code>BuildContext.environment.content_root</code> (matching config file conventions), with an optional override callback or path selector if an application prefers <code>working_dir</code>.</p>
+
+<h3 id="host-1">HOST-1. Post-config session startup in <code>pkgs/hosting/logging</code> (Owner, 2026-12-03; Call: internal lifecycle seam)</h3>
+<p>Add additive entry points in <code>pkgs/hosting/logging</code>:</p>
+<pre><code class="language-moonbit">pub async fn[S] run_configured(
+  builder : @hosting.HostBuilder[S],
+  factory : (@hosting.BuildContext, @sink_runtime.SessionLogger) -&gt; S raise,
+  command : @hosting.Hook[S],
+  key~ : String = "logging",
+  defaults? : @sinks.SessionSettings,
+  observer? : (@sinks.SinkFailure) -&gt; Unit,
+  signals? : @hosting.SignalProbe,
+  completed? : @console.Completion,
+) -&gt; Unit
+
+pub async fn[S] run_configured_with_session(
+  builder : @hosting.HostBuilder[S],
+  factory : (@hosting.BuildContext, @sink_runtime.Session) -&gt; S raise,
+  command : @hosting.Hook[S],
+  key~ : String = "logging",
+  defaults? : @sinks.SessionSettings,
+  observer? : (@sinks.SinkFailure) -&gt; Unit,
+  signals? : @hosting.SignalProbe,
+  completed? : @console.Completion,
+) -&gt; Unit</code></pre>
+<p>Execution order:</p>
+<ol>
+<li><code>@console</code> installs signal handlers (or adopts <code>signals</code> probe) as today.</li>
+<li><code>Host</code> parses CLI arguments (handling <code>--help</code> / <code>--version</code> cleanly with zero logging side effects) and loads <code>Config</code>.</li>
+<li>If argument parsing or config loading fails, <code>Host</code> reports the error directly to stderr through the standard failure reporter and exits with the appropriate exit code (1 or 2); no logging session was ever started.</li>
+<li>Otherwise, the bridge binds <code>SessionSettings</code> from <code>Config</code> with <code>base_dir = build_ctx.environment.content_root</code>. A binding <code>ConfigError</code> fails the run cleanly via the same standard stderr reporter.</li>
+<li>Once bound, the bridge starts one <code>@sink_runtime.with_session</code> spanning the services factory, start hooks, command, stop hooks, stopped callbacks, and default failure report writer, then runs the exact same unconditional bounded <code>finalize</code> (drain, direct stderr sink-failure report, exit-code precedence) and post-finalization <code>completed</code> callback as <code>run</code> and <code>run_with_session</code>.</li>
+</ol>
+<p>To keep <code>pkgs/hosting</code>'s public surface minimal and testable, expose a small package-friendly or documented internal-hook pattern (or an async-scoped host run helper in <code>pkgs/hosting</code> that separates config load from engine run, or allows a lifecycle wrapper around factory + engine + reports). Exact visibility is kept minimal so <code>run_embedded</code> and existing <code>Host</code> callers are unaffected.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Starting the session after config load means config parse errors do not go to a configured log file.</td><td>By definition, file sink locations are unknown when config fails to parse; reporting config failures directly to stderr matches existing <code>Host</code> behavior and avoids orphan directories or lock markers.</td></tr>
+<tr><td><code>Host</code> currently keeps config loading and engine execution coupled inside <code>execute</code> in <code>pkgs/hosting/run.mbt</code>.</td><td>Group 2 isolates the clean two-phase preparation seam in <code>pkgs/hosting</code> while running the entire existing <code>pkgs/hosting</code> and <code>tests/console-host-scenarios</code> suites unchanged.</td></tr>
+<tr><td>Windows path handling when converting <code>FileTreePath</code> to <code>AbsolutePath</code>.</td><td>Reuse existing <code>FileTreePath::from_absolute</code> / <code>resolve</code> helpers and test POSIX and Windows drive-letter paths in unit tests on all four targets.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>Additive. Depends on Change 1 (<code>add-logging-routing-and-switches</code>) for <code>LevelFilter</code> and <code>FilterRules</code> and Change 2 (<code>add-logging-context-enrichment</code>) for <code>include_context</code>. Existing <code>hosting/logging::run</code> and <code>run_with_session</code> callers need no changes.</p>
+
+</main>
+</body>
+</html>

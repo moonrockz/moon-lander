@@ -20,7 +20,7 @@ async fn diagnostic(line : String) -> Unit {
 fn reports_on_console(settings : @sinks.SessionSettings) -> Bool {
   settings.console() is Some(console) &&
   console.stream() is StandardError &&
-  console.minimum() <= Error
+  settings.console_allows(None, Error)
 }
 
 ///|
@@ -47,15 +47,29 @@ fn report_through(
   settings : @sinks.SessionSettings,
   status : () -> @sinks.SessionReport,
 ) -> @hosting.ReportWriter {
-  let console = reports_on_console(settings)
   async fn(line) {
     let before = status().accepted()
+    let on_stderr = reports_on_console(settings)
     logger.error("{Failure}", [Json::string(line)])
     let after = status()
-    if !(console && after.accepted() > before && console_healthy(after)) {
+    if !(on_stderr && after.accepted() > before && console_healthy(after)) {
       diagnostic(line)
     }
   }
+}
+
+///|
+/// Report sink failures from `report` directly to standard error and return the
+/// final exit code (turning 0 into 1 on delivery failure; keeping nonzero codes).
+async fn finalize_report(
+  report : @sinks.SessionReport,
+  selected : @hosting.ExitCode,
+) -> @hosting.ExitCode {
+  let messages = report.failure_messages()
+  if !messages.is_empty() {
+    diagnostic(messages.join("\n"))
+  }
+  final_code(selected, report)
 }
 
 ///|
@@ -66,12 +80,7 @@ async fn finalize(
   session : @sink_runtime.Session,
   selected : @hosting.ExitCode,
 ) -> @hosting.ExitCode {
-  let report = session.close()
-  let messages = report.failure_messages()
-  if !messages.is_empty() {
-    diagnostic(messages.join("\n"))
-  }
-  final_code(selected, report)
+  finalize_report(session.close(), selected)
 }
 
 ///|
@@ -173,4 +182,98 @@ pub async fn[S] run_with_session(
       finalize(session, selected)
     })
   })
+}
+
+///|
+/// Run a console host whose logging session is bound declaratively from loaded
+/// `Config` before services are built.
+///
+/// CLI arguments (including `--help`/`--version`) and configuration sources load
+/// first; when help is requested or configuration/logging binding fails, no
+/// session starts and no log directory or lock marker is created. Relative log
+/// directories resolve against `base_dir` when given, else `content_root`.
+/// Once started, the session keeps the same unconditional bounded drain, sink
+/// failure reporting, exit-code precedence, `signals` ownership and `completed`
+/// contract as `run`.
+pub async fn[S] run_configured(
+  builder : @hosting.HostBuilder[S],
+  factory : (@hosting.BuildContext, @sink_runtime.SessionLogger) -> S raise,
+  command : @hosting.Hook[S],
+  key~ : @config.KeyPath = @logging_config.default_key(),
+  base_dir? : @lander_core.AbsolutePath,
+  defaults? : @sinks.SessionSettings,
+  unknown~ : @config.UnknownKeys = Reject,
+  observer? : (@sinks.SinkFailure) -> Unit,
+  signals? : @hosting.SignalProbe,
+  completed? : @console.Completion,
+) -> Unit {
+  run_configured_with_session(
+    builder,
+    (ctx, session) => factory(ctx, session.logger()),
+    command,
+    key~,
+    base_dir?,
+    defaults?,
+    unknown~,
+    observer?,
+    signals?,
+    completed?,
+  )
+}
+
+///|
+/// Run a console host whose logging session is bound declaratively from loaded
+/// `Config`, giving the services factory both `BuildContext` and the actual
+/// opaque runtime `Session` (for example to close diagnostic logging in a
+/// hosted stop hook before telemetry flushes).
+///
+/// Preserves `--help` and invalid-config side-effect freedom, unconditional
+/// bounded drain, sink failure reporting, exit-code precedence, `signals`
+/// passthrough and once-only post-finalization `completed` reporting.
+pub async fn[S] run_configured_with_session(
+  builder : @hosting.HostBuilder[S],
+  factory : (@hosting.BuildContext, @sink_runtime.Session) -> S raise,
+  command : @hosting.Hook[S],
+  key~ : @config.KeyPath = @logging_config.default_key(),
+  base_dir? : @lander_core.AbsolutePath,
+  defaults? : @sinks.SessionSettings,
+  unknown~ : @config.UnknownKeys = Reject,
+  observer? : (@sinks.SinkFailure) -> Unit,
+  signals? : @hosting.SignalProbe,
+  completed? : @console.Completion,
+) -> Unit {
+  @console.run_with_setup(
+    builder,
+    command,
+    (build_ctx, proceed) => {
+      let resolved_base = match base_dir {
+        Some(dir) => dir
+        None => build_ctx.environment.content_root
+      }
+      let settings = @logging_config.bind_session_settings(
+        build_ctx.config,
+        base_dir=resolved_base,
+        key~,
+        defaults?,
+        unknown~,
+      )
+      let report_ref : Ref[@sinks.SessionReport?] = Ref(None)
+      let outcome = @sink_runtime.with_session(settings, observer?, session => {
+        let logger = session.logger()
+        let writer = report_through(logger, settings, () => session.status())
+        let result = proceed(() => factory(build_ctx, session), Some(writer))
+        report_ref.val = Some(session.close())
+        result
+      })
+      let fin : @console.Finalizer = selected => {
+        match report_ref.val {
+          Some(report) => finalize_report(report, selected)
+          None => selected
+        }
+      }
+      (outcome, fin)
+    },
+    signals?,
+    completed?,
+  )
 }

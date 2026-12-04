@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-hosting/logging/config"
+
+import {
+  "moonrockz/moon-lander-config",
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-logging",
+  "moonrockz/moon-lander-logging-hosting-async",
+}
+
+// Values
+pub fn bind_filter_rules(@moon-lander-config.Config, key? : @moon-lander-config.KeyPath, default_level? : @moon-lander-logging.LevelFilter) -> @moon-lander-logging.FilterRules raise @moon-lander-config.ConfigError
+
+pub fn bind_session_settings(@moon-lander-config.Config, base_dir~ : @moon-lander-core.AbsolutePath, key? : @moon-lander-config.KeyPath, defaults? : @moon-lander-logging-hosting-async.SessionSettings, unknown? : @moon-lander-config.UnknownKeys) -> @moon-lander-logging-hosting-async.SessionSettings raise @moon-lander-config.ConfigError
+
+pub fn default_key() -> @moon-lander-config.KeyPath
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

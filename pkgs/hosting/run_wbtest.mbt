@@ -757,3 +757,26 @@ async test "factory all six hooks and command see the same typed host environmen
     "Staging", "Staging", "Staging", "Staging", "Staging", "Staging", "Staging",
   ])
 }
+
+///|
+async test "run_with_setup is single-use and retains host failure on cleanup StopRequested" {
+  let runs = Ref(0)
+  let builder = builder(@lander_core.AppName::parse("setup-test"), [])
+    |> skip_env_source
+  let (result, extra) : (RunOutcome, Unit?) = run_with_setup(
+    builder,
+    _ => {
+      runs.val += 1
+      fail("command boom")
+    },
+    (_ctx, proceed) => {
+      let first = proceed(() => (), None)
+      let second = proceed(() => (), None)
+      assert_eq(first.exit_code(), second.exit_code())
+      raise StopRequested::StopRequested
+    },
+  )
+  assert_eq(runs.val, 1)
+  assert_eq(result.exit_code(), ExitCode::failure())
+  assert_eq(extra, None)
+}

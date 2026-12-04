@@ -8,11 +8,13 @@ events through it, and the application brings the backend that receives them.
 ## Requirements
 
 ### Requirement: Bring-your-own logger
-The root package of the logging module SHALL define one public open trait that any package can
-implement to receive log events. The trait SHALL have one required operation that
-receives an event and one level check with a default that enables all levels. A
-value of a type that implements the trait SHALL be usable everywhere the package
-accepts a logger, the same as a built-in logger.
+The root package of the logging module SHALL define one public open trait that
+any package can implement to receive log events. The trait SHALL have one
+required operation that receives an event, one level check with a default that
+enables all levels, and one category-aware level check (`enabled_for`) with a
+default that delegates to the level check. A value of a type that implements the
+trait SHALL be usable everywhere the package accepts a logger, the same as a
+built-in logger.
 
 #### Scenario: Application logger receives events
 - **WHEN** an application defines its own type that implements only the required operation, and writes an `Information` event through a value of that type
@@ -21,6 +23,10 @@ accepts a logger, the same as a built-in logger.
 #### Scenario: Default level check enables all levels
 - **WHEN** an application logger does not implement the level check, and code writes one event at each of the six levels
 - **THEN** the application logger receives six events
+
+#### Scenario: Default category-aware check delegates to enabled
+- **WHEN** an application logger implements only `enabled` (enabling `Warning` and higher) and does not implement `enabled_for`, and a caller checks `enabled_for` with category `Some("morphir.build")` for `Debug` and `Warning`
+- **THEN** `enabled_for` returns `false` for `Debug` and `true` for `Warning`
 
 #### Scenario: Library code does not know the backend
 - **WHEN** a library function takes a logger value and writes an event, and a test calls it one time with an application logger and one time with the in-memory logger
@@ -63,9 +69,10 @@ the template, SHALL not build an event, and SHALL not call the receive operation
 
 ### Requirement: Structured log events
 A log event SHALL be an immutable value that holds the level, an optional
-category, the message template text, the property values as an ordered list of
-name and value pairs, and an optional error. Property values SHALL be structured
-JSON values, not text.
+category, the message template text, the template-bound property values as an
+ordered list of name and value pairs, optional enriched context property values
+as an ordered list of name and value pairs, and an optional error. Property and
+context values SHALL be structured JSON values, not text.
 
 #### Scenario: Event keeps a number as a number
 - **WHEN** code writes the template `"Loaded {Count} files"` with the argument `3`
@@ -82,6 +89,10 @@ JSON values, not text.
 #### Scenario: A change to an argument does not change the event
 - **WHEN** code writes the template `"Saved {Items}"` with a JSON array argument `[1, 2]`, and then adds `3` to that array
 - **THEN** the message of the kept event is `"Saved [1,2]"`
+
+#### Scenario: A change to read context does not change the event
+- **WHEN** a reader mutates an array or object returned by `context()` or `all_properties()`
+- **THEN** the next read of the same event returns the original context values unchanged
 
 ### Requirement: Message template binding
 The package SHALL bind the positional arguments to the named holes of a template
@@ -191,13 +202,24 @@ it, and SHALL give each event only to the loggers that enable its level.
 - **THEN** the first logger holds the event and the second logger holds no event
 
 ### Requirement: Category wrapper
-The package SHALL give a combinator that wraps a logger with a category name. The
-wrapper SHALL set that category on each event that it passes on, and SHALL not
-change the other fields of the event.
+The package SHALL give a combinator that wraps a logger with a category name.
+The wrapper SHALL query the inner logger's `enabled_for` with its category when
+checking whether a level is enabled, before any template parsing or event
+construction. The wrapper SHALL set that category on each event that has no
+category yet, SHALL preserve an existing category set by an inner (call-site)
+wrapper, and SHALL not change the other fields of the event.
 
 #### Scenario: Category is set
 - **WHEN** an in-memory logger is wrapped with category `"morphir.build"`, and code writes an `Information` event through the wrapper
 - **THEN** the kept event has category `"morphir.build"` and the same level, template, and properties
+
+#### Scenario: Innermost category wins in nested wrappers
+- **WHEN** an in-memory logger is wrapped with category `"morphir"` and then wrapped again with category `"morphir.build"`, and code writes an `Information` event through the outer call-site wrapper
+- **THEN** the kept event has category `"morphir.build"`
+
+#### Scenario: Disabled category builds no event
+- **WHEN** a counting logger is wrapped with filter rules that allow `Information` by default and `Error` for `"morphir.http"`, and code wraps that logger with category `"morphir.http"` and calls `warn`
+- **THEN** the category wrapper checks `enabled_for` with `"morphir.http"` and `Warning`, builds no event, and the counting logger receives zero calls
 
 ### Requirement: Logging never fails the caller
 No operation of the logging package SHALL raise an error to the code that writes
@@ -242,3 +264,88 @@ MUST remain unchanged.
 
 - **WHEN** a reader changes an array or object obtained from a bound segment
 - **THEN** later segment, property, and message reads return the original values
+
+### Requirement: Level filter without unemit-able event levels
+The package SHALL define a typed `LevelFilter` enum with cases `AtLeast(Level)`
+and `Off`. `Level` SHALL keep only the six emit-able severity levels. A
+`LevelFilter` SHALL accept a level only when it is `AtLeast(min)` and the level
+is greater than or equal to `min`, and SHALL reject all levels when it is `Off`.
+
+#### Scenario: Off rejects every level including Critical
+- **WHEN** code evaluates `LevelFilter::Off` against each of the six `Level` values
+- **THEN** every level is rejected
+
+#### Scenario: AtLeast matches level order
+- **WHEN** code evaluates `LevelFilter::AtLeast(Warning)` against `Information`, `Warning`, and `Error`
+- **THEN** `Information` is rejected and `Warning` and `Error` are accepted
+
+### Requirement: Category prefix rules
+The package SHALL define a smart-constructed `CategoryPrefix` domain type with
+a typed `FilterError` for dot-separated category prefixes, and an immutable
+`FilterRules` type holding a default `LevelFilter` and prefix overrides.
+`FilterRules` SHALL resolve a category by exact match or longest dot-segment
+prefix match, and SHALL use its default filter when the category is absent or
+matches no prefix. A prefix SHALL match only at a segment boundary.
+
+#### Scenario: Longest dot-segment prefix wins
+- **WHEN** `FilterRules` has default `Warning`, prefix `"morphir"` set to `Information`, and prefix `"morphir.build"` set to `Debug`
+- **THEN** `"morphir.build.ir"` resolves to `Debug`, `"morphir.cli"` resolves to `Information`, `"morphir2"` resolves to `Warning`, and `None` resolves to `Warning`
+
+#### Scenario: Invalid prefix is rejected at parse time
+- **WHEN** code parses an empty string, a leading dot `".morphir"`, a trailing dot `"morphir."`, an empty segment `"morphir..build"`, or a prefix with whitespace or control characters as a `CategoryPrefix`
+- **THEN** `CategoryPrefix::parse` raises a typed `FilterError` naming the input and broken rule
+
+#### Scenario: Filter combinator enforces rules on enabled_for and log
+- **WHEN** an in-memory logger is wrapped with `filter_rules` allowing `Information` by default, `Debug` for `"morphir.build"`, and `Off` for `"noisy"`
+- **THEN** a `"morphir.build"` category wrapper receives `Debug` events, a `"noisy.worker"` wrapper drops even `Critical` events without building them, and an uncategorized write uses `Information`
+
+### Requirement: Dynamic level and filter switches
+The package SHALL provide mutable `LevelSwitch` and `FilterSwitch` handles that
+wrap a `LevelFilter` or `FilterRules` snapshot and expose non-raising read and
+update operations. Combinators backed by a switch SHALL observe updates on the
+next level check and log call without rebuilding derived loggers, and SHALL keep
+the same behavior across `wasm`, `wasm-gc`, `js`, and `native`.
+
+#### Scenario: LevelSwitch raises and lowers verbosity live
+- **WHEN** a logger is wrapped with `min_level_switch` using a `LevelSwitch` starting at `AtLeast(Warning)`, code writes a `Debug` event, updates the switch to `AtLeast(Debug)`, writes a second `Debug` event, and updates the switch to `Off` before writing a `Critical` event
+- **THEN** only the second `Debug` event is received
+
+#### Scenario: FilterSwitch swaps category rules for existing derived loggers
+- **WHEN** a root logger is wrapped with `filter_switch` and a derived `"morphir.build"` logger is created once, and the switch later replaces the rules to allow `Trace` for `"morphir.build"`
+- **THEN** subsequent `trace` calls on the already-created derived logger are enabled and delivered
+
+### Requirement: Explicit context enrichment
+The package SHALL provide non-raising combinators `with_property` and
+`with_properties` (and a lexical `scoped` helper) that return a derived logger
+attaching structured `(String, Json)` pairs to each event it forwards. Nested
+enrichment wrappers SHALL preserve outer-to-inner order. Mutating input arrays
+or JSON values after wrapping SHALL not mutate the derived logger or any
+recorded event. Enrichment wrappers SHALL forward `enabled` and `enabled_for`
+checks unchanged to their inner logger.
+
+#### Scenario: Nested enrichment preserves outer-to-inner order
+- **WHEN** an in-memory logger is wrapped with `with_property("Tenant", "acme")` and then with `with_properties([("RequestId", "req-42"), ("Step", 1)])`, and code writes an `Information` event
+- **THEN** `event.context()` returns `[("Tenant", "acme"), ("RequestId", "req-42"), ("Step", 1)]` and `event.properties()` returns only the event's template-bound properties
+
+#### Scenario: Mutating caller inputs does not affect the enricher
+- **WHEN** code passes a mutable JSON array `[1, 2]` to `with_property("Ids", items)`, mutates `items` to `[1, 2, 3]`, and then logs an event
+- **THEN** the recorded event context holds `[1, 2]`
+
+#### Scenario: Lexical scoped helper runs with enriched logger
+- **WHEN** code calls `scoped(logger, [("RequestId", "req-9")], log => log.info("Handled", []))` and then logs `"Outside"` on `logger`
+- **THEN** the first event carries `RequestId` equal to `"req-9"` and the second event has empty context
+
+### Requirement: Template isolation from context
+Context properties SHALL stay separate from template-bound properties when
+rendering `message()` and `segments()`. A context property SHALL never replace
+a template-bound hole value and SHALL never fill a hole whose positional
+argument was omitted. `all_properties()` SHALL return context properties in
+outer-to-inner order followed by template-bound properties in hole order.
+
+#### Scenario: Context property with same name does not alter rendered message
+- **WHEN** a logger enriched with `with_property("Target", "linux")` writes `"Building {Target}"` with argument `"wasm"`
+- **THEN** `event.message()` is `"Building wasm"`, `event.segments()` binds `Target` to `"wasm"`, `event.context()` holds `[("Target", "linux")]`, and `event.all_properties()` holds `[("Target", "linux"), ("Target", "wasm")]`
+
+#### Scenario: Context property does not fill an unbound template hole
+- **WHEN** a logger enriched with `with_property("Target", "linux")` writes `"Building {Target}"` with no arguments
+- **THEN** `event.message()` stays `"Building {Target}"`, `event.properties()` is empty, and `event.context()` holds `[("Target", "linux")]`

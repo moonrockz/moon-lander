@@ -132,7 +132,7 @@ fn write_optional(out : StringBuilder, text : String?) -> Unit {
 /// | `category` | The category, or `null` |
 /// | `messageTemplate` | The template as the caller wrote it |
 /// | `message` | The message text |
-/// | `properties` | An array of `{"name": ..., "value": ...}` objects in hole order, with each repeated name and the original JSON value |
+/// | `properties` | An array of `{"name": ..., "value": ...}` objects: outer-to-inner context properties followed by template-bound properties in hole order, with each repeated name and original JSON value |
 /// | `error` | The `Show` text of the error, or `null` |
 ///
 /// Control characters in strings are JSON escapes, for example `\n` and
@@ -168,10 +168,17 @@ fn json_line(record : LogRecord, properties : JsonProperties) -> String {
   out.write_string(",\"message\":")
   write_json_string(out, record.message)
   out.write_string(",\"properties\":")
+  let combined : Array[(String, Json)] = []
+  for entry in record.context {
+    combined.push(entry)
+  }
+  for entry in record.properties {
+    combined.push(entry)
+  }
   match properties {
     OrderedArray => {
       out.write_char('[')
-      for index, entry in record.properties {
+      for index, entry in combined {
         if index > 0 {
           out.write_char(',')
         }
@@ -186,7 +193,7 @@ fn json_line(record : LogRecord, properties : JsonProperties) -> String {
     NamedObject => {
       let values : Map[String, Json] = Map([])
       let occurrences : Map[String, Array[Json]] = Map([])
-      for (name, value) in record.properties {
+      for (name, value) in combined {
         values[name] = value
         match occurrences.get(name) {
           Some(items) => items.push(value)

@@ -61,8 +61,10 @@ pub struct ConsoleSink {
 }
 pub fn ConsoleSink::color(Self) -> ColorMode
 pub fn ConsoleSink::equal(Self, Self) -> Bool
+pub fn ConsoleSink::filter(Self) -> SinkFilter
+pub fn ConsoleSink::include_context(Self) -> Bool
 pub fn ConsoleSink::minimum(Self) -> @moon-lander-logging.Level
-pub fn ConsoleSink::new(stream? : ConsoleStream, minimum? : @moon-lander-logging.Level, color? : ColorMode, theme? : @formatting.Theme) -> Self
+pub fn ConsoleSink::new(stream? : ConsoleStream, minimum? : @moon-lander-logging.Level, filter? : @moon-lander-logging.FilterRules, color? : ColorMode, theme? : @formatting.Theme, include_context? : Bool) -> Self
 pub fn ConsoleSink::not_equal(Self, Self) -> Bool
 pub fn ConsoleSink::render_theme(Self, TerminalCapability, ColorHints) -> @formatting.Theme
 pub fn ConsoleSink::stream(Self) -> ConsoleStream
@@ -114,10 +116,12 @@ pub struct FileSink {
 }
 pub fn FileSink::directory(Self) -> LogDirectory
 pub fn FileSink::files(Self) -> @rolling.FileSet
+pub fn FileSink::filter(Self) -> SinkFilter
+pub fn FileSink::include_context(Self) -> Bool
 pub fn FileSink::json_properties(Self) -> @formatting.JsonProperties
 pub fn FileSink::marker_path(Self) -> String
 pub fn FileSink::minimum(Self) -> @moon-lander-logging.Level
-pub fn FileSink::new(LogDirectory, @rolling.LogFileStem, format? : @rolling.FileFormat, policy? : @rolling.RollingPolicy, retention? : @rolling.Retention, minimum? : @moon-lander-logging.Level, json_properties? : @formatting.JsonProperties) -> Self
+pub fn FileSink::new(LogDirectory, @rolling.LogFileStem, format? : @rolling.FileFormat, policy? : @rolling.RollingPolicy, retention? : @rolling.Retention, minimum? : @moon-lander-logging.Level, filter? : @moon-lander-logging.FilterRules, json_properties? : @formatting.JsonProperties, include_context? : Bool) -> Self
 pub fn FileSink::retention(Self) -> @rolling.Retention
 pub fn FileSink::target(Self) -> SinkTarget
 
@@ -198,11 +202,15 @@ pub struct SessionSettings {
 }
 pub fn SessionSettings::byte_limit(Self) -> QueueByteLimit
 pub fn SessionSettings::console(Self) -> ConsoleSink?
+pub fn SessionSettings::console_allows(Self, String?, @moon-lander-logging.Level) -> Bool
 pub fn SessionSettings::drain_limit(Self) -> @moon-lander-core.TimeLimit
 pub fn SessionSettings::event_limit(Self) -> QueueEventLimit
 pub fn SessionSettings::files(Self) -> Array[FileSink]
-pub fn SessionSettings::new(console? : ConsoleSink, files? : Array[FileSink], event_limit? : QueueEventLimit, byte_limit? : QueueByteLimit, record_limit? : RecordByteLimit, drain_limit? : @moon-lander-core.TimeLimit) -> Self raise SettingsError
+pub fn SessionSettings::filter(Self) -> @moon-lander-logging.FilterRules
+pub fn SessionSettings::filter_switch(Self) -> @moon-lander-logging.FilterSwitch?
+pub fn SessionSettings::new(console? : ConsoleSink, files? : Array[FileSink], filter? : @moon-lander-logging.FilterRules, filter_switch? : @moon-lander-logging.FilterSwitch, event_limit? : QueueEventLimit, byte_limit? : QueueByteLimit, record_limit? : RecordByteLimit, drain_limit? : @moon-lander-core.TimeLimit) -> Self raise SettingsError
 pub fn SessionSettings::record_limit(Self) -> RecordByteLimit
+pub fn SessionSettings::sink_allows(Self, SinkFilter, String?, @moon-lander-logging.Level) -> Bool
 pub fn SessionSettings::standard() -> Self
 
 #derive(Eq, @debug.Debug)
@@ -218,6 +226,15 @@ pub fn SinkFailure::operation(Self) -> SinkOperation
 pub fn SinkFailure::subject(Self) -> String?
 pub fn SinkFailure::target(Self) -> SinkTarget
 pub fn SinkFailure::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SinkFilter {
+  Inherit
+  Rules(@moon-lander-logging.FilterRules)
+}
+pub fn SinkFilter::equal(Self, Self) -> Bool
+pub fn SinkFilter::not_equal(Self, Self) -> Bool
+pub fn SinkFilter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SinkOperation {

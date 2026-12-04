@@ -186,9 +186,10 @@ async fn[X] with_files(
   fs : FakeFs,
   files : Array[@sinks.FileSink],
   body : async (Session) -> X,
+  filter_switch? : @logging.FilterSwitch,
   clock~ : () -> @formatting.LogTimestamp = sample_time,
 ) -> X {
-  let settings = @sinks.SessionSettings::new(files~)
+  let settings = @sinks.SessionSettings::new(files~, filter_switch?)
   run_session(
     settings,
     (settings, clock, warn) => {
@@ -199,6 +200,7 @@ async fn[X] with_files(
           file,
           clock,
           failure => warn(index, failure),
+          settings~,
           io=fs.io(),
         )
       })
@@ -555,4 +557,87 @@ async test "a new day continues a file of that day from an earlier run" {
   let text = fs.text("/logs/acme-20261028.log").unwrap()
   assert_true(text.has_prefix("earlier run\n"), msg=text)
   assert_true(text.contains("[INF] day two"), msg=text)
+}
+
+///|
+async test "live FilterSwitch updates an inheriting file sink without reopening the file" {
+  let fs = FakeFs::new()
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning),
+  )
+  let report = with_files(
+    fs,
+    [@sinks.FileSink::new(logs(), acme(), policy=Daily)],
+    filter_switch=switch,
+    session => {
+      let build = @logging.with_category(session.logger(), "morphir.build")
+      build.debug("dropped before switch", [])
+      build.warn("first kept", [])
+      ignore(session.drain())
+      switch.set(
+        @logging.FilterRules::from_level(Warning).with_rule(
+          @logging.CategoryPrefix::parse("morphir.build"),
+          AtLeast(Debug),
+        ),
+      )
+      build.debug("kept after switch", [])
+      session.close()
+    },
+  )
+  assert_eq(report.accepted(), 2L)
+  assert_eq(report.destinations()[0].written(), 2L)
+  let text = fs.text("/logs/acme-20261027.log").unwrap()
+  assert_false(text.contains("dropped before switch"))
+  assert_true(text.contains("[WRN] morphir.build: first kept"))
+  assert_true(text.contains("[DBG] morphir.build: kept after switch"))
+}
+
+///|
+async test "file sinks respect include_context for Text and include context in JSONL v1 and v2" {
+  let fs = FakeFs::new()
+  let plain_stem = @rolling.LogFileStem::parse("plain")
+  let ctx_stem = @rolling.LogFileStem::parse("withctx")
+  let v1_stem = @rolling.LogFileStem::parse("jsonone")
+  let v2_stem = @rolling.LogFileStem::parse("jsontwo")
+  let report = with_files(
+    fs,
+    [
+      @sinks.FileSink::new(logs(), plain_stem, policy=Daily),
+      @sinks.FileSink::new(logs(), ctx_stem, policy=Daily, include_context=true),
+      @sinks.FileSink::new(logs(), v1_stem, format=JsonLines, policy=Daily),
+      @sinks.FileSink::new(
+        logs(),
+        v2_stem,
+        format=JsonLines,
+        json_properties=NamedObject,
+        policy=Daily,
+      ),
+    ],
+    session => {
+      let logger = session.logger()
+        |> @logging.with_property("Target", "native")
+        |> @logging.with_property("RequestId", "req-7")
+      logger.info("Built {Target}", ["wasm"])
+      session.close()
+    },
+  )
+  assert_eq(report.accepted(), 1L)
+  let plain_text = fs.text("/logs/plain-20261027.log").unwrap()
+  assert_false(plain_text.contains("RequestId"))
+  let ctx_text = fs.text("/logs/withctx-20261027.log").unwrap()
+  assert_true(ctx_text.contains("{Target=native RequestId=req-7}"))
+  let v1_text = fs.text("/logs/jsonone-20261027.jsonl").unwrap()
+  assert_true(
+    v1_text.contains(
+      "\"properties\":[{\"name\":\"Target\",\"value\":\"native\"},{\"name\":\"RequestId\",\"value\":\"req-7\"},{\"name\":\"Target\",\"value\":\"wasm\"}]",
+    ),
+  )
+  let v2_text = fs.text("/logs/jsontwo-20261027.jsonl").unwrap()
+  assert_true(v2_text.contains("\"Target\":\"wasm\""))
+  assert_true(v2_text.contains("\"RequestId\":\"req-7\""))
+  assert_true(
+    v2_text.contains(
+      "\"duplicateProperties\":{\"Target\":[\"native\",\"wasm\"]}",
+    ),
+  )
 }

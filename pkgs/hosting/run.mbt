@@ -36,26 +36,24 @@ pub async fn[S] run(
 let signal_watch_interval : Int32 = 50
 
 ///|
-async fn[S] run_with_directory_reader(
-  host : Host[S],
-  command : Hook[S],
-  read_directory~ : () -> @lander_core.AbsolutePath raise WorkingDirectoryError = process_directory,
-  signals? : SignalProbe,
-  cancellation~ : CancellationStop = AsRequest,
-) -> RunOutcome {
-  let result = execute(host, command, read_directory~, signals?, cancellation~)
+async fn report_outcome_failures(
+  name : @lander_core.AppName,
+  report : ErrorReport?,
+  writer : ReportWriter?,
+  result : RunOutcome,
+) -> Unit {
   @async.protect_from_cancel(() => {
     for error in result.failures {
       if error is ShutdownTimedOut(_) ||
         result.exit_code == ExitCode::failure() ||
         result.exit_code == usage_exit_code() {
         try {
-          match host.report {
+          match report {
             Some(report) => report(error, result.exit_code)
             None =>
-              match host.report_writer {
-                Some(writer) => writer(report_text(host.name, error))
-                None => write_report_line(report_text(host.name, error))
+              match writer {
+                Some(writer) => writer(report_text(name, error))
+                None => write_report_line(report_text(name, error))
               }
           }
         } catch {
@@ -64,7 +62,176 @@ async fn[S] run_with_directory_reader(
       }
     }
   })
+}
+
+///|
+async fn[S] run_with_directory_reader(
+  host : Host[S],
+  command : Hook[S],
+  read_directory~ : () -> @lander_core.AbsolutePath raise WorkingDirectoryError = process_directory,
+  signals? : SignalProbe,
+  cancellation~ : CancellationStop = AsRequest,
+) -> RunOutcome {
+  let result = execute(host, command, read_directory~, signals?, cancellation~)
+  report_outcome_failures(host.name, host.report, host.report_writer, result)
   result
+}
+
+///|
+async fn[S] run_engine_with_signals(
+  host : Host[S],
+  configured : ConfiguredRun[S],
+  command : Hook[S],
+  signals : SignalProbe?,
+  cancellation~ : CancellationStop,
+) -> RunOutcome {
+  let ctx = configured.context
+  let lifetime = ctx.lifetime
+  guard signals is Some(probe) else {
+    return run_engine(host, configured, command, cancellation~)
+  }
+  lifetime.register_stop_probe(probe.request)
+  with_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      while true {
+        @async.sleep(signal_watch_interval)
+        ignore(lifetime.probe_stop())
+      }
+    })
+    run_engine(host, configured, command, cancellation~)
+  })
+}
+
+///|
+/// Run a host builder with an enclosing async setup step that executes only
+/// after CLI argument parsing and configuration load succeed.
+///
+/// When `--help`/`--version` is requested or argument parsing / configuration
+/// loading fails, `setup` is not called, any failures are reported through the
+/// standard reporter, and `(outcome, None)` is returned.
+///
+/// Inside `setup(ctx, proceed)`, calling `proceed(make_services, report_writer)`
+/// builds services, executes hooks and the command, reports failures through
+/// `report_writer` (or the builder's `error_report` / stderr), and returns the
+/// `RunOutcome`. If `setup` raises before returning, the error is reported
+/// through the builder's standard reporter and `(outcome, None)` is returned.
+pub async fn[S, X] run_with_setup(
+  builder : HostBuilder[S],
+  command : Hook[S],
+  setup : async (
+    BuildContext,
+    async (() -> S raise, ReportWriter?) -> RunOutcome,
+  ) -> (RunOutcome, X),
+  signals? : SignalProbe,
+  cancellation~ : CancellationStop = AsRequest,
+) -> (RunOutcome, X?) {
+  let shell : Host[S] = build(builder, _ => {
+    abort("shell host factory is never called")
+  })
+  let inputs = configuration_inputs(shell) catch {
+    DisplayRequested(text) => {
+      println(text)
+      return (with_signal(requested_outcome(), signals), None)
+    }
+    err => {
+      let result = with_signal(outcome(err), signals)
+      report_outcome_failures(shell.name, shell.report, None, result)
+      return (result, None)
+    }
+  }
+  let config = load_configuration(shell, inputs.sources) catch {
+    err => {
+      let result = with_signal(outcome(err), signals)
+      report_outcome_failures(shell.name, shell.report, None, result)
+      return (result, None)
+    }
+  }
+  let shutdown_timeout = resolve_shutdown_timeout(shell, config) catch {
+    err => {
+      let result = with_signal(outcome(err), signals)
+      report_outcome_failures(shell.name, shell.report, None, result)
+      return (result, None)
+    }
+  }
+  let build_ctx = build_context_of(inputs, config)
+  let started = Ref(false)
+  let recorded : Ref[RunOutcome?] = Ref(None)
+  let proceed = async fn(
+    make_services : () -> S raise,
+    writer : ReportWriter?,
+  ) -> RunOutcome {
+    if started.val {
+      match recorded.val {
+        Some(existing) => return existing
+        None => return with_signal(requested_outcome(), signals)
+      }
+    }
+    started.val = true
+    let result = match (Ok(make_services()) catch { err => Err(err) }) {
+      Ok(services) => {
+        let configured = configured_run_of(
+          build_ctx, services, shutdown_timeout,
+        )
+        run_engine_with_signals(
+          shell,
+          configured,
+          command,
+          signals,
+          cancellation~,
+        )
+      }
+      Err(StopRequested) => with_signal(requested_outcome(), signals)
+      Err(err) => with_signal(outcome(err), signals)
+    }
+    report_outcome_failures(shell.name, shell.report, writer, result)
+    recorded.val = Some(result)
+    result
+  }
+  let (result, extra) = setup(build_ctx, proceed) catch {
+    StopRequested =>
+      match recorded.val {
+        Some(existing) => return (with_signal(existing, signals), None)
+        None => return (with_signal(requested_outcome(), signals), None)
+      }
+    err =>
+      match recorded.val {
+        Some(existing) => {
+          let failures = [..existing.failures, err]
+          let combined_signal = match existing.signal {
+            Some(kind) => Some(kind)
+            None =>
+              match signals {
+                Some(probe) =>
+                  match (probe.request)() {
+                    Some(Signal(kind)) => Some(kind)
+                    _ => None
+                  }
+                None => None
+              }
+          }
+          let merged : RunOutcome = {
+            ..existing,
+            signal: combined_signal,
+            failures,
+            exit_code: select_exit_code(
+              combined_signal,
+              failures,
+              existing.timed_out,
+              existing.requested_code,
+            ),
+          }
+          let cleanup_only : RunOutcome = { ..merged, failures: [err], }
+          report_outcome_failures(shell.name, shell.report, None, cleanup_only)
+          return (merged, None)
+        }
+        None => {
+          let result = with_signal(outcome(err), signals)
+          report_outcome_failures(shell.name, shell.report, None, result)
+          return (result, None)
+        }
+      }
+  }
+  (result, Some(extra))
 }
 
 ///|
@@ -89,21 +256,7 @@ async fn[S] execute(
     StopRequested => return with_signal(requested_outcome(), signals)
     err => return with_signal(outcome(err), signals)
   }
-  let ctx = configured.context
-  let lifetime = ctx.lifetime
-  guard signals is Some(probe) else {
-    return run_engine(host, configured, command, cancellation~)
-  }
-  lifetime.register_stop_probe(probe.request)
-  with_group(group => {
-    group.spawn_bg(no_wait=true, () => {
-      while true {
-        @async.sleep(signal_watch_interval)
-        ignore(lifetime.probe_stop())
-      }
-    })
-    run_engine(host, configured, command, cancellation~)
-  })
+  run_engine_with_signals(host, configured, command, signals, cancellation~)
 }
 
 ///|

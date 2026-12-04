@@ -8,19 +8,41 @@ fn process_color_hints() -> @sinks.ColorHints {
 }
 
 ///|
+fn sink_acceptor(
+  settings : @sinks.SessionSettings,
+  filter : @sinks.SinkFilter,
+) -> (String?, @logging.Level) -> Bool {
+  match filter {
+    Rules(rules) => (category, level) => rules.allows(category, level)
+    Inherit =>
+      match settings.filter_switch() {
+        Some(switch) => (category, level) => switch.allows(category, level)
+        None => {
+          let rules = settings.filter()
+          (category, level) => rules.allows(category, level)
+        }
+      }
+  }
+}
+
+///|
 /// The destination of a console sink. It selects its theme one time, from the
 /// color mode, the terminal of the stream and the environment hints.
-fn console_destination(console : @sinks.ConsoleSink) -> Sink {
+fn console_destination(
+  settings : @sinks.SessionSettings,
+  console : @sinks.ConsoleSink,
+) -> Sink {
   let stream = console.stream()
   let target : @sinks.SinkTarget = Console(stream)
   let theme = console.render_theme(
     console_capability(stream),
     process_color_hints(),
   )
+  let include_context = console.include_context()
   Sink::new(
     target,
-    console.minimum(),
-    record => @formatting.format_console(record, theme),
+    sink_acceptor(settings, console.filter()),
+    record => @formatting.format_console_with(record, theme, include_context~),
     {
       write: async fn(text) {
         write_console(stream, text).map(detail => {
@@ -278,18 +300,20 @@ fn file_destination(
   file : @sinks.FileSink,
   clock : () -> @formatting.LogTimestamp,
   warn : (@sinks.SinkFailure) -> Unit,
+  settings~ : @sinks.SessionSettings = @sinks.SessionSettings::standard(),
   io~ : FileIo = system_io(),
 ) -> Sink {
   let output = FileOutput::new(file, clock, warn, io)
+  let include_context = file.include_context()
   let render : (@formatting.LogRecord) -> String = match file.files().format() {
-    Text => @formatting.format_text
+    Text => record => @formatting.format_text_with(record, include_context~)
     JsonLines =>
       match file.json_properties() {
         OrderedArray => @formatting.format_json_line
         NamedObject => @formatting.format_json_object_line
       }
   }
-  Sink::new(output.target, file.minimum(), render, {
+  Sink::new(output.target, sink_acceptor(settings, file.filter()), render, {
     write: async fn(text) { output.write(text) },
     close: async fn() { output.close() },
   })
@@ -304,11 +328,13 @@ fn production_sinks(
 ) -> Array[Sink] {
   let sinks = []
   if settings.console() is Some(console) {
-    sinks.push(console_destination(console))
+    sinks.push(console_destination(settings, console))
   }
   for file in settings.files() {
     let index = sinks.length()
-    sinks.push(file_destination(file, clock, failure => warn(index, failure)))
+    sinks.push(
+      file_destination(file, clock, failure => warn(index, failure), settings~),
+    )
   }
   sinks
 }

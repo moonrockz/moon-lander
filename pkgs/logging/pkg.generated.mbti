@@ -10,15 +10,92 @@ import {
 // Values
 pub fn fan_out(Array[&Logger]) -> &Logger
 
+pub fn filter_rules(&Logger, FilterRules) -> &Logger
+
+pub fn filter_switch(&Logger, FilterSwitch) -> &Logger
+
 pub fn min_level(&Logger, Level) -> &Logger
+
+pub fn min_level_switch(&Logger, LevelSwitch) -> &Logger
 
 pub fn null_logger() -> &Logger
 
+pub fn[T] scoped(&Logger, Array[(String, @json.Json)], (&Logger) -> T raise?) -> T raise?
+
 pub fn with_category(&Logger, String) -> &Logger
 
+pub fn with_properties(&Logger, Array[(String, @json.Json)]) -> &Logger
+
+pub fn with_property(&Logger, String, @json.Json) -> &Logger
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror FilterError {
+  InvalidCategoryPrefix(input~ : String, rule~ : CategoryPrefixRule)
+}
+pub fn FilterError::equal(Self, Self) -> Bool
+pub fn FilterError::message(Self) -> String
+pub fn FilterError::not_equal(Self, Self) -> Bool
+pub fn FilterError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CategoryPrefix {
+  // private fields
+}
+pub fn CategoryPrefix::compare(Self, Self) -> Int32
+pub fn CategoryPrefix::equal(Self, Self) -> Bool
+pub fn CategoryPrefix::hash(Self) -> Int32
+pub fn CategoryPrefix::hash_combine(Self, Hasher) -> Unit
+pub fn CategoryPrefix::matches(Self, String) -> Bool
+pub fn CategoryPrefix::not_equal(Self, Self) -> Bool
+pub fn CategoryPrefix::op_ge(Self, Self) -> Bool
+pub fn CategoryPrefix::op_gt(Self, Self) -> Bool
+pub fn CategoryPrefix::op_le(Self, Self) -> Bool
+pub fn CategoryPrefix::op_lt(Self, Self) -> Bool
+pub fn CategoryPrefix::output(Self, &@builtin.Logger) -> Unit
+pub fn CategoryPrefix::parse(String) -> Self raise FilterError
+pub fn CategoryPrefix::to_repr(Self) -> @debug.Repr
+pub fn CategoryPrefix::to_string(Self) -> String
+pub impl Show for CategoryPrefix
+
+#derive(Eq, @debug.Debug)
+pub enum CategoryPrefixRule {
+  Empty
+  TooLong
+  LeadingDot
+  TrailingDot
+  EmptySegment
+  InvalidCharacter(Char)
+}
+pub fn CategoryPrefixRule::equal(Self, Self) -> Bool
+pub fn CategoryPrefixRule::not_equal(Self, Self) -> Bool
+pub fn CategoryPrefixRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct FilterRules {
+  // private fields
+}
+pub fn FilterRules::allows(Self, String?, Level) -> Bool
+pub fn FilterRules::default_filter(Self) -> LevelFilter
+pub fn FilterRules::equal(Self, Self) -> Bool
+pub fn FilterRules::from_level(Level) -> Self
+pub fn FilterRules::new(default? : LevelFilter) -> Self
+pub fn FilterRules::not_equal(Self, Self) -> Bool
+pub fn FilterRules::off() -> Self
+pub fn FilterRules::resolve(Self, String?) -> LevelFilter
+pub fn FilterRules::rules(Self) -> Array[(CategoryPrefix, LevelFilter)]
+pub fn FilterRules::to_repr(Self) -> @debug.Repr
+pub fn FilterRules::with_rule(Self, CategoryPrefix, LevelFilter) -> Self
+
+pub struct FilterSwitch {
+  // private fields
+}
+pub fn FilterSwitch::allows(Self, String?, Level) -> Bool
+pub fn FilterSwitch::get(Self) -> FilterRules
+pub fn FilterSwitch::new(initial? : FilterRules) -> Self
+pub fn FilterSwitch::set(Self, FilterRules) -> Unit
+
 #derive(Compare, Eq, @debug.Debug)
 pub(all) enum Level {
   Trace
@@ -40,6 +117,28 @@ pub fn Level::to_repr(Self) -> @debug.Repr
 pub fn Level::to_string(Self) -> String
 pub impl Show for Level
 
+#derive(Eq, @debug.Debug)
+pub(all) enum LevelFilter {
+  AtLeast(Level)
+  Off
+}
+pub fn LevelFilter::allows(Self, Level) -> Bool
+pub fn LevelFilter::default() -> Self
+pub fn LevelFilter::equal(Self, Self) -> Bool
+pub fn LevelFilter::not_equal(Self, Self) -> Bool
+pub fn LevelFilter::output(Self, &@builtin.Logger) -> Unit
+pub fn LevelFilter::to_repr(Self) -> @debug.Repr
+pub fn LevelFilter::to_string(Self) -> String
+pub impl Show for LevelFilter
+
+pub struct LevelSwitch {
+  // private fields
+}
+pub fn LevelSwitch::allows(Self, Level) -> Bool
+pub fn LevelSwitch::get(Self) -> LevelFilter
+pub fn LevelSwitch::new(initial? : LevelFilter) -> Self
+pub fn LevelSwitch::set(Self, LevelFilter) -> Unit
+
 pub struct LogEvent {
   level : Level
   category : String?
@@ -47,6 +146,8 @@ pub struct LogEvent {
   error : Error?
   // private fields
 }
+pub fn LogEvent::all_properties(Self) -> Array[(String, @json.Json)]
+pub fn LogEvent::context(Self) -> Array[(String, @json.Json)]
 pub fn LogEvent::message(Self) -> String
 pub fn LogEvent::properties(Self) -> Array[(String, @json.Json)]
 pub fn LogEvent::property(Self, String) -> @json.Json?
@@ -57,6 +158,7 @@ pub struct MemoryLogger {
   // private fields
 }
 pub fn MemoryLogger::enabled(Self, Level) -> Bool
+pub fn MemoryLogger::enabled_for(Self, String?, Level) -> Bool
 pub fn MemoryLogger::events(Self) -> Array[LogEvent]
 pub fn MemoryLogger::log(Self, LogEvent) -> Unit
 pub fn MemoryLogger::new() -> Self
@@ -77,6 +179,7 @@ pub fn MessageSegment::to_repr(Self) -> @debug.Repr
 // Traits
 pub(open) trait Logger {
   fn enabled(Self, Level) -> Bool = _
+  fn enabled_for(Self, String?, Level) -> Bool = _
   fn log(Self, LogEvent) -> Unit
 }
 pub fn &Logger::critical(Self, String, Array[@json.Json], error? : Error) -> Unit

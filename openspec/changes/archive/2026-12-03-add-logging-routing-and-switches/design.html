@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add logging category routing and dynamic level switches: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Add logging category routing and dynamic level switches: design</h1>
+<p class="meta">OpenSpec change add-logging-routing-and-switches | 2026-12-03 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation and <a href="specs/logging/spec.md">specs/logging/spec.md</a> plus <a href="specs/logging-sinks/spec.md">specs/logging-sinks/spec.md</a> for requirements. Today <code>pkgs/logging</code> defines <code>Logger</code> with two methods: <code>enabled(Self, Level) -&gt; Bool = _</code> and <code>log(Self, LogEvent) -&gt; Unit</code>. The existing <code>with_category</code> wrapper forwards <code>enabled(level)</code> unchanged to its inner logger and overwrites <code>event.category</code> on the way inward. In <code>pkgs/logging-hosting-async</code>, each sink stores only a single static <code>minimum : Level</code>.</p>
+<p>Labels identify the source of a decision. <strong>Owner</strong> means the user confirmed it. <strong>Call</strong> means this proposal chooses it for review.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> zero-allocation pre-parse filtering per category, clean category muting without invalid event levels, live threshold and rule updates, and per-sink routing on async sessions while keeping <code>pkgs/logging</code> core-only and identical on all four targets.</p>
+<p><strong>Non-goals:</strong> context enrichment (Change 2), declarative configuration binding (Change 3), and multi-threaded lock-free switch synchronization.</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<h3 id="rout-1">ROUT-1. Defaulted <code>enabled_for</code> on the <code>Logger</code> trait (Owner, 2026-12-03)</h3>
+<p>Add <code>fn enabled_for(Self, String?, Level) -&gt; Bool = _</code> to <code>pub(open) trait Logger</code>, with a default implementation that calls <code>self.enabled(level)</code>. Every built-in wrapper (<code>MinLevel</code>, <code>FanOut</code>, <code>WithCategory</code>, new filter wrappers, and <code>SessionLogger</code>) implements <code>enabled_for</code>.</p>
+<p><code>WithCategory::enabled(self, level)</code> calls <code>self.inner.enabled_for(Some(self.name), level)</code>, and <code>WithCategory::enabled_for(self, category, level)</code> forwards <code>category.or(Some(self.name))</code>. Similarly, <code>WithCategory::log</code> sets <code>category: event.category.or(Some(self.name))</code> so the innermost (call-site) wrapper always wins when wrappers are nested.</p>
+<pre><code class="language-moonbit">pub(open) trait Logger {
+  fn enabled(Self, Level) -&gt; Bool = _
+  fn enabled_for(Self, String?, Level) -&gt; Bool = _
+  fn log(Self, LogEvent) -&gt; Unit
+}
+
+impl Logger with fn enabled_for(self, _category, level) {
+  self.enabled(level)
+}</code></pre>
+<p>Alternative: keep <code>Logger</code> at two methods and introduce a separate <code>LoggerFactory</code> with <code>for_category</code>. Rejected because libraries that accept only <code>&amp;Logger</code> and derive sub-categories via <code>with_category</code> would not get pre-parse short-circuiting for verbose category overrides.</p>
+
+<h3 id="rout-2">ROUT-2. Separate <code>LevelFilter</code> type instead of <code>Level::Off</code> (Owner, 2026-12-03)</h3>
+<p>Keep <code>Level</code> as the six emit-able event levels (<code>Trace</code> through <code>Critical</code>) and add <code>pub(all) enum LevelFilter { AtLeast(Level); Off }</code> with <code>LevelFilter::allows(self, level) -&gt; Bool</code>. This makes an event with level <code>Off</code> unrepresentable while letting rules and switches disable any category or sink.</p>
+<p>Alternative: add <code>None</code> or <code>Off</code> to <code>Level</code> (as in .NET <code>LogLevel</code>). Rejected because every <code>LogEvent</code> and formatter would then have to handle an impossible severity level.</p>
+
+<h3 id="rout-3">ROUT-3. Dot-segmented <code>CategoryPrefix</code> and immutable <code>FilterRules</code> (Owner: prefix matching, 2026-12-03; Call: syntax rules)</h3>
+<p><code>CategoryPrefix</code> has a private <code>String</code> and smart constructor <code>CategoryPrefix::parse(String) -&gt; CategoryPrefix raise FilterError</code>. Rules: non-empty, 1 to 256 characters, ASCII printable characters without whitespace, no leading or trailing dot, and no empty segment (<code>..</code>). Case-sensitive segment comparison matches existing <code>with_category</code> strings.</p>
+<p><code>FilterRules</code> is immutable: built with <code>FilterRules::new(default~ : LevelFilter = AtLeast(Information))</code> and <code>with_rule(prefix, filter)</code> (last rule for the same prefix replaces earlier). Resolution splits or scans dot boundaries and picks the longest prefix where <code>category == prefix</code> or <code>category.has_prefix(prefix + ".")</code>; otherwise it returns the default.</p>
+<p>Alternative: accept raw <code>String</code> keys in <code>FilterRules</code> and silently ignore empty or malformed prefixes. Rejected by the domain-type rule: invalid prefixes must fail at parse time with a typed <code>FilterError</code>.</p>
+
+<h3 id="swch-1">SWCH-1. Mutable <code>LevelSwitch</code> and <code>FilterSwitch</code> handles (Owner, 2026-12-03)</h3>
+<p>Add two opaque reference handles in <code>pkgs/logging</code>:</p>
+<table>
+<thead><tr><th>Type</th><th>Operations</th><th>Combinator</th></tr></thead>
+<tbody>
+<tr><td><code>LevelSwitch</code></td><td><code>new(LevelFilter)</code>, <code>get() -&gt; LevelFilter</code>, <code>set(LevelFilter)</code></td><td><code>min_level_switch(&amp;Logger, LevelSwitch) -&gt; &amp;Logger</code></td></tr>
+<tr><td><code>FilterSwitch</code></td><td><code>new(FilterRules)</code>, <code>get() -&gt; FilterRules</code>, <code>set(FilterRules)</code></td><td><code>filter_switch(&amp;Logger, FilterSwitch) -&gt; &amp;Logger</code></td></tr>
+</tbody>
+</table>
+<p>Reads and updates are non-raising and synchronous. Derived loggers hold the switch handle, so calling <code>set</code> affects every existing derived category logger on its next <code>enabled</code>, <code>enabled_for</code>, or <code>log</code> call. Pure <code>filter_rules(&amp;Logger, FilterRules) -&gt; &amp;Logger</code> covers static rule tables without mutable state.</p>
+
+<h3 id="sink-1">SINK-1. Session-default and per-sink filter resolution in <code>logging-hosting-async</code> (Owner, 2026-12-03; Call: API shape)</h3>
+<p>Add optional <code>filter? : @logging.FilterRules</code> (and optional <code>filter_switch? : @logging.FilterSwitch</code>) to <code>SessionSettings::new</code>, plus optional <code>filter? : @logging.FilterRules</code> to <code>ConsoleSink::new</code> and <code>FileSink::new</code>. Precedence for each sink is explicit and deterministic:</p>
+<ol>
+<li>If a sink provides its own <code>FilterRules</code>, that sink evaluates its own rules.</li>
+<li>Else if the sink explicitly passes a <code>minimum</code> without sink rules, it evaluates <code>AtLeast(minimum)</code> (preserving exact backward compatibility). Wait: to avoid ambiguity when a caller configures a session-wide <code>FilterRules</code> and uses <code>ConsoleSink::new()</code> with default arguments, <code>ConsoleSink::new</code> and <code>FileSink::new</code> distinguish an omitted <code>minimum</code> from an explicit one, or default to inheriting the session filter when neither <code>minimum</code> nor <code>filter</code> is overridden!</li>
+</ol>
+<p>Concretely: store <code>filter : SinkFilter</code> internally on <code>ConsoleSink</code> and <code>FileSink</code> where <code>Inherit</code> (when neither <code>minimum</code> nor <code>filter</code> is passed) inherits the session's active filter (or <code>AtLeast(Information)</code> when the session has no filter), <code>Minimum(Level)</code> preserves explicit <code>minimum=</code>, and <code>Rules(FilterRules)</code> applies sink-specific rules. Existing <code>ConsoleSink::minimum()</code> and <code>FileSink::minimum()</code> keep returning the default/configured floor level for backward compatibility, and new <code>filter()</code> accessors expose the effective policy.</p>
+<p>In <code>runtime/session.mbt</code>, <code>Core::enabled_for(category, level)</code> returns <code>!self.closed &amp;&amp; self.sinks.iter().any(sink =&gt; sink.takes(category, level))</code>, and <code>Core::receive(event)</code> passes <code>event.category</code> to each sink's <code>takes</code> check. <code>Session::filter_switch()</code> (or caller-held <code>FilterSwitch</code> passed into <code>SessionSettings</code>) lets running services update session rules live without restarting the writer.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Adding a method to <code>Logger</code> changes <code>pkg.generated.mbti</code>.</td><td>The method has a default implementation delegating to <code>enabled</code>, so existing implementations remain source-compatible; acceptance tests verify a minimal 1-method custom logger.</td></tr>
+<tr><td><code>with_category</code> nesting precedence changes when callers relied on outer wrappers overwriting inner categories.</td><td>Check all existing tests in <code>pkgs/logging</code> and <code>tests/logging-acceptance</code>; document the call-site-wins rule clearly in <code>README.mbt.md</code>.</td></tr>
+<tr><td><code>ConsoleSink::new()</code> inheriting session filter vs default <code>Information</code> could surprise a caller that expects <code>ConsoleSink::new()</code> to always mean <code>Information</code>.</td><td>When <code>SessionSettings</code> has no session filter, <code>Inherit</code> resolves to <code>AtLeast(Information)</code>, so all existing call sites behave identically. Explicit <code>minimum=</code> always overrides inheritance.</td></tr>
+<tr><td>Linear prefix scan in <code>FilterRules</code> on every log call.</td><td>Most rule tables have fewer than 20 entries; sorting prefixes by descending length makes the first match win with zero allocation on the hot path.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>Additive across <code>pkgs/logging</code> and <code>pkgs/logging-hosting-async</code>. Update <code>pkg.generated.mbti</code> files in the implementing pull requests. No changes to <code>pkgs/config</code> or <code>pkgs/hosting</code> are required for this change.</p>
+
+</main>
+</body>
+</html>

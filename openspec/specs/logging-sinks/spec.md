@@ -335,3 +335,88 @@ SHALL remain independent of successful startup and stop hooks.
 - **WHEN** later stopped events, telemetry hooks or failure reports attempt to log after hosted close
 - **THEN** the logger rejects those records, counts direct attempts as closed and remains closed
 - **AND** default failure diagnostics still reach standard error outside the closed logger
+
+### Requirement: Session and per-sink category filtering
+`SessionSettings`, `ConsoleSink`, and `FileSink` SHALL support category
+`FilterRules` in addition to the existing `minimum` shorthand. A sink without
+explicit sink rules SHALL inherit the session's default `FilterRules`; a sink
+with explicit rules SHALL evaluate its own rules. `SessionLogger` SHALL
+implement `enabled_for` by checking whether the session is open and any
+non-failed destination accepts that category and level. Existing `minimum=`
+constructors SHALL keep their current behavior.
+
+#### Scenario: Per-sink rules route one event differently to console and file
+- **WHEN** a session has a console sink with default `Warning` and a file sink with default `Information` plus `"morphir.build"` set to `Debug`, and a `"morphir.build"` logger writes a `Debug` event and an `Error` event
+- **THEN** the file sink writes both events and the console sink writes only the `Error` event
+
+#### Scenario: SessionLogger fast-paths disabled categories
+- **WHEN** every destination of a session disables `Debug` for `"morphir.http"`
+- **THEN** `session.logger().enabled_for(Some("morphir.http"), Debug)` returns `false` and a `"morphir.http"` wrapper builds no event for `debug` calls
+
+#### Scenario: Existing minimum parameter stays compatible
+- **WHEN** a caller constructs `ConsoleSink::new(minimum=Warning)` or `FileSink::new(dir, stem, minimum=Debug)` without `FilterRules`
+- **THEN** each sink behaves identically to a `FilterRules` whose default is `AtLeast(minimum)` with no category overrides
+
+### Requirement: Dynamic sink filtering
+`SessionSettings` SHALL allow a session to bind to a `FilterSwitch` so an
+application can change active category rules while the session runs without
+restarting the writer task or reopening log files. A destination's effective
+filter SHALL observe switch updates on subsequent log calls and `enabled_for`
+checks.
+
+#### Scenario: Live switch enables debug records in an active session
+- **WHEN** a running session uses a `FilterSwitch` initialized to default `Warning`, drops a `Debug` event for `"morphir.build"`, updates the switch to allow `Debug` for `"morphir.build"`, and writes a second `Debug` event
+- **THEN** the first event is not admitted, the second event is delivered to active destinations, and the session closes cleanly with one written record
+
+### Requirement: Context in formatted outputs
+`LogRecord::capture` SHALL snapshot both context properties and template-bound
+properties from the `LogEvent`. `format_json_line` (schema version 1) and
+`format_json_object_line` (schema version 2) SHALL include context properties
+in outer-to-inner order before template-bound properties under `properties`,
+preserving JSON types and control-character escaping without changing the schema
+version numbers.
+
+#### Scenario: JSON Lines v1 includes context before event properties
+- **WHEN** an event with context `[("RequestId", "req-42")]` and template `"Loaded {Count}"` with argument `3` is formatted with `format_json_line`
+- **THEN** the decoded JSON line has `schemaVersion` equal to `1` and `properties` equal to `[{"name":"RequestId","value":"req-42"},{"name":"Count","value":3}]`
+
+#### Scenario: Event without context keeps identical JSON Lines output
+- **WHEN** an event with empty context is formatted with `format_json_line` or `format_json_object_line`
+- **THEN** the output is byte-for-byte identical to the output before context enrichment
+
+### Requirement: Opt-in console and text context rendering
+Console and readable text formatting SHALL omit context properties by default so
+existing console and text layouts stay unchanged. `ConsoleSink`, `FileSink`
+(for `Text`), and the pure formatters SHALL provide an opt-in `include_context`
+option (default `false`). When enabled on an event with non-empty context, the
+renderer SHALL display context pairs in outer-to-inner order with control
+characters escaped and, under `Theme::Literate`, with ANSI reset before line
+end.
+
+#### Scenario: Default console and text output stay unchanged
+- **WHEN** an event with context `[("RequestId", "req-42")]` is written to a default `ConsoleSink` or default `Text` `FileSink`
+- **THEN** the rendered line matches the layout without context
+
+#### Scenario: Opt-in context rendering escapes terminal control characters
+- **WHEN** `include_context=true` is enabled and an event has context `[("RequestId", "req-42"), ("Note", "\u{1b}[2J")]`
+- **THEN** the rendered console and text output display both context entries with `\x1b` escaped and no raw caller escape sequence
+
+### Requirement: Config-driven console host bridge
+`moonrockz/moon-lander-hosting/logging` SHALL add config-driven entry points
+(`run_configured` and `run_configured_with_session`) on `native` and `js`. They
+SHALL parse CLI arguments and load `Config` before starting the session, bind
+`SessionSettings` from the configured section (default `"logging"`, default
+`base_dir` equal to `content_root`), and pass the logger or session to the host
+factory. Existing `run` and `run_with_session` callers SHALL remain unchanged.
+
+#### Scenario: Help and invalid config create no log files or lock markers
+- **WHEN** a config-driven console host runs with `--help`, or with a configuration file that fails parsing or logging binding
+- **THEN** no log directory, log file, or ownership marker is created, help exits with code 0, and config errors are written through the host's standard stderr failure reporter
+
+#### Scenario: CLI override controls session filtering and file output end to end
+- **WHEN** a config-driven console host maps `--log-level` to `logging.level`, loads a file defining `logging.files.main`, and runs with `--log-level Debug`
+- **THEN** the session starts with the merged settings, delivers `Debug` records to the bound destinations, and drains and closes cleanly before process exit
+
+#### Scenario: Post-config session preserves drain, signal, and completion guarantees
+- **WHEN** a config-driven console host receives a first signal, suffers a factory or hook failure, or hits a shutdown timeout, with optional `signals` probe and `completed` callback
+- **THEN** the started session drains unconditionally within its bound `drain_limit`, reports sink failures directly to stderr, preserves signal and failure exit-code precedence, and invokes `completed` once after finalization

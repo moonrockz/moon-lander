@@ -414,10 +414,15 @@ pub async fn[M, R] run_script(
     for step in script {
       match step {
         Deliver(message) => ignore(mailbox.admit(message, Plain))
-        Advance(limit) => clock.advance(limit)
-      }
-      if finished.val {
-        break
+        Advance(limit) => {
+          // The messages before this step can end the receive. A shared clock
+          // must then not move.
+          clock.settle()
+          if finished.val {
+            break
+          }
+          clock.advance(limit)
+        }
       }
     }
     if !finished.val {

@@ -59,7 +59,7 @@ pub fn[M] ActorRef::to_subject(self : ActorRef[M]) -> Subject[M] {
       self.mailbox.put(self.life.address, message, discard?)
     },
     offer: message => self.mailbox.offer(message),
-    offer_quietly: message => self.mailbox.admit(message, None),
+    offer_quietly: message => self.mailbox.admit(message, Plain),
     life: Some(self.life),
     closed: Closed(self.life.address),
   }

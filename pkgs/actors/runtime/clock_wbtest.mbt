@@ -68,3 +68,58 @@ async test "SEND-1: ended timers leave no exit hook and no wait" {
   })
   assert_eq(clock.waits.length(), 0)
 }
+
+///|
+async test "TIMER-1: a key is free again when its timer and its messages are gone" {
+  let clock = TestClock::new()
+  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+  let table : Ref[Timers[Int32, Int32]?] = Ref(None)
+  scope(clock~, scope => {
+    let actor = scope.spawn(context => {
+      table.val = Some(context.timers())
+      receive_all(message => if message == 0 { gate.get() })
+    })
+    actor.send(0)
+    clock.settle()
+    let timers = table.val.unwrap()
+    let second = @lander_core.TimeLimit::seconds(1)
+    let twice = @policy.Schedule::fixed_delay(second).up_to(
+      @policy.MessageCount::from_int(2),
+    )
+    for key in 0..<20 {
+      timers.start_single(key, second, 1)
+      timers.start_repeated(100 + key, twice, 1)
+    }
+    clock.advance(second)
+    clock.advance(second)
+    // The timers have ended, but their messages are in the mailbox.
+    assert_eq(timers.entries.length(), 40)
+    assert_eq(actor.queued_count(), 60)
+    timers.cancel(100)
+    assert_eq(actor.queued_count(), 58)
+    gate.put(())
+    clock.settle()
+    assert_eq(timers.entries.length(), 0)
+    assert_false(actor.target.mailbox.has_stale)
+  })
+  assert_eq(clock.waits.length(), 0)
+}
+
+///|
+async test "TIMER-1: a replacement before the timer task runs leaves nothing" {
+  let clock = TestClock::new()
+  scope(clock~, scope => {
+    let actor : Actor[Int32, Int32] = scope.spawn(context => {
+      let timers : Timers[Int32, Int32] = context.timers()
+      for _ in 0..<50 {
+        timers.start_single(1, @lander_core.TimeLimit::seconds(1), 1)
+      }
+      receive()
+    })
+    clock.settle()
+    assert_eq(clock.waits.length(), 1)
+    clock.advance(@lander_core.TimeLimit::seconds(1))
+    assert_eq(actor.join(), 1)
+  })
+  assert_eq(clock.waits.length(), 0)
+}

@@ -79,6 +79,10 @@ clock, so a test can list its delays on all four targets with no runtime.
 Without `up_to`, a schedule has no end, and a repeated send goes on until it is
 cancelled.
 
+The runtime sends messages on a schedule. See
+[timers and schedules](runtime/README.mbt.md#timers-and-schedules) and
+[keyed timers of an actor](runtime/README.mbt.md#keyed-timers-of-an-actor).
+
 ```mbt check
 ///|
 test "retry five times, with a delay that grows to five seconds" {

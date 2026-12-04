@@ -485,6 +485,27 @@ async test "external consumers cannot take a message outside a receive or break 
         "fn probe(scope : @actors.Scope) -> Unit raise { ignore(scope.spawn((_ : @actors.ActorContext[Counter]) => @actors.receive_all(_ => ()), payload=@actors.PayloadPolicy::json())) }",
         "ToJson",
       ),
+      // A timer table keeps its key type and the protocol of its actor.
+      (
+        "fn probe(timers : @actors.Timers[Counter, Int], schedule : @policy.Schedule) -> Unit raise { timers.start_repeated(\"poll\", schedule, Increment) }",
+        "4014",
+      ),
+      (
+        "fn probe(timers : @actors.Timers[Counter, Int]) -> Unit { timers.cancel(\"poll\") }",
+        "4014",
+      ),
+      (
+        "fn probe(timers : @actors.Timers[Counter, Int], schedule : @policy.Schedule) -> Unit raise { timers.start_repeated(1, schedule, Ping) }",
+        "4014",
+      ),
+      (
+        "fn probe(context : @actors.ActorContext[Counter]) -> Unit { let _ : @actors.Timers[Counter, Other] = context.timers() }",
+        "4018",
+      ),
+      (
+        "fn probe() -> Unit { let _ : @actors.TestClock = { now: 0L, waits: [], steps: 0L, turn: abort(\"x\") } }",
+        "4036",
+      ),
       // Service messages are closures, so `create` has no payload argument.
       (
         "fn probe(scope : @actors.Scope) -> Unit raise { ignore(scope.create(0, payload=@actors.PayloadPolicy::omit())) }",

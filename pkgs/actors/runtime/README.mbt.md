@@ -689,6 +689,95 @@ async test "a worker retries with a growing delay until it succeeds" {
 | Same message | Each repeated send gives the same value, so use an immutable message |
 | Cooperative | A timer is not hard real time. It is late when a handler does not yield |
 
+## Keyed timers of an actor
+
+`context.timers()` gives an actor a timer table. Each timer has a key of an
+application type, usually a small enum. A start with a key that is in use
+replaces the old timer. All timers of the table stop when the actor ends.
+
+| Function | Effect |
+| --- | --- |
+| `timers.start_single(key, delay, message)` | Send `message` to the actor once, after the `TimeLimit` |
+| `timers.start_repeated(key, schedule, message)` | Send `message` to the actor after each delay of the [`Schedule`](../README.mbt.md#schedules) |
+| `timers.cancel(key)` | Stop the timer. A key without a timer does nothing |
+
+This poller slows down when the source has no news, and stops after a minute
+without news:
+
+```mbt check
+///|
+#derive(Eq, Hash)
+enum PollerTimer {
+  Poll
+  Idle
+}
+
+///|
+enum Poller {
+  PollNow
+  StopIdle
+}
+
+///|
+async test "a poller polls less often without news and then stops" {
+  let clock = @actors.TestClock::new()
+  let seconds = count => @lander_core.TimeLimit::seconds(count)
+  let news = [true, true, false]
+  let polls = @actors.scope(clock~) <| scope => {
+    let poller = scope.spawn() <| context => {
+      let timers : @actors.Timers[Poller, PollerTimer] = context.timers()
+      let poll_every = delay => {
+        timers.start_repeated(
+          Poll,
+          @actors.Schedule::fixed_delay(delay),
+          PollNow,
+        )
+      }
+      poll_every(seconds(5))
+      timers.start_single(Idle, seconds(60), StopIdle)
+      @actors.receive_loop(0) <| ((polls, message) => {
+        match message {
+          PollNow => {
+            match news.get(polls) {
+              // News: start the idle time again.
+              Some(true) => timers.start_single(Idle, seconds(60), StopIdle)
+              // The first poll without news: poll less often from now.
+              Some(false) => poll_every(seconds(20))
+              None => ()
+            }
+            @actors.Continue(polls + 1)
+          }
+          StopIdle => @actors.Stop
+        }
+      })
+    }
+    // Polls at 5, 10, 15, 35 and 55 seconds. The last news came at 10 seconds.
+    clock.advance(seconds(70))
+    poller.join()
+  }
+  assert_eq(polls, 5)
+}
+```
+
+A cancelled or replaced keyed timer can have messages in the mailbox already.
+The runtime removes them, so no receive gets a message of an old timer. Compare
+the two kinds of timers:
+
+| | `scope.send_after`, `scope.send_repeated` | `context.timers()` |
+| --- | --- | --- |
+| Target | Any `Subject` | The actor itself |
+| Identity | A `Timer` handle for each start | One timer for each key |
+| Admitted messages after a cancel | Stay queued | Leave the mailbox |
+| End | With the scope | With the actor |
+
+| Rule | Effect |
+| --- | --- |
+| Order | The removal does not change the order of the other messages |
+| Space | A removed message frees its space in a bounded mailbox at once. A cancel inside a selector frees it when the selector returns |
+| Events | A removed message gives no undelivered event, because the actor asked for the removal |
+| Table | Each call of `context.timers()` gives a separate table with its own keys. Call it once, and annotate its type: the key type does not occur in the arguments |
+| Ended actor | A start raises `ScopeClosed` |
+
 ## Services
 
 `scope.create(service)` gives a `ServiceRef[S]`: an actor that owns a private

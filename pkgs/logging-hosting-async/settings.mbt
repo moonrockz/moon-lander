@@ -402,13 +402,15 @@ fn sink_minimum_level(filter : SinkFilter) -> @logging.Level {
 }
 
 ///|
-/// A console destination: a stream, a filter policy, a color mode and a theme.
+/// A console destination: a stream, a filter policy, a color mode, a theme and
+/// whether context properties are rendered.
 #derive(Eq, Debug)
 pub struct ConsoleSink {
   priv stream : ConsoleStream
   priv filter : SinkFilter
   priv color : ColorMode
   priv theme : @formatting.Theme
+  priv include_context : Bool
 }
 
 ///|
@@ -419,17 +421,24 @@ pub extend ConsoleSink with @debug.Debug::{to_repr}
 
 ///|
 /// A console destination. The defaults are standard error, inheriting the
-/// session filter (default `Information`), `Auto` colors and the `Literate`
-/// theme. Pass `minimum` or `filter` to override the session filter for this
-/// destination.
+/// session filter (default `Information`), `Auto` colors, the `Literate`
+/// theme and `include_context=false`. Pass `minimum` or `filter` to override
+/// the session filter for this destination.
 pub fn ConsoleSink::new(
   stream~ : ConsoleStream = StandardError,
   minimum? : @logging.Level,
   filter? : @logging.FilterRules,
   color~ : ColorMode = Auto,
   theme~ : @formatting.Theme = Literate,
+  include_context~ : Bool = false,
 ) -> ConsoleSink {
-  { stream, filter: resolve_sink_filter(minimum, filter), color, theme, }
+  {
+    stream,
+    filter: resolve_sink_filter(minimum, filter),
+    color,
+    theme,
+    include_context,
+  }
 }
 
 ///|
@@ -464,6 +473,12 @@ pub fn ConsoleSink::theme(self : ConsoleSink) -> @formatting.Theme {
 }
 
 ///|
+/// Whether context properties are appended to console lines.
+pub fn ConsoleSink::include_context(self : ConsoleSink) -> Bool {
+  self.include_context
+}
+
+///|
 /// The theme to render with: the destination theme when the mode, terminal and
 /// hints permit styles, else `Plain`.
 pub fn ConsoleSink::render_theme(
@@ -486,15 +501,17 @@ pub struct FileSink {
   priv retention : @rolling.Retention
   priv filter : SinkFilter
   priv json_properties : @formatting.JsonProperties
+  priv include_context : Bool
 }
 
 ///|
 /// A file destination. The defaults are the `Text` format, daily and 10 MiB
-/// rolling, the newest 31 files including the active file, and inheriting the
-/// session filter (default `Information`). Pass `minimum` or `filter` to
-/// override the session filter for this destination. JsonLines uses schema
-/// version 1 OrderedArray properties by default. Select NamedObject for schema
-/// version 2. The policy has no effect on Text.
+/// rolling, the newest 31 files including the active file, `include_context=false`,
+/// and inheriting the session filter (default `Information`). Pass `minimum` or
+/// `filter` to override the session filter for this destination. JsonLines uses
+/// schema version 1 OrderedArray properties by default and always includes
+/// context in `properties`. Select NamedObject for schema version 2.
+/// `include_context` affects `Text` only.
 pub fn FileSink::new(
   directory : LogDirectory,
   stem : @rolling.LogFileStem,
@@ -504,6 +521,7 @@ pub fn FileSink::new(
   minimum? : @logging.Level,
   filter? : @logging.FilterRules,
   json_properties~ : @formatting.JsonProperties = OrderedArray,
+  include_context~ : Bool = false,
 ) -> FileSink {
   {
     directory,
@@ -511,6 +529,7 @@ pub fn FileSink::new(
     retention,
     filter: resolve_sink_filter(minimum, filter),
     json_properties,
+    include_context,
   }
 }
 
@@ -549,6 +568,13 @@ pub fn FileSink::filter(self : FileSink) -> SinkFilter {
 /// The JSON property policy. It affects JsonLines only.
 pub fn FileSink::json_properties(self : FileSink) -> @formatting.JsonProperties {
   self.json_properties
+}
+
+///|
+/// Whether context properties are appended to readable `Text` lines. JSON Lines
+/// always includes context under `properties`.
+pub fn FileSink::include_context(self : FileSink) -> Bool {
+  self.include_context
 }
 
 ///|

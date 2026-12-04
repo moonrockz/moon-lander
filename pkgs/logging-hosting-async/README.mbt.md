@@ -54,8 +54,8 @@ test "settings for a console and two file formats" {
 | Setting | Default | Rule |
 | --- | --- | --- |
 | `ConsoleSink` stream | `StandardError` | `StandardOutput` by explicit selection |
-| `ConsoleSink` minimum, filter, color, theme | inherits session (`Information`), `Auto`, `Literate` | Typed cases; `filter` or `minimum` overrides session rules |
-| `FileSink` format, policy, retention, filter | `Text`, `DailyAndSize(10 MiB)`, `KeepNewest(31)`, inherits session | Typed cases; the count includes the active file |
+| `ConsoleSink` minimum, filter, color, theme, include_context | inherits session (`Information`), `Auto`, `Literate`, `false` | Typed cases; `filter` or `minimum` overrides session rules |
+| `FileSink` format, policy, retention, filter, include_context | `Text`, `DailyAndSize(10 MiB)`, `KeepNewest(31)`, inherits session, `false` | Typed cases; `include_context` affects `Text` only; JSON Lines always emits context |
 | `FileSink` json_properties | `OrderedArray` | `NamedObject` selects schema version 2; applies only to `JsonLines` |
 | `SessionSettings` filter / filter_switch | `FilterRules::new()` (`Information`) | Inheriting sinks evaluate the live `FilterSwitch` when set |
 | `QueueEventLimit` | 1024 records | 1 or more |
@@ -122,6 +122,17 @@ test "route categories per sink and update via FilterSwitch" {
     @logging.FilterRules::from_level(Warning).with_rule(build, AtLeast(Debug)),
   )
   assert_true(settings.console_allows(Some("morphir.build"), Debug))
+}
+```
+
+Pass `include_context=true` on `ConsoleSink` or a `Text` `FileSink` to display
+context properties attached with `@logging.with_property`:
+
+```mbt check
+///|
+test "opt in to context rendering on console and text file sinks" {
+  let console = @sinks.ConsoleSink::new(include_context=true)
+  assert_true(console.include_context())
 }
 ```
 

@@ -1169,3 +1169,38 @@ async test "per-sink category routing and live FilterSwitch work across runtimes
     assert_no_marker(names(dir), label)
   }
 }
+
+///|
+async test "context enrichment reaches opt-in console, text, and JSONL v2 across runtimes" {
+  for child in children() {
+    let dir = temp_dir("context")
+    defer @fs.rmdir(dir, recursive=true)
+    let ran = run_child(child, "context", dir, [])
+    let label = child.label() + "\n" + ran.out + ran.err
+    assert_eq(ran.code, 0, msg=label)
+    assert_true(
+      ran.err.contains("Built wasm {Target=native RequestId=req-99}"),
+      msg=label,
+    )
+    let plain_text = read_files(dir, "plain-", ".log")
+    assert_true(plain_text.contains("Built wasm"), msg=label)
+    assert_false(plain_text.contains("RequestId"), msg=label)
+    let ctx_text = read_files(dir, "textctx-", ".log")
+    assert_true(
+      ctx_text.contains("Built wasm {Target=native RequestId=req-99}"),
+      msg=label,
+    )
+    let json_text = read_files(dir, "jsonctx-", ".jsonl").trim().to_owned()
+    guard @json.parse(json_text)
+      is {
+        "schemaVersion": 2,
+        "message": "Built wasm",
+        "properties": { "Target": "wasm", "RequestId": "req-99", .. },
+        "duplicateProperties": { "Target": ["native", "wasm"], .. },
+        ..
+      } else {
+      fail(label + "\n" + json_text)
+    }
+    assert_no_marker(names(dir), label)
+  }
+}

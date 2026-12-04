@@ -64,6 +64,7 @@ pub(all) enum Scenario {
   Volume
   HostConfigFailure
   Routing
+  Context
 }
 pub fn Scenario::parse(String) -> Self?
 

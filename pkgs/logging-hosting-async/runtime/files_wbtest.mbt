@@ -591,3 +591,53 @@ async test "live FilterSwitch updates an inheriting file sink without reopening 
   assert_true(text.contains("[WRN] morphir.build: first kept"))
   assert_true(text.contains("[DBG] morphir.build: kept after switch"))
 }
+
+///|
+async test "file sinks respect include_context for Text and include context in JSONL v1 and v2" {
+  let fs = FakeFs::new()
+  let plain_stem = @rolling.LogFileStem::parse("plain")
+  let ctx_stem = @rolling.LogFileStem::parse("withctx")
+  let v1_stem = @rolling.LogFileStem::parse("jsonone")
+  let v2_stem = @rolling.LogFileStem::parse("jsontwo")
+  let report = with_files(
+    fs,
+    [
+      @sinks.FileSink::new(logs(), plain_stem, policy=Daily),
+      @sinks.FileSink::new(logs(), ctx_stem, policy=Daily, include_context=true),
+      @sinks.FileSink::new(logs(), v1_stem, format=JsonLines, policy=Daily),
+      @sinks.FileSink::new(
+        logs(),
+        v2_stem,
+        format=JsonLines,
+        json_properties=NamedObject,
+        policy=Daily,
+      ),
+    ],
+    session => {
+      let logger = session.logger()
+        |> @logging.with_property("Target", "native")
+        |> @logging.with_property("RequestId", "req-7")
+      logger.info("Built {Target}", ["wasm"])
+      session.close()
+    },
+  )
+  assert_eq(report.accepted(), 1L)
+  let plain_text = fs.text("/logs/plain-20261027.log").unwrap()
+  assert_false(plain_text.contains("RequestId"))
+  let ctx_text = fs.text("/logs/withctx-20261027.log").unwrap()
+  assert_true(ctx_text.contains("{Target=native RequestId=req-7}"))
+  let v1_text = fs.text("/logs/jsonone-20261027.jsonl").unwrap()
+  assert_true(
+    v1_text.contains(
+      "\"properties\":[{\"name\":\"Target\",\"value\":\"native\"},{\"name\":\"RequestId\",\"value\":\"req-7\"},{\"name\":\"Target\",\"value\":\"wasm\"}]",
+    ),
+  )
+  let v2_text = fs.text("/logs/jsontwo-20261027.jsonl").unwrap()
+  assert_true(v2_text.contains("\"Target\":\"wasm\""))
+  assert_true(v2_text.contains("\"RequestId\":\"req-7\""))
+  assert_true(
+    v2_text.contains(
+      "\"duplicateProperties\":{\"Target\":[\"native\",\"wasm\"]}",
+    ),
+  )
+}

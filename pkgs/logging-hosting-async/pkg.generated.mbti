@@ -62,8 +62,9 @@ pub struct ConsoleSink {
 pub fn ConsoleSink::color(Self) -> ColorMode
 pub fn ConsoleSink::equal(Self, Self) -> Bool
 pub fn ConsoleSink::filter(Self) -> SinkFilter
+pub fn ConsoleSink::include_context(Self) -> Bool
 pub fn ConsoleSink::minimum(Self) -> @moon-lander-logging.Level
-pub fn ConsoleSink::new(stream? : ConsoleStream, minimum? : @moon-lander-logging.Level, filter? : @moon-lander-logging.FilterRules, color? : ColorMode, theme? : @formatting.Theme) -> Self
+pub fn ConsoleSink::new(stream? : ConsoleStream, minimum? : @moon-lander-logging.Level, filter? : @moon-lander-logging.FilterRules, color? : ColorMode, theme? : @formatting.Theme, include_context? : Bool) -> Self
 pub fn ConsoleSink::not_equal(Self, Self) -> Bool
 pub fn ConsoleSink::render_theme(Self, TerminalCapability, ColorHints) -> @formatting.Theme
 pub fn ConsoleSink::stream(Self) -> ConsoleStream
@@ -116,10 +117,11 @@ pub struct FileSink {
 pub fn FileSink::directory(Self) -> LogDirectory
 pub fn FileSink::files(Self) -> @rolling.FileSet
 pub fn FileSink::filter(Self) -> SinkFilter
+pub fn FileSink::include_context(Self) -> Bool
 pub fn FileSink::json_properties(Self) -> @formatting.JsonProperties
 pub fn FileSink::marker_path(Self) -> String
 pub fn FileSink::minimum(Self) -> @moon-lander-logging.Level
-pub fn FileSink::new(LogDirectory, @rolling.LogFileStem, format? : @rolling.FileFormat, policy? : @rolling.RollingPolicy, retention? : @rolling.Retention, minimum? : @moon-lander-logging.Level, filter? : @moon-lander-logging.FilterRules, json_properties? : @formatting.JsonProperties) -> Self
+pub fn FileSink::new(LogDirectory, @rolling.LogFileStem, format? : @rolling.FileFormat, policy? : @rolling.RollingPolicy, retention? : @rolling.Retention, minimum? : @moon-lander-logging.Level, filter? : @moon-lander-logging.FilterRules, json_properties? : @formatting.JsonProperties, include_context? : Bool) -> Self
 pub fn FileSink::retention(Self) -> @rolling.Retention
 pub fn FileSink::target(Self) -> SinkTarget
 

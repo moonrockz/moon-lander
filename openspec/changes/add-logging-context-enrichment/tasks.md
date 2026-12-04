@@ -24,8 +24,8 @@ Bead: pending approval
 
 Bead: pending approval
 
-- [ ] 3.1 Add `include_context~ : Bool = false` to `ConsoleSink` and `FileSink` in `pkgs/logging-hosting-async` and wire it through `pkgs/logging-hosting-async/runtime` formatters; verify portable settings tests on all four targets and native plus Node/Bun sink tests covering console, readable text, and JSONL v1/v2 rolling files with enriched loggers.
-- [ ] 3.2 Update `pkgs/logging-hosting-async/README.mbt.md` and `tests/logging-sinks-acceptance` with runnable examples and acceptance tests, and verify `mise run format`, `mise run check`, and `mise exec -- openspec validate --all --strict`.
+- [x] 3.1 Add `include_context~ : Bool = false` to `ConsoleSink` and `FileSink` in `pkgs/logging-hosting-async` and wire it through `pkgs/logging-hosting-async/runtime` formatters; verify portable settings tests on all four targets and native plus Node/Bun sink tests covering console, readable text, and JSONL v1/v2 rolling files with enriched loggers.
+- [x] 3.2 Update `pkgs/logging-hosting-async/README.mbt.md` and `tests/logging-sinks-acceptance` with runnable examples and acceptance tests, and verify `mise run format`, `mise run check`, and `mise exec -- openspec validate --all --strict`.
 
 ## Workflow follow-up
 

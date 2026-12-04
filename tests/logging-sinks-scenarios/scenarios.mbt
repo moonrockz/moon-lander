@@ -58,6 +58,8 @@ pub(all) enum Scenario {
   HostConfigFailure
   /// Per-sink category routing and live FilterSwitch updates in one session.
   Routing
+  /// Explicit context enrichment across console, readable text, and JSONL v2 files.
+  Context
 }
 
 ///|
@@ -91,6 +93,7 @@ pub fn Scenario::parse(text : String) -> Scenario? {
     "session-poll" => Some(SessionPoll)
     "probe-legacy" => Some(ProbeLegacy)
     "routing" => Some(Routing)
+    "context" => Some(Context)
     "probe-failure" => Some(ProbeFailure)
     "object-properties" => Some(ObjectProperties)
     "standalone" => Some(Standalone)
@@ -676,6 +679,48 @@ async fn routing(dir : String) -> Unit {
 }
 
 ///|
+/// Context enrichment across opt-in console, default/opt-in text files, and
+/// JSONL v2 rolling files.
+async fn context_enrichment(dir : String) -> Unit {
+  let logs = directory(dir)
+  let settings = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(
+      stream=StandardError,
+      color=Never,
+      include_context=true,
+    ),
+    files=[
+      @sinks.FileSink::new(logs, stem("plain"), policy=Daily),
+      @sinks.FileSink::new(
+        logs,
+        stem("textctx"),
+        policy=Daily,
+        include_context=true,
+      ),
+      @sinks.FileSink::new(
+        logs,
+        stem("jsonctx"),
+        format=JsonLines,
+        json_properties=NamedObject,
+        policy=Daily,
+      ),
+    ],
+  )
+  let report = @sink_runtime.with_session(
+    settings,
+    clock=() => timestamp(fanout_day_one),
+    session => {
+      let logger = session.logger()
+        |> @logging.with_property("Target", "native")
+        |> @logging.with_property("RequestId", "req-99")
+      logger.info("Built {Target}", ["wasm"])
+      session.close()
+    },
+  )
+  say("closed " + report_text(report))
+}
+
+///|
 /// Run the scenario. On native a host scenario ends the process inside the
 /// console driver; on js it ends when the event loop is empty.
 pub async fn run(
@@ -700,6 +745,7 @@ pub async fn run(
     Quiet => quiet(dir)
     Volume => volume(dir)
     Routing => routing(dir)
+    Context => context_enrichment(dir)
     _ => hosted(scenario, dir)
   }
 }

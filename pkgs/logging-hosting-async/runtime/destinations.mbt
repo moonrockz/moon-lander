@@ -38,10 +38,11 @@ fn console_destination(
     console_capability(stream),
     process_color_hints(),
   )
+  let include_context = console.include_context()
   Sink::new(
     target,
     sink_acceptor(settings, console.filter()),
-    record => @formatting.format_console(record, theme),
+    record => @formatting.format_console_with(record, theme, include_context~),
     {
       write: async fn(text) {
         write_console(stream, text).map(detail => {
@@ -303,8 +304,9 @@ fn file_destination(
   io~ : FileIo = system_io(),
 ) -> Sink {
   let output = FileOutput::new(file, clock, warn, io)
+  let include_context = file.include_context()
   let render : (@formatting.LogRecord) -> String = match file.files().format() {
-    Text => @formatting.format_text
+    Text => record => @formatting.format_text_with(record, include_context~)
     JsonLines =>
       match file.json_properties() {
         OrderedArray => @formatting.format_json_line

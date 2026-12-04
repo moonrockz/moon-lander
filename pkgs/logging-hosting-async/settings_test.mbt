@@ -442,3 +442,17 @@ test "SessionSettings::filter_switch updates inheriting sinks live" {
   assert_true(settings.console_allows(Some("morphir.build"), Debug))
   assert_false(settings.console_allows(Some("morphir.http"), Debug))
 }
+
+///|
+test "include_context defaults to false and can be opted in on console and file sinks" {
+  let dir = @sinks.LogDirectory::from_absolute(
+    @lander_core.AbsolutePath::parse("/logs"),
+  )
+  let stem = @rolling.LogFileStem::parse("acme")
+  assert_false(@sinks.ConsoleSink::new().include_context())
+  assert_true(@sinks.ConsoleSink::new(include_context=true).include_context())
+  assert_false(@sinks.FileSink::new(dir, stem).include_context())
+  assert_true(
+    @sinks.FileSink::new(dir, stem, include_context=true).include_context(),
+  )
+}

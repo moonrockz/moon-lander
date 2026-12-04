@@ -55,7 +55,23 @@ pub fn[S] default_environment(
   builder : HostBuilder[S],
   name : @conventions.EnvironmentName,
 ) -> HostBuilder[S] {
-  { ..builder, environment: Some(name), }
+  { ..builder, environment: Some(name), environments_enabled: true, }
+}
+
+///|
+/// Enable environment-file discovery on the host-owned conventions set without
+/// setting a default environment name. Files load only when `--environment` or
+/// `<PREFIX>_ENVIRONMENT` supplies a name.
+pub fn[S] enable_environments(builder : HostBuilder[S]) -> HostBuilder[S] {
+  { ..builder, environments_enabled: true, }
+}
+
+///|
+/// Turn off environment-file discovery on the host-owned conventions set.
+/// `HostEnvironment.environment_name` still resolves from `--environment`,
+/// `<PREFIX>_ENVIRONMENT` and any default environment.
+pub fn[S] disable_environments(builder : HostBuilder[S]) -> HostBuilder[S] {
+  { ..builder, environments_enabled: false, }
 }
 
 ///|
@@ -102,7 +118,7 @@ fn[S] environment_options(
   options : @conventions.DiscoveryOptions,
   environment : HostEnvironment,
 ) -> @conventions.DiscoveryOptions {
-  if host.environment is Some(_) {
+  if host.environments_enabled {
     {
       ..options,
       environment: environment.environment_name.map(name => name.to_string()),

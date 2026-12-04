@@ -11,6 +11,10 @@ pub(all) suberror HostError {
   DuplicateService(name~ : ServiceName, existing~ : ServiceName)
   /// The number is not in the exit code range 0 to 255.
   InvalidExitCode(code~ : Int32)
+  /// The application selected a format name that the linked set does not hold.
+  UnknownFormat(name~ : String, available~ : Array[String])
+  /// The host was run without a services factory.
+  MissingServicesFactory
 }
 
 ///|
@@ -30,6 +34,10 @@ pub fn HostError::message(self : HostError) -> String {
       }
     InvalidExitCode(code~) =>
       "Invalid exit code \{code}: an exit code is in the range 0 to 255"
+    UnknownFormat(name~, available~) =>
+      "Unknown format \{name.escape()}; linked formats: \{available.join(", ")}"
+    MissingServicesFactory =>
+      "The host has no services factory; call build(factory) or start from @lander.cli"
   }
 }
 

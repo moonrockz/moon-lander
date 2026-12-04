@@ -1,26 +1,43 @@
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-hosting" @hosting,
-  "moonrockz/moon-lander-config/conventions",
+  "moonrockz/moon-lander-hosting/argparse" @hosting_argparse,
   "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-config/conventions",
+  "moonrockz/moon-lander-config/formats",
   "moonrockz/moon-lander-config/profiles",
+  "moonbitlang/core/argparse",
+}
+
+// On native and js, `@lander.run` starts the `moonbitlang/core/async` event
+// loop and runs the console driver. On wasm and wasm-gc it runs `run_embedded`,
+// so wasm executables link neither `moonbitlang/core/async` nor an exit import.
+#cfg(any(target="native", target="js"))
+import {
+  "moonrockz/moon-lander-hosting/console" @hosting_console,
+  "moonbitlang/core/async",
 }
 
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander" @lander,
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/argparse" @hosting_argparse,
 } for "test"
 
-// `@hosting.run` needs the `moonbitlang/core/async` event loop, which wasm-gc does
-// not have.
-
+// `@hosting.run` needs the `moonbitlang/core/async` event loop, which wasm-gc
+// does not have.
 #cfg(any(target="native", target="js", target="wasm"))
 import {
   "moonbitlang/core/async",
 } for "test"
 
 options(
-  // `@hosting.run` exists on native, js and wasm. Its tests are async tests,
-  // which wasm-gc cannot run.
-  targets: { "cli_test.mbt": [ "native", "js", "wasm" ] },
+  targets: {
+    "run.process.mbt": [ "native", "js" ],
+    "run.embedded.mbt": [ "wasm", "wasm-gc" ],
+    "cli_test.mbt": [ "native", "js", "wasm" ],
+    "cli_embedded_test.mbt": [ "wasm", "wasm-gc" ],
+  },
 )

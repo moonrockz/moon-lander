@@ -1,0 +1,29 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/argparse" @hosting_argparse,
+  "moonrockz/moon-lander-tests/config-conventions-preset" @preset,
+} for "wbtest"
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonrockz/moon-lander-config/conventions",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+#cfg(target="native")
+import {
+  "moonrockz/moon-lander-hosting/console" @hosting_console,
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+} for "wbtest"
+
+options(
+  targets: {
+    "morphir_embedded_wbtest.mbt": [ "wasm", "wasm-gc" ],
+    "morphir_async_wbtest.mbt": [ "native", "js", "wasm" ],
+    "morphir_signal_wbtest.mbt": [ "native" ],
+  },
+)

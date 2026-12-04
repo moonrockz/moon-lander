@@ -3,13 +3,13 @@
 Moon-Lander is an application framework for MoonBit with no user interface. It
 gives a MoonBit program what .NET hosting and configuration give a .NET program:
 layered configuration from files, environment variables, and the command line,
-typed binding, and a host that runs commands and services with clear exit codes.
+typed binding, structured logging, typed actors, SignalR hubs, and a host that
+runs commands and services with clear exit codes.
 
-The module name is `moonrockz/moon-lander`, imported as `@lander`.
-Install the release with `moon add moonrockz/moon-lander@0.7.0`. The configuration packages are in the module
-[`moonrockz/moon-lander-config`](../config/README.mbt.md): its pure core and
-formats run on `wasm`, `wasm-gc`, `js`, and `native`, its file host adapters
-support `native` and `js`, and its browser adapter supports `js`.
+The umbrella module is `moonrockz/moon-lander`, imported as `@lander`.
+The configuration packages are in [`moonrockz/moon-lander-config`](../config/README.mbt.md):
+its pure core and formats run on `wasm`, `wasm-gc`, `js`, and `native`, its file
+host adapters support `native` and `js`, and its browser adapter supports `js`.
 
 ## The layer stack
 
@@ -18,17 +18,18 @@ configuration core is pure: hosts give it files and environment values, so the
 same inputs give the same configuration on every target.
 
 ```layers
-Hosting | @lander, @hosting: services, lifecycle, exit codes (first slice)
-Binding | @config.bind: typed values with source-aware errors
-Conventions | @conventions: where configuration files are found
-Configuration core | @config: sources, file tree, pure load, merge
+Umbrella | @lander: batteries-included CLI entry with sane defaults
+Hosting | @hosting: bare builder, services, lifecycle, drivers, exit codes
+Binding | @config.bind: typed values with source-aware errors and validation
+Conventions | @conventions: discovery, workspaces, environments, profiles
+Configuration core | @config: sources, file tree, pure load, merge, provenance
 Formats | TOML, YAML, JSON5 and Ion; linked set selected by a virtual package
 ```
 
 Host adapters sit beside the core. On `native` and `js` they read the files that
-a load asks for. A `wasm` host gives the files itself.
+a load asks for. A `wasm` or `wasm-gc` host gives the files through a `FileTree`.
 
-The mediator also sits beside the stack. It is pure and uses no other layer: the
+The mediator sits beside the stack. It is pure and uses no other layer: the
 parts of an application send requests and publish events through typed values,
 and middleware holds the cross-cutting steps. The async mediator adds handlers
 that wait, on `wasm`, `js` and `native`.
@@ -41,154 +42,191 @@ It uses only the MoonBit core library, so each module above can take a `&Logger`
 
 | Layer | Package | Status |
 | --- | --- | --- |
-| Configuration core | [`moonrockz/moon-lander-config`](../config/README.mbt.md) | Value tree, key paths, sources (defaults, files, environment, overrides) and the builder, file tree and the pure load, merge with null rules, provenance, merge policies, lazy secrets, redaction, display helpers and typed errors |
-| Formats | [`formats`](../config/formats/README.mbt.md), `parsers/*` in `moonrockz/moon-lander-config` | TOML, YAML with default/strict profiles, JSON/JSON5 and Ion; default and TOML-only linked sets |
+| Core | [`moonrockz/moon-lander-core`](../core/README.mbt.md) | `AppName`, `EnvPrefix`, `AbsolutePath`, `TimeLimit`, and shared typed errors on all four targets |
+| Configuration core | [`moonrockz/moon-lander-config`](../config/README.mbt.md) | Value tree, key paths, typed file-tree paths, sources (defaults, files, environment, overrides), file tree and pure load, merge with null rules, provenance, merge policies, lazy secrets, redaction, display helpers (`show`, `explain`, `path_text`) and typed errors |
+| Formats | [`formats`](../config/formats/README.mbt.md), `parsers/*` in `moonrockz/moon-lander-config` | TOML, YAML with default/strict profiles, JSON/JSON5 and Ion; default and TOML-only linked sets through a virtual package |
 | Host adapters | [`host`](../config/host/README.mbt.md) in `moonrockz/moon-lander-config` | `native` and `js` read files and fill missing variables and the working directory |
 | Browser adapter | [`browser`](../config/browser/README.mbt.md) in `moonrockz/moon-lander-config` | js browser URL mounts with explicit manifests, run inputs, limits, cancellation, and typed boundary errors |
-| Conventions | [`conventions`](../config/conventions/README.mbt.md) in `moonrockz/moon-lander-config` | Walk-up discovery in three layouts, system and global user directories on every platform, local and user overrides, explicit project file, ambiguity, legacy fallback, stop boundary, isolated mode; workspace and environment parts come next |
-| Binding | [`moonrockz/moon-lander-config`](../config/README.mbt.md) | `bind`, `bind_root`, and `bind_or` over a default, with source-aware decode errors; validation comes next |
-| Mediator | [`moonrockz/moon-lander-mediator`](../mediator/README.mbt.md) | Typed senders, publish topics that run every handler and report every failure in one `PublishFailed`, a middleware pipeline with fixed order and short-circuit, an explicit context value and `MediatorError`; one synchronous API on all four targets |
-| Async mediator | [`moonrockz/moon-lander-mediator/async`](../mediator/async/README.mbt.md) | Async senders and topics with sequential and concurrent publish, caller cancellation, the `timeout` middleware, async middleware with a sync `finally_`, and `from_sync` for core values; `wasm`, `js` and `native` |
-| Logging | [`moonrockz/moon-lander-logging`](../logging/README.mbt.md) (`@logging`) | The bring-your-own `Logger` trait, six levels, structured events with Serilog-style message templates, a level check before each event, the null and in-memory loggers, `min_level`, `fan_out` and `with_category`, and text lines; one API on all four targets |
-| Hosting | [`moonrockz/moon-lander-hosting`](../hosting/README.mbt.md) (`@hosting`), `@lander.cli` | First slice: a builder with hosted services that have `start` and `stop` hooks, a services factory, and `@hosting.run` on `native` and `js`, which gives exit code 0 or 1. Arguments, lifecycle events, signals and configuration come next |
+| Conventions & profiles | [`conventions`](../config/conventions/README.mbt.md), `profiles` in `moonrockz/moon-lander-config` | Walk-up discovery in three layouts, system and global user directories on every platform, workspaces and member selection, environment files, configuration profiles, local and user overrides, explicit project file, ambiguity, legacy fallback, stop boundary, and isolated mode |
+| Binding | [`moonrockz/moon-lander-config`](../config/README.mbt.md) | `bind`, `bind_root`, `bind_or`, `bind_with` (`FromConfig`), `Sourced[T]`, `Options[T]`, `NamedOptions[T]`, and `Validate` with source-aware decode and validation errors |
+| Mediator | [`moonrockz/moon-lander-mediator`](../mediator/README.mbt.md) | Typed senders, publish topics that run every handler and report every failure in one `PublishFailed`, a middleware pipeline with fixed order and short-circuit, an explicit context value and `MediatorError` on all four targets |
+| Async mediator | [`moonrockz/moon-lander-mediator/async`](../mediator/async/README.mbt.md) | Async senders and topics with sequential and concurrent publish, caller cancellation, the `timeout` middleware, async middleware with a sync `finally_`, and `from_sync` on `wasm`, `js` and `native` |
+| Logging | [`moonrockz/moon-lander-logging`](../logging/README.mbt.md), [`logging-hosting-async`](../logging-hosting-async/README.mbt.md) | Bring-your-own `Logger` trait, six levels, structured events with Serilog-style message templates, category routing, context enrichment, configuration binding, console and rolling-file sinks, and hosted lifecycle integration |
+| Hosting | [`moonrockz/moon-lander-hosting`](../hosting/README.mbt.md) (`@hosting`), `console`, `argparse`, `moonrun` | Bare builder, six-hook lifecycle engine, `Lifetime`, cancellation checks, exit codes and reports, shutdown timeout, `moonbitlang/core/argparse` integration with priority-700 overrides, native C signal stub and Node/Bun console drivers, embedded wasm/wasm-gc driver, explicit wasm Moonrun driver, enclosing host controls, and `Program` trait |
+| Umbrella | `moonrockz/moon-lander` (`@lander`) | Batteries-included `@lander.cli` with linked formats, `app_dirs`, standard flags, environment-file discovery, `@lander.command`, `@lander.build`, target-selecting `@lander.run` and `@lander.run_app`, and `pub using` re-exports |
+| Actors & SignalR hubs | [`moonrockz/moon-lander-actors`](../actors/README.mbt.md), [`moonrockz/signalr`](../signalr/README.mbt.md), [`moonrockz/moon-lander-hubs`](../hubs/README.mbt.md) | Typed actors with runtime events, standalone SignalR protocol/client/server, and hosted SignalR hubs |
 
-The [Configuration](../config/README.mbt.md), [Mediator](../mediator/README.mbt.md),
-[Async mediator](../mediator/async/README.mbt.md) and [Logging](../logging/README.mbt.md) chapters show the API that exists, with examples that the tests compile and run. The
-[design overview](../../docs/design/overview.md) shows the full design of all
-four changes. The OpenSpec changes in `openspec/changes/` hold the requirements.
+The [Configuration](../config/README.mbt.md), [Hosting](../hosting/README.mbt.md),
+[Mediator](../mediator/README.mbt.md), [Async mediator](../mediator/async/README.mbt.md)
+and [Logging](../logging/README.mbt.md) guides show each module's API with compiled
+examples.
 
-## Use the module
+## Batteries-included entry
 
-Add the modules, then import the packages that you use in `moon.pkg`. The
-configuration packages are in the module `moonrockz/moon-lander-config`:
+`@lander.cli(name, args)` starts a host builder with sane defaults enabled:
 
-```moonbit notest
+| Default | Enabled by `@lander.cli` | Change or turn off |
+| --- | --- | --- |
+| Formats | Linked set from `moonrockz/moon-lander-config/formats` (`TOML`, `YAML`, `JSON5`, `Ion`) | `\|> @lander.formats(["toml", "yaml"])` |
+| Conventions | `app_dirs(name, prefix~)` | `\|> @lander.conventions(c => ...)` |
+| Standard flags | `--environment`, `--config`, `--isolated`, `--project` | `\|> @lander.no_standard_flags()` |
+| Environment files | Discovery on; loads only when a name is set | `\|> @lander.no_environments()` |
+| Environment variables | `<PREFIX>_*` at priority 600 | `\|> @lander.env_prefix(...)`, `\|> @lander.skip_env_source()` |
+| Services record | `Unit` until `build` | `\|> @lander.build(factory)` |
+| Driver | Console on `native`/`js`; embedded on `wasm`/`wasm-gc` | `\|> @lander.run(command)` or `\|> @lander.run_app(factory)` |
+| Shutdown timeout | 30 seconds | `\|> @lander.shutdown_timeout(limit)` |
+
+The smallest program builds from one source on all four targets:
+
+```mbt check
 ///|
-import {
-  "moonrockz/moon-lander-config" @config,
-  "moonrockz/moon-lander-config/parsers/toml",
+fn smallest_program(args : Array[String]) -> Unit raise {
+  "acme" |> @lander.AppName::parse |> @lander.cli(args) |> @lander.run(_ => ())
+}
+
+///|
+test "smallest program compiles on all four targets" {
+  ignore(smallest_program)
 }
 ```
 
-The root package exports `version()`, which gives the module version.
+A larger application writes its full pipeline in the one `@lander` style:
 
-## Run a host
+```mbt check
+///|
+struct DemoServices {
+  label : String
+  flushes : Ref[Int32]
+}
 
-`@lander.cli(name, args)` starts a host builder for an application. Each step
-of the pipeline gives a new builder:
+///|
+fn demo_pipeline(
+  args : Array[String],
+  flushes : Ref[Int32],
+) -> @lander.HostBuilder[DemoServices] raise {
+  "acme"
+  |> @lander.AppName::parse
+  |> @lander.cli(args)
+  |> @lander.configure(sources => {
+    sources |> @config.defaults({ "app": { "label": "ready" } })
+  })
+  |> @lander.build(b => {
+    label: @config.get_text(b.config, "app.label"),
+    flushes,
+  })
+  |> @lander.service("telemetry", stopping=ctx => {
+    ignore(ctx.services.label)
+    ctx.services.flushes.val += 1
+  })
+  |> @lander.shutdown_timeout(@lander.TimeLimit::seconds(5))
+}
 
-| Step | What it does |
-| --- | --- |
-| `@lander.cli(name, args)` | Starts the builder with an `AppName` and the arguments |
-| `@hosting.service(name, start=.., stop=..)` | Adds a hosted service. `name` is a `ServiceName` or a `String` that the step parses. Both hooks are optional and can wait. A second service whose name equals another or differs from it only in letter case raises `DuplicateService` |
-| `@hosting.build(factory)` | Gives the `Host`. It does no I/O, so a host can run more than one time |
+///|
+test "batteries pipeline builds cleanly on all four targets" {
+  let flushes = Ref(0)
+  ignore(demo_pipeline([], flushes))
+  assert_eq(flushes.val, 0)
+}
+```
 
-Names and exit codes are types, not raw strings and numbers. Each type has one
-smart constructor, which is the only way to make a value, so a value that breaks
-its rule cannot exist:
+Use `@lander.command(fn(name, standard) { ... })` to define a custom argparse
+command while keeping the active standard flags. Call `standard.without(...)`
+when your command defines its own option with the same id:
+
+```mbt check
+///|
+test "custom command composes active standard flags" {
+  let builder = "acme"
+    |> @lander.AppName::parse
+    |> @lander.cli(["build", "--environment", "Staging"])
+    |> @lander.command((name, standard) => {
+      @hosting_argparse.Command(
+        name,
+        options=standard.options(),
+        flags=standard.flags(),
+        subcommands=[@hosting_argparse.Command("build")],
+      )
+    })
+  ignore(builder)
+}
+```
+
+Implement `@lander.Program` on your services record to run it directly with
+`@lander.run_app(factory)` instead of a lambda:
+
+```mbt check
+///|
+struct DemoApp {
+  greeting : String
+}
+
+///|
+impl @lander.Program for DemoApp with fn run(self, ctx) {
+  ignore((self.greeting, ctx.environment.application_name))
+}
+
+///|
+fn run_demo_app(args : Array[String]) -> Unit raise {
+  "acme"
+  |> @lander.AppName::parse
+  |> @lander.cli(args)
+  |> @lander.run_app(_ => { greeting: "hello", })
+}
+
+///|
+test "run_app compiles on all four targets" {
+  ignore(run_demo_app)
+}
+```
+
+For full manual control with no defaults enabled, start with
+`@hosting.builder` from `moonrockz/moon-lander-hosting`.
+
+## Names, exit codes and starting settings
+
+Names and exit codes are parsed domain types with smart constructors, so
+invalid values cannot exist:
 
 | Type | Parse | Rule |
 | --- | --- | --- |
-| `AppName` | `AppName::parse("acme")` | Starts with an ASCII letter; then only ASCII letters, digits, `-` and `_` |
-| `ServiceName` | `ServiceName::parse("db")` | Safe as one file path component: starts with a Unicode identifier start character (`XID_Start`, letters and letter numbers); then identifier characters (`XID_Continue`: letters, combining marks, digits, `_` and a few connectors), `-` and `.`; no invisible character; does not end with `.`; is not a Windows device name such as `CON` or `com1`; at most 128 bytes in UTF-8 |
-| `ExitCode` | `ExitCode::from_int(3)`, or `ExitCode::success()` and `ExitCode::failure()` | 0 to 255 |
+| `AppName` | `@lander.AppName::parse("acme")` | Starts with an ASCII letter; then only ASCII letters, digits, `-` and `_` |
+| `ServiceName` | `@lander.ServiceName::parse("db")` | Safe as one file path component: starts with `XID_Start`, continues with `XID_Continue`, `-` or `.`, no invisible characters, no trailing `.`, not a Windows device name, at most 128 UTF-8 bytes |
+| `ExitCode` | `@lander.ExitCode::from_int(3)`, `ExitCode::success()`, `ExitCode::failure()` | 0 to 255 |
 
-A parse that fails raises an error with the text and the broken rule:
-`AppNameError` for `AppName`, and `HostError` for the other types. `AppName`,
-`AppNameError` and `AppNameRule` come from `moonrockz/moon-lander-core`, and
-`@lander` re-exports them. A
-program parses its names one time, where they are written. `cli` takes the name
-first, so the text can flow through the parse into the pipeline, as in
-`"acme" |> @lander.AppName::parse |> @lander.cli(args)`. A program whose
-`main` can raise, `fn main raise { ... }`, lets a bad name stop the program at
-start.
-
-With no `command` step the host accepts no arguments.
+Starting settings can supply the variable set, absolute working directory and
+default environment name on any target. Later steps replace them before the run:
 
 ```mbt check
 ///|
-/// The host of the application `acme`. Its one service writes each hook call
-/// into `log`.
-fn acme_host(log : Array[String]) -> @hosting.Host[Unit] raise {
-  "acme"
-  |> @lander.AppName::parse
-  |> @lander.cli([])
-  |> @hosting.service("greeter", start=_ => log.push("greeter started"), stop=_ => {
-    log.push("greeter stopped")
-  })
-  |> @hosting.build(_ => ())
-}
-
-///|
-test "build the acme host" {
-  let log = []
-  ignore(acme_host(log))
-  // The build runs no hook.
-  assert_eq(log, [])
-}
-```
-
-On `native` and `js`, `@hosting.run(host, command)` runs the host and gives a
-`RunOutcome`. It does not end the process. The run calls the factory one time,
-runs the `start` hooks in registration order, runs the command, and runs the
-`stop` hooks in reverse order:
-
-| Result | Exit code |
-| --- | --- |
-| All hooks and the command succeed | 0 |
-| The factory, a hook or the command raises an error | 1, and `failures` holds each error |
-| An argument that the command does not define | 2, `UsageError` |
-
-A failed `start` hook skips the command and the other `start` hooks. The
-services that started still get their `stop` hooks. The test `cli_test.mbt`
-runs `acme_host` this way. A later version adds a run function for every
-target, so this example can run there too.
-
-## Choose which parsers the executable links
-
-Import `moonrockz/moon-lander-config/formats` to use the default set, or select
-`moonrockz/moon-lander-config/formats/toml` with one
-`overrides` entry in the executable's `moon.pkg`. The caller keeps the same
-`@formats.formats()` call. MoonBit virtual packages let the executable replace
-the default implementation at build time, so unused parsers can be omitted.
-
-The [format selection guide](../config/formats/README.mbt.md) explains the language
-feature, shows the registration loop and a custom TOML/YAML implementation,
-and describes how the output-size and parser-marker checks verify trimming.
-
-Starting settings can supply the variable set and absolute working directory on
-any target. Later hosting steps replace them before the run. An environment name
-is a parsed `@lander.EnvironmentName` default. Parse it with
-`@lander.EnvironmentName::parse`. A flag or the run's prefixed environment
-variable takes precedence. The default enables the environments part. Files need
-a primary part such as `@hosting.app_dirs()`. The factory and command read the resolved name
-through `environment.environment_name` on their contexts.
-
-```mbt check
-///|
-test "explicit starting settings" {
-  let host = @lander_core.AppName::parse("acme")
+test "explicit starting settings in one lander style" {
+  let builder = "acme"
+    |> @lander.AppName::parse
     |> @lander.cli(
       [],
       env_vars={ "ACME_PORT": "8080" },
-      working_dir=@lander_core.AbsolutePath::parse("/work"),
+      working_dir=@lander.AbsolutePath::parse("/work"),
       environment=@lander.EnvironmentName::parse("Staging"),
     )
-    |> @hosting.env_vars(({ "ACME_PORT": 9090, "ACME_DEBUG": true } : Json))
-    |> @hosting.working_dir(@lander_core.AbsolutePath::parse("/other"))
-    |> @hosting.build(_ => ())
-  ignore(host)
+    |> @lander.env_vars(({ "ACME_PORT": 9090, "ACME_DEBUG": true } : Json))
+    |> @lander.working_dir(@lander.AbsolutePath::parse("/other"))
+    |> @lander.formats(["toml"])
+    |> @lander.no_environments()
+    |> @lander.no_standard_flags()
+  ignore(builder)
 }
 ```
 
-The factory and command contexts expose the run variable snapshot as an immutable
-`@immut/sorted_map.SortedMap[String, String]` in deterministic key order. Builder
-and `env_vars` steps snapshot their inputs when applied. A missing native or js
-process working directory ends the run with code 1 before any file read or hook.
+## Choose which parsers the executable links
 
-Configuration profiles are opt-in through `@hosting.profiles(@lander.Policy::new())`.
+`@lander.cli` registers the formats from `moonrockz/moon-lander-config/formats`.
+To trim unused parsers at link time, override that virtual package with
+`moonrockz/moon-lander-config/formats/toml` (or a custom implementation) in your
+executable's `moon.pkg`. To narrow the active subset at runtime without changing
+link-time overrides, add `|> @lander.formats(["toml"])`.
+
+The [format selection guide](../config/formats/README.mbt.md) explains virtual
+package overrides and trimming checks.
+
+Configuration profiles are opt-in through `@lander.profiles(@lander.Policy::new())`.
 The umbrella re-exports `ProfileName`, `ProfileNames`, `ProfileSelection`,
-`ProfileState` and `ProfileResolution`. Parse each name once with
-`@lander.ProfileName::parse`, then query `ctx.config.profiles().contains(name)`
-in the factory, hooks or command. The [host guide](../hosting/README.mbt.md)
-shows a compiled service-choice example and the standard argparse selectors.
+`ProfileState`, `ProfileResolution` and `Policy`.

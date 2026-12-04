@@ -6,10 +6,7 @@ import {
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/profiles",
   "moonrockz/moon-lander-config/parsers/toml",
-  // Vendored moonbitlang/core/argparse until a pinned MoonBit has
-  // Command::try_parse (lander-4us.5.18). The alias stays, so the return changes
-  // only this line.
-  "moonrockz/moon-lander-hosting/vendor/argparse",
+  "moonbitlang/core/argparse",
   "moonbitlang/core/env",
   "moonbitlang/core/debug",
   "moonbitlang/core/async",

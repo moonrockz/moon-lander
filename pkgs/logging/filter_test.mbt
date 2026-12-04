@@ -145,13 +145,13 @@ test "CategoryPrefix::parse validates every boundary rule" {
   assert_true(
     parse_prefix_error("morphir build")
     is Some(
-      InvalidCategoryPrefix(input="morphir build", rule=InvalidCharacter(' '))
+      InvalidCategoryPrefix(input="morphir build", rule=InvalidCharacter(' ')),
     ),
   )
   assert_true(
     parse_prefix_error("morphir\nbuild")
     is Some(
-      InvalidCategoryPrefix(input="morphir\nbuild", rule=InvalidCharacter('\n'))
+      InvalidCategoryPrefix(input="morphir\nbuild", rule=InvalidCharacter('\n')),
     ),
   )
   assert_true(
@@ -159,8 +159,8 @@ test "CategoryPrefix::parse validates every boundary rule" {
     is Some(
       InvalidCategoryPrefix(
         input="morphir\u{7f}build",
-        rule=InvalidCharacter('\u{7f}')
-      )
+        rule=InvalidCharacter('\u{7f}'),
+      ),
     ),
   )
   inspect(

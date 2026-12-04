@@ -49,6 +49,8 @@ pub async fn[S] run(Host[S], async (Context[S]) -> Unit, signals? : SignalProbe,
 
 pub fn[S] run_embedded(Host[S], async (Context[S]) -> Unit, stop_probe? : () -> Bool) -> RunOutcome
 
+pub async fn[S, X] run_with_setup(HostBuilder[S], async (Context[S]) -> Unit, async (BuildContext, async (() -> S raise, (async (String) -> Unit)?) -> RunOutcome) -> (RunOutcome, X), signals? : SignalProbe, cancellation? : CancellationStop) -> (RunOutcome, X?)
+
 pub fn[S] service(HostBuilder[S], &IntoServiceName, starting? : async (Context[S]) -> Unit, start? : async (Context[S]) -> Unit, started? : async (Context[S]) -> Unit, stopping? : async (Context[S]) -> Unit, stop? : async (Context[S]) -> Unit, stopped? : async (Context[S]) -> Unit) -> HostBuilder[S] raise HostError
 
 pub fn[S] shutdown_timeout(HostBuilder[S], @moon-lander-core.TimeLimit) -> HostBuilder[S]

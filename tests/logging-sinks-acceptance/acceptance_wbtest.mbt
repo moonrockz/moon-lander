@@ -1155,7 +1155,7 @@ async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
 async test "per-sink category routing and live FilterSwitch work across runtimes" {
   for child in children() {
     let dir = temp_dir("routing")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "routing", dir, [])
     let label = child.label() + "\n" + ran.out + ran.err
     assert_eq(ran.code, 0, msg=label)
@@ -1174,7 +1174,7 @@ async test "per-sink category routing and live FilterSwitch work across runtimes
 async test "context enrichment reaches opt-in console, text, and JSONL v2 across runtimes" {
   for child in children() {
     let dir = temp_dir("context")
-    defer @fs.rmdir(dir, recursive=true)
+    defer @fs.remove(dir, recursive=true)
     let ran = run_child(child, "context", dir, [])
     let label = child.label() + "\n" + ran.out + ran.err
     assert_eq(ran.code, 0, msg=label)
@@ -1209,8 +1209,8 @@ async test "context enrichment reaches opt-in console, text, and JSONL v2 across
 async test "config-driven host keeps --help, malformed file, and invalid logging config side-effect-free" {
   for child in completion_children() {
     let help_dir = temp_dir("configured-help")
-    defer @fs.rmdir(help_dir, recursive=true)
-    @fs.write_file(help_dir + "/acme.toml", "not valid toml = [[\n")
+    defer @fs.remove(help_dir, recursive=true)
+    @fs.write_text(help_dir + "/acme.toml", "not valid toml = [[\n")
     let help_run = run_child(child, "configured-help", help_dir, [])
     let help_label = child.label() + " help\n" + help_run.out + help_run.err
     assert_eq(help_run.code, 0, msg=help_label)
@@ -1218,8 +1218,8 @@ async test "config-driven host keeps --help, malformed file, and invalid logging
     assert_eq(names(help_dir), ["acme.toml"], msg=help_label)
 
     let malformed_dir = temp_dir("configured-malformed")
-    defer @fs.rmdir(malformed_dir, recursive=true)
-    @fs.write_file(malformed_dir + "/acme.toml", "not valid toml = [[\n")
+    defer @fs.remove(malformed_dir, recursive=true)
+    @fs.write_text(malformed_dir + "/acme.toml", "not valid toml = [[\n")
     let malformed_run = run_child(child, "configured-bad", malformed_dir, [])
     let malformed_label = child.label() +
       " malformed\n" +
@@ -1230,8 +1230,8 @@ async test "config-driven host keeps --help, malformed file, and invalid logging
     assert_eq(names(malformed_dir), ["acme.toml"], msg=malformed_label)
 
     let bad_dir = temp_dir("configured-bad")
-    defer @fs.rmdir(bad_dir, recursive=true)
-    @fs.write_file(
+    defer @fs.remove(bad_dir, recursive=true)
+    @fs.write_text(
       bad_dir + "/acme.toml",
       (
         #|[logging.console]
@@ -1254,8 +1254,8 @@ async test "config-driven host keeps --help, malformed file, and invalid logging
 async test "config-driven host applies CLI --log-level override and drains JSONL v2 files" {
   for child in completion_children() {
     let dir = temp_dir("configured-cli")
-    defer @fs.rmdir(dir, recursive=true)
-    @fs.write_file(
+    defer @fs.remove(dir, recursive=true)
+    @fs.write_text(
       dir + "/acme.toml",
       (
         #|[logging]
@@ -1301,8 +1301,8 @@ async test "config-driven host applies CLI --log-level override and drains JSONL
 async test "config-driven host preserves running signal exit code, early hosted close, and completion" {
   for child in completion_children() {
     let dir = temp_dir("configured-signal")
-    defer @fs.rmdir(dir, recursive=true)
-    @fs.write_file(
+    defer @fs.remove(dir, recursive=true)
+    @fs.write_text(
       dir + "/acme.toml",
       (
         #|[logging]

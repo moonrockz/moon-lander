@@ -91,7 +91,7 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:sigstore` | Fail when the sigstore root package or one of its internal packages runs zero tests on a target |
 | `mise run bench:sigstore` | Time one Sigstore bundle verification in release mode on all four targets. A manual tool: `check`, CI and the release workflow never run it |
 | `mise run check:logging` | Fail when a portable logging package (root, formatting, rolling, sink settings) or the acceptance suite runs zero tests on a target |
-| `mise run check:logging-sinks` | Run console, file, drain and signal scenarios in native, Node.js and Bun children, the ESM load, and the isolated logging consumers |
+| `mise run check:logging-sinks` | Run console, file, drain and signal scenarios in native, Node.js and Bun children, kill a writer on native and Moonrun, the ESM load, and the isolated logging consumers |
 | `mise run check:config` | Run core/profile acceptance, native/js profile files, and compare complete observations on all four targets |
 | `mise run check:formats` | Verify parser trimming, linked format overrides and leak rejection on all four targets |
 | `mise run check:framework-registry` | Audit all fourteen candidate archives and build isolated registry consumers on supported targets |

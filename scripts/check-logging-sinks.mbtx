@@ -14,7 +14,8 @@ import {
 ///
 /// The check builds the js test program, then runs the native acceptance suite. The suite starts
 /// each scenario as a native child and as a js child under each runtime in `js_runtimes`, and reads
-/// the log files after the child ends. A suite that runs zero tests fails the check. Then the
+/// the log files after the child ends. It also kills a process that writes a log, on native and on
+/// wasm under Moonrun, and starts a new writer. A suite that runs zero tests fails the check. Then the
 /// check copies modules into isolated workspaces outside this one and proves the dependency
 /// graphs:
 ///
@@ -22,8 +23,8 @@ import {
 ///   module from the registry.
 /// - A consumer of the logging runtime resolves neither config nor hosting: those modules are not
 ///   in its workspace. Its settings package builds on all four targets, its runtime package on
-///   native and js.
-/// - A package that imports the runtime and claims wasm fails to build there with a target
+///   native, wasm and js.
+/// - A package that imports the runtime and claims wasm-gc fails to build there with a target
 ///   diagnostic, so no target gets a silent sink.
 ///
 /// `--no-consumer` skips the isolated workspaces.
@@ -38,6 +39,10 @@ let suite : String = "tests/logging-sinks-acceptance"
 ///|
 /// The js package that the acceptance suite starts under each runtime.
 let js_program : String = "tests/logging-sinks-program"
+
+///|
+/// The program of the tests that use two processes and one file set. It builds for native and wasm.
+let owner_program : String = "tests/logging-owner-program"
 
 ///|
 /// The js runtimes of the acceptance suite.
@@ -115,6 +120,7 @@ async fn copy_tree(source : String, destination : String) -> Unit {
 enum ProgramTarget {
   Native
   Js
+  Wasm
 }
 
 ///|
@@ -126,6 +132,7 @@ async fn build_program(
   let backend = match target {
     Native => "native"
     Js => "js"
+    Wasm => "wasm"
   }
   let (code, out, err) = @process.collect_output("moon", [
     "run", "--build-only", "--deny-warn", "--target", backend, program_path,
@@ -213,21 +220,21 @@ async fn check_logging_consumer(root : String, version : String) -> Unit {
 
 ///|
 /// The packages of the runtime consumer: a settings package for all targets and a delivery package
-/// for native and js.
+/// for native, wasm and js.
 let runtime_consumer_packages : Array[(String, String, String)] = [
   (
     "settings", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n}\n",
     "///|\npub fn probe() -> Bool {\n  @sinks.SessionSettings::standard().console() is Some(_)\n}\n",
   ),
   (
-    "delivery", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n  \"moonrockz/moon-lander-logging-hosting-async/runtime\" @runtime,\n  \"moonrockz/moon-lander-logging\" @logging,\n}\n\nsupported_targets = \"native+js\"\n",
+    "delivery", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n  \"moonrockz/moon-lander-logging-hosting-async/runtime\" @runtime,\n  \"moonrockz/moon-lander-logging\" @logging,\n}\n\nsupported_targets = \"native+wasm+js\"\n",
     "///|\npub async fn probe() -> Bool {\n  let report = @runtime.with_session(@sinks.SessionSettings::standard(), session => {\n    (session.logger() : &@logging.Logger).info(\"ready\", [])\n    session.close()\n  })\n  report.accepted() == 1L\n}\n",
   ),
 ]
 
 ///|
 /// A consumer of the logging runtime: it resolves neither config nor hosting, its settings build
-/// on all four targets, its delivery package on native and js, and a wasm import of the runtime fails.
+/// on all four targets, its delivery package on native, wasm and js, and a wasm-gc import of the runtime fails.
 async fn check_runtime_consumer(root : String, version : String) -> Unit {
   let dir = @fs.tmpdir(prefix="lander-runtime-consumer")
   defer @fs.rmdir(dir, recursive=true)
@@ -261,7 +268,7 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
       ),
     )
   }
-  for target in ["native", "js"] {
+  for target in ["native", "wasm", "js"] {
     ignore(
       moon_ok("The logging runtime consumer does not build on \{target}", dir, [
         "check", "--deny-warn", "--target", target, "delivery",
@@ -278,7 +285,7 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
   println(
     "✅ A consumer of the logging runtime resolves no config or hosting module (fetched: \{fetched.join(", ")})",
   )
-  // A package that claims every target and imports the runtime must fail on wasm.
+  // A package that claims every target and imports the runtime must fail on wasm-gc.
   @fs.mkdir(dir + "/browser")
   @fs.write_file(
     dir + "/browser/moon.pkg",
@@ -290,28 +297,28 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
   )
   let (code, out, err) = @process.collect_output(
     "moon",
-    ["check", "--target", "wasm", "browser"],
+    ["check", "--target", "wasm-gc", "browser"],
     cwd=dir,
   )
   let output = out.text() + err.text()
   guard code != 0 && unsupported_target_diagnostic(output) else {
     println(output)
     println(
-      "❌ An import of the logging runtime on wasm did not fail with a target diagnostic",
+      "❌ An import of the logging runtime on wasm-gc did not fail with a target diagnostic",
     )
     @env.exit(1)
   }
   println(
-    "✅ An import of the logging runtime on wasm fails with a target diagnostic",
+    "✅ An import of the logging runtime on wasm-gc fails with a target diagnostic",
   )
 }
 
 ///|
 /// Whether `output` of a failed `moon check` on wasm says that the dependency graph does not
-/// support wasm. The moon of MoonBit 1.0 does not name the supported targets in this diagnostic.
+/// support wasm-gc. The moon of MoonBit 1.0 does not name the supported targets in this diagnostic.
 fn unsupported_target_diagnostic(output : String) -> Bool {
   output.contains(
-    "Selected backend 'wasm' is incompatible with the dependency graph",
+    "Selected backend 'wasm-gc' is incompatible with the dependency graph",
   ) &&
   output.contains("does not support this backend")
 }
@@ -353,6 +360,8 @@ async fn main {
   let root = @fs.realpath(".")
   let program = build_program(js_program)
   let native_program = build_program(js_program, target=Native)
+  let owner_native = build_program(owner_program, target=Native)
+  let owner_wasm = build_program(owner_program, target=Wasm)
   let worker = build_program("tests/logging-bridge-worker-program")
   let worker_dir = @fs.tmpdir(prefix="lander-logging-worker")
   defer @fs.rmdir(worker_dir, recursive=true)
@@ -369,6 +378,8 @@ async fn main {
       "LANDER_LOGGING_JS_PROGRAM": program,
       "LANDER_LOGGING_NATIVE_PROGRAM": native_program,
       "LANDER_LOGGING_JS_RUNTIMES": js_runtimes,
+      "LANDER_LOGGING_OWNER_NATIVE": owner_native,
+      "LANDER_LOGGING_OWNER_WASM": owner_wasm,
       "LANDER_LOGGING_WORKER_PROGRAM": worker,
       "LANDER_LOGGING_WORKER_LAUNCHER": launcher,
     },
@@ -423,10 +434,10 @@ test "the isolated workspace lists the consumer and each folder" {
 }
 
 ///|
-test "a target diagnostic names wasm and the unsupported backend" {
+test "a target diagnostic names wasm-gc and the unsupported backend" {
   assert_true(
     unsupported_target_diagnostic(
-      "Selected backend 'wasm' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph does not support this backend. Dependency path: fixture/runtime-consumer/browser -> fixture/runtime-consumer/browser",
+      "Selected backend 'wasm-gc' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph does not support this backend. Dependency path: fixture/runtime-consumer/browser -> fixture/runtime-consumer/browser",
     ),
   )
   assert_false(
@@ -448,7 +459,7 @@ async test "the check rejects a suite that runs zero tests" {
   )
   let worker = "tests/logging-bridge-worker-program"
   let launcher = "tests/console-worker-program"
-  for path in ["tests", suite, js_program, worker, launcher] {
+  for path in ["tests", suite, js_program, owner_program, worker, launcher] {
     @fs.mkdir("\{dir}/\{path}")
   }
   @fs.write_file(
@@ -456,8 +467,10 @@ async test "the check rejects a suite that runs zero tests" {
     "options(\"is-main\": true)\n",
   )
   @fs.write_file("\{dir}/\{js_program}/main.mbt", "///|\nfn main {\n  ()\n}\n")
-  @fs.write_file("\{dir}/\{worker}/moon.pkg", "options(\"is-main\": true)\n")
-  @fs.write_file("\{dir}/\{worker}/main.mbt", "///|\nfn main {\n  ()\n}\n")
+  for path in [owner_program, worker] {
+    @fs.write_file("\{dir}/\{path}/moon.pkg", "options(\"is-main\": true)\n")
+    @fs.write_file("\{dir}/\{path}/main.mbt", "///|\nfn main {\n  ()\n}\n")
+  }
   @fs.write_file(
     "\{dir}/\{launcher}/launcher.ts",
     "// Unused launcher: the suite must fail for zero tests.\n",

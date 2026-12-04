@@ -4,7 +4,7 @@
 pub(all) enum SinkOperation {
   /// Create the log directory.
   CreateDirectory
-  /// Create the ownership marker of a file set.
+  /// Take the ownership of a file set.
   AcquireOwnership
   /// List the log directory.
   ListDirectory
@@ -16,7 +16,7 @@ pub(all) enum SinkOperation {
   Write
   /// Close a log file.
   CloseFile
-  /// Delete the ownership marker after a normal close.
+  /// Release the ownership of a file set after a normal close.
   ReleaseOwnership
   /// Delete an old file of the file set.
   DeleteOldFile

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run the log files on wasm and end their ownership with the process: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Run the log files on wasm and end their ownership with the process: design</h1>
+<p class="meta">OpenSpec change run-log-files-on-wasm | 2026-12-03 | implemented</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation and <a href="specs/logging-sinks/spec.md">the requirements</a>. The runtime writes files through <code>FileIo</code>, a record of functions that the tests replace. <code>moonbitlang/core/async</code> has files, streams and file locks on native and on wasm. On wasm, these are imports that Moonrun gives.</p>
+<p>Labels identify the source of a decision. <strong>Owner</strong> means that a maintainer confirmed it. <strong>Call</strong> means that this change chooses it.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> a command under Moonrun writes the same log files as its native build, and no crash stops the log of the next run.</p>
+<p><strong>Non-goals:</strong> the host bridge on wasm, and a lock of the operating system on js.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>An example goes through both decisions. A person runs <code>mission-control desktop install</code>, which Moonrun runs, and ends it with a kill during the download. Then the person runs it again.</p>
+
+<h3 id="tgt-1">TGT-1. One implementation for native and wasm (Owner, 2026-12-03)</h3>
+<p><code>console.native.mbt</code> and <code>files.native.mbt</code> build for native and wasm. They use only <code>moonbitlang/core/async</code>, so no adapter is necessary. <code>wasm-gc</code> has no such imports, and an import of the runtime there still fails with a target diagnostic. The terminal check stays unknown on wasm, as on native.</p>
+<p>A host other than Moonrun does not give the imports, so it cannot start a program that has the runtime. It does not lose records silently.</p>
+
+<h3 id="own-1">OWN-1. The ownership is a lock of the operating system (Owner, 2026-12-03; Call: the file stays)</h3>
+<p>The first record of a file set opens <code>&lt;stem&gt;.&lt;extension&gt;.lock</code> and tries to take an exclusive lock, without a wait. When another process or session has it, the destination fails with <code>AcquireOwnership</code>, as before. The writer keeps the file open until the session closes. The operating system releases the lock when the process ends, so the second run of the example writes its log at once.</p>
+<p>The writer never deletes the file. Otherwise one file set could have two writers: B opens the file, A deletes it and releases its lock, B locks the file that has no name any more, and C creates and locks a new one. A check after the lock needs the identity of a file, and <code>moonbitlang/core/async</code> does not give one. An empty file that stays does no harm.</p>
+<p>In the code, the ownership is a value with one operation, <code>release</code>. Only <code>take_ownership</code> of <code>FileIo</code> gives it. Before, it was a boolean next to a path.</p>
+<p>Alternative: write the process ID into the marker, and remove the marker of a process that ended. Rejected, because an ID can belong to another process later, and because the check and the removal are two steps.</p>
+
+<h3 id="own-2">OWN-2. js keeps the marker file (Call)</h3>
+<p>Node.js and Bun have no lock of the operating system. The writer there still creates the marker with <code>wx</code> and deletes it at the close. A marker that a crash left still stops the next writer, and the README says what to do.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A js writer, or a writer of version 0.15 or older, sees the file that a native or wasm writer left, and reports that the set has an owner.</td><td>It fails visibly and writes nothing, so no file is damaged. The README tells users to write one file set with one kind of runtime, and to delete the file before they go back to an older version.</td></tr>
+<tr><td>A file system without locks, such as some network folders.</td><td>The destination fails with the error of the operating system, as for each other failure to take the ownership.</td></tr>
+<tr><td>A partial line at the end of a file after a kill.</td><td>This is not new. The next writer appends after it.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>No step is necessary. A marker that an older version left has no lock, so the new version takes it.</p>
+
+</main>
+</body>
+</html>

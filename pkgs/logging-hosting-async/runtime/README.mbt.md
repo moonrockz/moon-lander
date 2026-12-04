@@ -1,9 +1,9 @@
 # moonrockz/moon-lander-logging-hosting-async/runtime
 
-Logging sessions on `native` and on `js` under Node.js and Bun. `with_session`
-starts the writer task, runs your code with the session, then closes the session:
-it drains the accepted records, closes the files and deletes their ownership
-markers. Use it without a host, or through the host bridge
+Logging sessions on `native`, on `wasm` under Moonrun, and on `js` under Node.js and
+Bun. `with_session` starts the writer task, runs your code with the session, then
+closes the session: it drains the accepted records, closes the files and releases
+their ownership. Use it without a host, or through the host bridge
 [`moonrockz/moon-lander-hosting/logging`](../../hosting/logging/README.mbt.md).
 
 ```mbt check
@@ -48,7 +48,7 @@ test "the standalone example compiles" {
    log call from the failure observer, or from the `Show` of an error while the
    logger runs, is counted as `reentrant`.
 4. The one writer task writes the records in order. A file destination opens its
-   directory, its marker and its file at the first record for it, and selects the
+   directory, its lock file and its log file at the first record for it, and selects the
    file from the rolling plan with the writer clock.
 5. A failed write stops that destination. Its later records are undelivered;
    other destinations continue. The optional `observer` gets each failure.
@@ -69,7 +69,7 @@ adapter in `pkgs/logging-hosting-async/adapters/node/` uses only `node:*` module
 | Console write | `process.stdout` or `process.stderr` `write`, complete at the callback |
 | Terminal check | `isTTY` and `hasColors()` |
 | Directory | `fs/promises.mkdir` with `recursive` |
-| Ownership marker | `fs/promises.open(path, "wx")` (exclusive create) |
+| Ownership marker | `fs/promises.open(path, "wx")` (exclusive create), `unlink` at the close |
 | Log file | `open(path, "a")`, `stat`, `write` until all bytes are written, `close` |
 | Retention | `readdir` and `lstat` (links are not followed), `unlink` |
 

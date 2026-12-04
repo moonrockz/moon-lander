@@ -55,7 +55,7 @@ test "the bridge example compiles" {
 | Command | The logger is open |
 | Stop hooks and the stopped event | The logger is open |
 | Failure report | Without an application `error_report`, each default line `<name>: <message>` is an `Error` event with the property `Failure` |
-| Final drain | The bridge closes the session: it drains the accepted records within the drain limit, closes the files and deletes their ownership markers |
+| Final drain | The bridge closes the session: it drains the accepted records within the drain limit, closes the files and releases their ownership |
 | Sink failures | All failures go directly to standard error in one write, as `logging: <operation> failed for <target>...`, never through the failed logger |
 | Optional application completion | `completed(outcome, selected)` runs once after finalization, protected from cancellation, even if no hook or command ran |
 | Process end | Native: libc `exit`. js: the driver sets `process.exitCode` |

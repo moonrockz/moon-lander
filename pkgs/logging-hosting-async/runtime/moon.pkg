@@ -23,14 +23,14 @@ import {
 } for "wbtest"
 
 // The runtime writes to process streams and files. moonbitlang/core/async
-// has these on native only, and the Node.js adapter gives them on js. There is
-// no process console or file system on wasm and wasm-gc, so this package does
-// not build there instead of giving a sink that drops records.
+// has these on native and on wasm under Moonrun, and the Node.js adapter gives
+// them on js. There is no process console or file system on wasm-gc, so this
+// package does not build there instead of giving a sink that drops records.
 
-supported_targets = "native+js"
+supported_targets = "native+wasm+js"
 
 // The pinned build system cannot condition imports by target. `async/fs` and
-// `async/stdio` are used only on native and `async/js_async` only on js, so one
+// `async/stdio` are used only on native and wasm, and `async/js_async` only on js, so one
 // of them is unused on each target (29). Remove when imports can be
 // conditional.
 
@@ -38,10 +38,11 @@ warnings = "-29"
 
 options(
   targets: {
-    "console.native.mbt": [ "native" ],
+    "console.native.mbt": [ "native", "wasm" ],
     "console.js.mbt": [ "js" ],
-    "files.native.mbt": [ "native" ],
+    "files.native.mbt": [ "native", "wasm" ],
     "files.js.mbt": [ "js" ],
+    "ownership_wbtest.mbt": [ "native", "wasm" ],
     "node.generated.js.mbt": [ "js" ],
   },
 )

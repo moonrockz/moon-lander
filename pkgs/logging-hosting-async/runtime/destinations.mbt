@@ -64,23 +64,32 @@ priv struct OpenFile {
 }
 
 ///|
+/// The ownership of one file set. Only `FileIo::take_ownership` gives one, so a
+/// writer that has a value is the one writer of the set.
+priv struct Ownership {
+  /// Let the next writer own the file set. It gives the error text when this
+  /// fails, and the writer still owns the set then.
+  release : async () -> String?
+}
+
+///|
 /// The file system operations of the file writer. Each gives the error text
 /// of a failure. The tests give an in-memory file system.
 priv struct FileIo {
   make_directory : async (String) -> String?
-  create_exclusive : async (String) -> String?
+  take_ownership : async (String) -> Result[Ownership, String]
   remove_file : async (String) -> String?
   open_append : async (String) -> Result[(OpenFile, @rolling.ByteCount), String]
   list_directory : async (String) -> Result[Array[@rolling.ListedFile], String]
 }
 
 ///|
-/// The file system of the process: `moonbitlang/core/async` on native and the
-/// Node.js adapter on js.
+/// The file system of the process: `moonbitlang/core/async` on native and
+/// wasm, and the Node.js adapter on js.
 fn system_io() -> FileIo {
   {
     make_directory,
-    create_exclusive,
+    take_ownership,
     remove_file,
     open_append: async fn(path) {
       match open_append(path) {
@@ -114,7 +123,7 @@ priv struct FileOutput {
   clock : () -> @formatting.LogTimestamp
   warn : (@sinks.SinkFailure) -> Unit
   io : FileIo
-  mut owned : Bool
+  mut ownership : Ownership?
   mut state : @rolling.RollingState
   mut handle : OpenFile?
 }
@@ -132,7 +141,7 @@ fn FileOutput::new(
     clock,
     warn,
     io,
-    owned: false,
+    ownership: None,
     state: @rolling.RollingState::new(sink.files()),
     handle: None,
   }
@@ -149,21 +158,22 @@ fn FileOutput::failure(
 }
 
 ///|
-/// Create the directory and the ownership marker of the file set, one time.
-/// An existing marker, also one that a crash left, fails: the writer never
-/// removes a marker that it did not create.
+/// Create the directory and take the ownership of the file set, one time.
+/// This fails while another writer owns the set.
 async fn FileOutput::acquire(self : FileOutput) -> @sinks.SinkFailure? {
-  guard !self.owned else { return None }
+  guard self.ownership is None else { return None }
   let directory = self.sink.directory().path().to_string()
   if (self.io.make_directory)(directory) is Some(detail) {
     return Some(self.failure(CreateDirectory, subject=directory, detail))
   }
   let marker = self.sink.marker_path()
-  if (self.io.create_exclusive)(marker) is Some(detail) {
-    return Some(self.failure(AcquireOwnership, subject=marker, detail))
+  match (self.io.take_ownership)(marker) {
+    Ok(ownership) => {
+      self.ownership = Some(ownership)
+      None
+    }
+    Err(detail) => Some(self.failure(AcquireOwnership, subject=marker, detail))
   }
-  self.owned = true
-  None
 }
 
 ///|
@@ -271,8 +281,7 @@ async fn FileOutput::write(
 }
 
 ///|
-/// Close the open file, then delete the ownership marker that this writer
-/// created.
+/// Close the open file, then release the ownership of the file set.
 async fn FileOutput::close(self : FileOutput) -> Array[@sinks.SinkFailure] {
   let failures = []
   if self.handle is Some(handle) {
@@ -281,14 +290,15 @@ async fn FileOutput::close(self : FileOutput) -> Array[@sinks.SinkFailure] {
       failures.push(self.failure(CloseFile, detail))
     }
   }
-  if self.owned {
-    // The writer owns the marker until the delete succeeds, so a close that is
-    // cut short can try again.
-    let marker = self.sink.marker_path()
-    match (self.io.remove_file)(marker) {
-      None => self.owned = false
-      Some(detail) =>
+  if self.ownership is Some(ownership) {
+    // The writer owns the file set until the release succeeds, so a close that
+    // is cut short can try again.
+    match (ownership.release)() {
+      None => self.ownership = None
+      Some(detail) => {
+        let marker = self.sink.marker_path()
         failures.push(self.failure(ReleaseOwnership, subject=marker, detail))
+      }
     }
   }
   failures

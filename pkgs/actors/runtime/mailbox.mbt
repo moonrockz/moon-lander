@@ -138,6 +138,12 @@ async fn[M] Mailbox::put(
           self.waiting_producers -= 1
         }
         self.space.wait()
+        // Free space can wake a producer that is cancelled before it runs.
+        // The wait then ends normally, so check here: a cancelled producer
+        // admits nothing. Every producer wakes, so the space is not lost.
+        if @aio.is_being_cancelled() {
+          @aio.pause()
+        }
       }
     }
   }

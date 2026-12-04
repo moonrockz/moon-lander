@@ -87,3 +87,40 @@ async test "ADM-1: blocked producers wake on close and leave no waiter" {
   })
   assert_eq(outcomes, ["closed", "closed"])
 }
+
+///|
+async test "ADM-1: a producer that is cancelled in the round of its wake admits nothing" {
+  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+  let log = []
+  scope(scope => {
+    let one = @policy.MailboxCapacity::from_int(1)
+    let cancel : Ref[() -> Unit] = Ref(() => ())
+    let worker = scope.start((), mailbox=Bounded(one), (_, value : Int32) => {
+      log.push(value)
+      if value == 0 {
+        gate.get()
+      } else {
+        // Taking message 1 woke the producer of message 2, which has not run.
+        (cancel.val)()
+      }
+      Continue(())
+    })
+    worker.send(0)
+    while log.is_empty() {
+      @aio.pause()
+    }
+    worker.send(1)
+    cancel.val = (scope.spawn_task)(() => worker.send(2))
+    let mailbox = worker.target.mailbox
+    while mailbox.waiting_producers == 0 {
+      @aio.pause()
+    }
+    gate.put(())
+    while mailbox.waiting_producers > 0 || worker.queued_count() > 0 {
+      @aio.pause()
+    }
+    worker.send(3)
+    worker.drain()
+  })
+  assert_eq(log, [0, 1, 3])
+}

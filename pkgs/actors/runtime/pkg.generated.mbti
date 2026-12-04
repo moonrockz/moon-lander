@@ -24,6 +24,8 @@ pub fn[M] receive_n(@moon-lander-actors.MessageCount, async (M) -> Unit) -> Rece
 
 pub async fn[M, R] run_messages(Receive[M, R], Array[M]) -> R?
 
+pub async fn[M, R] run_script(Receive[M, R], Array[ScriptStep[M]], clock? : TestClock) -> R?
+
 pub async fn[M, R] run_test(Receive[M, R], Array[M], at_end? : TestEnd) -> TestRun[M, R]
 
 pub async fn[X] scope(events? : RuntimeEvents, clock? : TestClock, async (Scope) -> X) -> X
@@ -227,6 +229,11 @@ pub fn[M, R] Scope::spawn(Self, (ActorContext[M]) -> Receive[M, R] raise, mailbo
 pub fn[S, M] Scope::start(Self, S, async (S, M) -> Next[S], mailbox? : @moon-lander-actors.MailboxPolicy, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit, name? : @moon-lander-actors.ActorName, payload? : @moon-lander-actors.PayloadPolicy[M]) -> Actor[M, Unit] raise ActorError
 pub async fn[S, M] Scope::start_with(Self, async (Setup) -> S, async (S, M) -> Next[S], mailbox? : @moon-lander-actors.MailboxPolicy, cleanup_limit? : @moon-lander-core.TimeLimit, name? : @moon-lander-actors.ActorName, payload? : @moon-lander-actors.PayloadPolicy[M]) -> Actor[M, Unit]
 pub fn[M] Scope::subscribe(Self, Topic[M], Subject[M]) -> Subscription raise ActorError
+
+pub(all) enum ScriptStep[M] {
+  Deliver(M)
+  Advance(@moon-lander-core.TimeLimit)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SendOutcome {

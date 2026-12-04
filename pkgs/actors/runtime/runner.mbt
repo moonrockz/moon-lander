@@ -354,3 +354,57 @@ pub async fn[M, R] run_messages(
 ) -> R? {
   run_test(receive, messages).result()
 }
+
+///|
+/// One step of a test script.
+pub(all) enum ScriptStep[M] {
+  /// Admit a message. Deliveries in sequence are all in the mailbox before the
+  /// receive continues.
+  Deliver(M)
+  /// Move the test clock forward by this time. See `TestClock::advance`.
+  Advance(@lander_core.TimeLimit)
+}
+
+///|
+/// Run `receive` on a test clock while `script` delivers messages and moves
+/// the time forward, with no actor scope and no real waiting. Give the result,
+/// or `None` when the receive still waits after the script. A new test clock
+/// is the default; give `clock` when the async work of the receive uses a
+/// scope with that clock. An error that no `recover` catches is raised.
+pub async fn[M, R] run_script(
+  receive : Receive[M, R],
+  script : Array[ScriptStep[M]],
+  clock~ : TestClock = TestClock::new(),
+) -> R? {
+  let mailbox = Mailbox::new(Unbounded, Test(clock))
+  let result = Ref(None)
+  let finished = Ref(false)
+  @aio.with_task_group(group => {
+    group.spawn_bg(no_wait=true, () => {
+      let runner = Runner::new(mailbox, live=true, expire=false)
+      ignore(
+        runner.run(
+          receive.build(value => {
+            result.val = Some(value)
+            Done
+          }),
+        ),
+      )
+      finished.val = true
+      clock.steps += 1
+    })
+    for step in script {
+      match step {
+        Deliver(message) => ignore(mailbox.admit(message, None))
+        Advance(limit) => clock.advance(limit)
+      }
+      if finished.val {
+        break
+      }
+    }
+    if !finished.val {
+      clock.settle()
+    }
+  })
+  result.val
+}

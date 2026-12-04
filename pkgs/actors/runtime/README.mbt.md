@@ -306,6 +306,54 @@ async test "sign_in times out when no pin arrives" {
 | `Expire` | The time limit that ends first expires at once |
 | `Close` | The mailbox is closed after the messages |
 
+When the moments of the messages matter, `run_script` runs the receive on a test
+clock. The script delivers messages and moves the time forward. `run_script`
+gives the result, or `None` when the receive still waits after the script. The
+test needs no real waiting.
+
+```mbt check
+///|
+async test "sign_in times out five seconds after hello" {
+  let five_seconds = @lander_core.TimeLimit::seconds(5)
+  let result = sign_in()
+    |> @actors.run_script([Deliver(Hello("ann")), Advance(five_seconds)])
+  assert_eq(result, Some("timed out"))
+}
+```
+
+### Time in a scope
+
+`scope` also takes a test clock. Then each receive time limit, ask deadline,
+cleanup limit and timer of the scope and its child scopes uses that clock. The
+clock starts at zero and moves only when the test calls `advance`:
+
+```mbt check
+///|
+async test "an actor on a test clock times out without real waiting" {
+  let clock = @actors.TestClock::new()
+  let result = @actors.scope(clock~) <| scope => {
+    let actor = scope.spawn(_ => sign_in())
+    actor.send(Hello("ann"))
+    clock.advance(@lander_core.TimeLimit::seconds(5))
+    actor.join()
+  }
+  assert_eq(result, "timed out")
+}
+```
+
+| Rule of `advance` | Effect |
+| --- | --- |
+| Order | Due waits and timers end one at a time, in deadline order. Equal deadlines end in the order in which they started |
+| Settling | The actors that one end wakes run before the next one ends. When `advance` returns, the effects have happened |
+| New waits | A wait that an effect starts also ends when it is due within the same `advance` |
+| No own movement | The clock never moves on its own, also when every task waits. A wait that the test does not reach does not end |
+| Real time and I/O | `advance` does not wait for `@async.sleep` or I/O in a handler. Give such work an acknowledgement |
+| Endless messages | `advance` does not return while actors send messages to each other without an end |
+
+An ask through a `Subject` that is not an actor, such as a queue, belongs to no
+scope. Its deadline uses the real time.
+
+
 A test that needs the real runtime orders its events with acknowledgements,
 such as an `@aio.Queue`, not with sleeps.
 

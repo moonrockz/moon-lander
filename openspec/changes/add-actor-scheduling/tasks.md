@@ -12,7 +12,7 @@ Bead: lander-8fh.1
 - [x] 1.1 Spike: prove that a test clock can fire due waits in deadline order and let woken tasks run before the next firing, with `moonbitlang/core/async` of the pinned toolchain on wasm, js and native; record the result in the design and revise CLK-2 before 1.2 if ordering cannot be made deterministic
 - [x] 1.2 Route within, ask deadlines and cleanup budgets through one internal clock with the real clock as default; verify that every add-typed-actors acceptance test still passes on wasm, js and native
 - [x] 1.3 Add TestClock with advance and the clock argument of scope; verify receive time limits and ask deadlines on the test clock, ordered firing with ties in schedule order, and that nothing fires without an advance, also when every task waits
-- [ ] 1.4 Add run_script with deliveries and clock advances to the receive test runner; verify a login time-limit example as a unit test with no scope and no real time, and compile the TimeLimit-based test examples in README.mbt.md
+- [x] 1.4 Add run_script with deliveries and clock advances to the receive test runner; verify a login time-limit example as a unit test with no scope and no real time, and compile the TimeLimit-based test examples in README.mbt.md
 
 ## 2. Schedule values
 

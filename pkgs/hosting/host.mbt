@@ -265,13 +265,18 @@ pub struct Host[S] {
 }
 
 ///|
+fn copy_format(format : @config.Format) -> @config.Format {
+  { ..format, extensions: format.extensions.copy(), }
+}
+
+///|
 /// Set the default configuration formats on the builder, replacing any earlier
 /// default formats. Used by `@lander.cli` and `@lander.formats`.
 pub fn[S] default_formats(
   builder : HostBuilder[S],
   formats : Array[@config.Format],
 ) -> HostBuilder[S] {
-  { ..builder, default_formats: Some(Ok(formats.copy())), }
+  { ..builder, default_formats: Some(Ok(formats.map(copy_format))), }
 }
 
 ///|
@@ -296,7 +301,9 @@ pub fn[S] select_formats(
     }
     wanted.push(lower)
   }
-  let selected = linked.filter(format => wanted.contains(format.name.to_lower()))
+  let selected = linked
+    .filter(format => wanted.contains(format.name.to_lower()))
+    .map(copy_format)
   { ..builder, default_formats: Some(Ok(selected)), }
 }
 

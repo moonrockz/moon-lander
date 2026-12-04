@@ -314,6 +314,55 @@ test "host-owned conventions compose in pipeline order and app_dirs replaces ear
 }
 
 ///|
+test "default_formats and select_formats snapshot each format's extensions" {
+  let base_toml = @toml.format()
+  let mut_default : @config.Format = {
+    name: "TOML",
+    extensions: ["toml"],
+    parse: base_toml.parse,
+  }
+  let mut_selected : @config.Format = {
+    name: "TOML",
+    extensions: ["toml"],
+    parse: base_toml.parse,
+  }
+  let tree = @config.FileTree::new(complete=true)
+    .with_listing(p("/w"), [{ name: "acme.toml", kind: File, }])
+    .with_file(p("/w/acme.toml"), "log.format = \"json\"\n")
+  let host_default = builder(
+      @lander_core.AppName::parse("acme"),
+      [],
+      env_vars=(Map([]) : Map[String, String]),
+      working_dir=@lander_core.AbsolutePath::parse("/w"),
+    )
+    |> default_formats([mut_default])
+    |> configure(s => s |> @config.platform(Linux))
+    |> app_dirs()
+    |> files(tree)
+    |> build(_ => ())
+  let host_selected = builder(
+      @lander_core.AppName::parse("acme"),
+      [],
+      env_vars=(Map([]) : Map[String, String]),
+      working_dir=@lander_core.AbsolutePath::parse("/w"),
+    )
+    |> select_formats([mut_selected], ["toml"])
+    |> configure(s => s |> @config.platform(Linux))
+    |> app_dirs()
+    |> files(tree)
+    |> build(_ => ())
+
+  // Mutate the caller's extension arrays after registration.
+  mut_default.extensions.clear()
+  mut_selected.extensions.clear()
+
+  let run_default = injected_run(host_default)
+  assert_eq(@config.get_text(run_default.context.config, "log.format"), "json")
+  let run_selected = injected_run(host_selected)
+  assert_eq(@config.get_text(run_selected.context.config, "log.format"), "json")
+}
+
+///|
 /// The parsed path of the test path `text`.
 fn p(text : String) -> @config.FileTreePath {
   @config.FileTreePath::parse(text) catch {

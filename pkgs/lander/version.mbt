@@ -1,5 +1,5 @@
 ///|
 /// The module version, kept in sync with the root moon.mod.
 pub fn version() -> String {
-  "0.15.0"
+  "0.16.0"
 }

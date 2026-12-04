@@ -85,3 +85,28 @@ test "embedded bare builder without factory fails with MissingServicesFactory" {
     |> @hosting.run_embedded((_ : @lander.Context[String]) => ())
   assert_eq(outcome.exit_code().to_int(), 1)
 }
+
+///|
+/// Suspend with no event loop, as a command that waits does on wasm.
+async fn[T] suspend_here(
+  register : ((T) -> Unit) -> Unit,
+) -> T noraise + nocancel = "%async.suspend"
+
+///|
+test "lander.run on wasm keeps the embedded driver, so a command that waits fails with code 1" {
+  let reports = []
+  let held : Array[() -> Unit] = []
+  "acme"
+  |> @lander.AppName::parse
+  |> @lander.cli(
+    [],
+    env_vars=({} : Map[String, String]),
+    working_dir=@lander.AbsolutePath::root(),
+  )
+  |> @lander.files(empty_tree())
+  |> @lander.error_report((error, code) => {
+    reports.push((error is @hosting.CommandSuspended, code.to_int()))
+  })
+  |> @lander.run(_ => suspend_here(wake => held.push(() => wake(()))))
+  assert_eq(reports, [(true, 1)])
+}

@@ -52,12 +52,12 @@ case must add it. Programs that use `run_embedded` keep their behavior.
 
 ### Modified Capabilities
 
-None at proposal time. The `host-lifecycle` capability exists only in the open
-change `add-host-lifecycle`, so this change cannot modify it yet. When
-`add-host-lifecycle` is archived, this change adds a `host-lifecycle` delta before
-its own archive: "Driver selection by target" names the Moonrun driver, "Stop on
-wasm and wasm-gc" applies only to the embedded driver, and "Signal identity" and
-"Second signal stops at once" name the interim Moonrun exception (task 4.2).
+- `host-lifecycle`: the requirements of the console and embedded drivers name their
+  driver, so they do not contradict the Moonrun driver. "Driver selection by target"
+  names the explicit selection. "Stop on wasm and wasm-gc" and "Help and version on
+  wasm and wasm-gc" apply to the embedded driver. "Signal identity", "Second signal
+  stops at once" and "Exit codes" name the interim Moonrun exception. This delta came
+  after the archive of `add-host-lifecycle` (task 4.2).
 
 ## Tracking
 

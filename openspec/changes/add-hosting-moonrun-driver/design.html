@@ -232,6 +232,11 @@ capability <code>moonrun-host-driver</code> now. After <code>add-host-lifecycle<
 wasm-gc" applies only to the embedded driver, and "Signal identity" and "Second signal stops at once" name
 the interim Moonrun exception of <a href="#drv-3">DRV-3</a>. This change is archived only after that delta validates, so
 the main specs never disagree.</p>
+<p><strong>Result (task 4.2, 2026-12-04).</strong> <code>add-host-lifecycle</code> is archived, and the delta
+validates. A comparison of the two specs showed two more requirements that contradict the Moonrun driver, so the
+delta also changes them: "Exit codes" (the process ends by the signal, not by an explicit code) and "Help and
+version on wasm and wasm-gc" (the Moonrun driver ends the process). The delta changes no behavior. It only
+names the driver that each rule applies to.</p>
 
 <h2 id="risks">Risks and trade-offs</h2>
 <table>

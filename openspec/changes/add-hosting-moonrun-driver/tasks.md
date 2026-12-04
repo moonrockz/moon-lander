@@ -38,7 +38,7 @@ Bead: lander-991.3
 Bead: lander-991.4
 
 - [x] 4.1 Document the driver table, the explicit selection, the interim signal limits with their upstream issues, the minimal Moonrun policy and the `moonx` command in the hosting README and the docs site; verify the scenario of "Documented Moonrun policy" through `check:moonrun-host`, and `mise run build:site`
-- [ ] 4.2 After `add-host-lifecycle` is archived, add the `host-lifecycle` delta of SPEC-1 ("Driver selection by target", "Stop on wasm and wasm-gc", "Signal identity" and "Second signal stops at once"); verify `mise exec -- openspec validate --all --strict`
+- [x] 4.2 After `add-host-lifecycle` is archived, add the `host-lifecycle` delta of SPEC-1 ("Driver selection by target", "Stop on wasm and wasm-gc", "Signal identity" and "Second signal stops at once"), and of "Exit codes" and "Help and version on wasm and wasm-gc"; verify `mise exec -- openspec validate --all --strict`
 - [x] 4.3 Create a beads issue that tracks the removal of the interim signal limits of DRV-3 when a pinned MoonBit release has a public signal observer (`moonbitlang/async#706`, `moonbitlang/core#5041`); verify that the issue names the exit criteria and the open question about `Unidentified`
 - [x] 4.4 Run `mise run format`, `mise run check` and `mise run check:moonrun-host`; verify all pass
 

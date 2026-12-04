@@ -54,9 +54,10 @@ test "settings for a console and two file formats" {
 | Setting | Default | Rule |
 | --- | --- | --- |
 | `ConsoleSink` stream | `StandardError` | `StandardOutput` by explicit selection |
-| `ConsoleSink` minimum, color, theme | `Information`, `Auto`, `Literate` | Typed cases |
-| `FileSink` format, policy, retention | `Text`, `DailyAndSize(10 MiB)`, `KeepNewest(31)` | Typed cases; the count includes the active file |
+| `ConsoleSink` minimum, filter, color, theme | inherits session (`Information`), `Auto`, `Literate` | Typed cases; `filter` or `minimum` overrides session rules |
+| `FileSink` format, policy, retention, filter | `Text`, `DailyAndSize(10 MiB)`, `KeepNewest(31)`, inherits session | Typed cases; the count includes the active file |
 | `FileSink` json_properties | `OrderedArray` | `NamedObject` selects schema version 2; applies only to `JsonLines` |
+| `SessionSettings` filter / filter_switch | `FilterRules::new()` (`Information`) | Inheriting sinks evaluate the live `FilterSwitch` when set |
 | `QueueEventLimit` | 1024 records | 1 or more |
 | `QueueByteLimit` | 8 MiB | 1 or more |
 | `RecordByteLimit` | 1 MiB | 1 or more, and not more than `QueueByteLimit` |
@@ -99,6 +100,30 @@ change readable text output, file names, ownership, rolling or retention.
 Use distinct stems for simultaneous sinks with different JSON policies. A
 change of policy for an existing file set can mix schema versions in that file,
 so select a new stem when readers require one schema per file.
+
+## Category routing and live switches
+
+Attach `FilterRules` or a live `FilterSwitch` to `SessionSettings`, and override
+rules on individual sinks with `filter=` or `minimum=`:
+
+```mbt check
+///|
+test "route categories per sink and update via FilterSwitch" {
+  let build = @logging.CategoryPrefix::parse("morphir.build")
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning),
+  )
+  let settings = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(),
+    filter_switch=switch,
+  )
+  assert_false(settings.console_allows(Some("morphir.build"), Debug))
+  switch.set(
+    @logging.FilterRules::from_level(Warning).with_rule(build, AtLeast(Debug)),
+  )
+  assert_true(settings.console_allows(Some("morphir.build"), Debug))
+}
+```
 
 ## Colors
 

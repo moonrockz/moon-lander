@@ -1150,3 +1150,22 @@ async fn[X] with_group(body : async (@async.TaskGroup) -> X) -> X {
   @async.with_task_group(group => result.val = Some(body(group)))
   result.val.unwrap()
 }
+
+///|
+async test "per-sink category routing and live FilterSwitch work across runtimes" {
+  for child in children() {
+    let dir = temp_dir("routing")
+    defer @fs.rmdir(dir, recursive=true)
+    let ran = run_child(child, "routing", dir, [])
+    let label = child.label() + "\n" + ran.out + ran.err
+    assert_eq(ran.code, 0, msg=label)
+    assert_false(ran.err.contains("before switch"), msg=label)
+    assert_true(ran.err.contains("after switch"), msg=label)
+    assert_false(ran.err.contains("muted critical"), msg=label)
+    let file_text = read_files(dir, "diag-", ".log")
+    assert_true(file_text.contains("before switch"), msg=label)
+    assert_true(file_text.contains("after switch"), msg=label)
+    assert_false(file_text.contains("muted critical"), msg=label)
+    assert_no_marker(names(dir), label)
+  }
+}

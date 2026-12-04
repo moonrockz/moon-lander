@@ -160,7 +160,10 @@ files and JSON Lines. See its guide in `formatting/README.mbt.md`.
 | `MemoryLogger::new()` | Keeps each event; `events()` gives a copy |
 | `min_level(logger, level)` | Passes only the events at `level` or higher that `logger` enables |
 | `fan_out(loggers)` | Gives each event to each logger in the list that enables its level |
-| `with_category(logger, name)` | Sets the category `name` on each event |
+| `with_category(logger, name)` | Sets the category `name` on each event (innermost wrapper wins) |
+| `filter_rules(logger, rules)` | Routes events by longest dot-segment category prefix match |
+| `min_level_switch(logger, switch)` | Filters events through a live `LevelSwitch` |
+| `filter_switch(logger, switch)` | Routes events through a live `FilterSwitch` |
 
 Each combinator takes the logger first, so a chain reads from the backend to the
 code that writes:
@@ -191,6 +194,52 @@ test "two backends with their own levels" {
   logger.warn("Disk {Name} is low", ["C"])
   assert_eq(console.events().length(), 1)
   assert_eq(errors.events().length(), 0)
+}
+```
+
+## Category routing and live switches
+
+`FilterRules` pairs a default `LevelFilter` (`AtLeast(level)` or `Off`) with
+dot-segmented `CategoryPrefix` overrides. The longest matching prefix wins, and
+`with_category` checks `enabled_for` before parsing templates:
+
+```mbt check
+///|
+test "route events by category prefix" {
+  let memory = @logging.MemoryLogger::new()
+  let rules = @logging.FilterRules::new(default=AtLeast(Warning))
+    .with_rule(@logging.CategoryPrefix::parse("morphir.build"), AtLeast(Debug))
+    .with_rule(@logging.CategoryPrefix::parse("noisy"), Off)
+  let root = @logging.filter_rules(memory, rules)
+  @logging.with_category(root, "morphir.build.ir").debug("IR pass", [])
+  @logging.with_category(root, "noisy.worker").critical("Muted", [])
+  assert_eq(memory.events().length(), 1)
+  assert_eq(memory.events()[0].category, Some("morphir.build.ir"))
+}
+```
+
+Use `LevelSwitch` or `FilterSwitch` to change thresholds or rules while the
+process runs; already-created category loggers see updates on their next call:
+
+```mbt check
+///|
+test "update category rules live through a FilterSwitch" {
+  let memory = @logging.MemoryLogger::new()
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning),
+  )
+  let build = @logging.filter_switch(memory, switch)
+    |> @logging.with_category("morphir.build")
+  build.trace("Dropped", [])
+  switch.set(
+    @logging.FilterRules::from_level(Warning).with_rule(
+      @logging.CategoryPrefix::parse("morphir.build"),
+      AtLeast(Trace),
+    ),
+  )
+  build.trace("Enabled live", [])
+  assert_eq(memory.events().length(), 1)
+  assert_eq(memory.events()[0].message(), "Enabled live")
 }
 ```
 

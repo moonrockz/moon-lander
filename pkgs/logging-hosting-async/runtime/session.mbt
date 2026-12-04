@@ -36,7 +36,7 @@ priv struct Output {
 /// One destination of a session, with its counts.
 priv struct Sink {
   target : @sinks.SinkTarget
-  minimum : @logging.Level
+  accepts : (String?, @logging.Level) -> Bool
   render : (@formatting.LogRecord) -> String
   output : Output
   mut failure : @sinks.SinkFailure?
@@ -48,13 +48,13 @@ priv struct Sink {
 ///|
 fn Sink::new(
   target : @sinks.SinkTarget,
-  minimum : @logging.Level,
+  accepts : (String?, @logging.Level) -> Bool,
   render : (@formatting.LogRecord) -> String,
   output : Output,
 ) -> Sink {
   {
     target,
-    minimum,
+    accepts,
     render,
     output,
     failure: None,
@@ -65,9 +65,9 @@ fn Sink::new(
 }
 
 ///|
-/// Whether the destination takes events at `level`.
-fn Sink::takes(self : Sink, level : @logging.Level) -> Bool {
-  self.failure is None && level >= self.minimum
+/// Whether the destination takes events with `category` at `level`.
+fn Sink::takes(self : Sink, category : String?, level : @logging.Level) -> Bool {
+  self.failure is None && (self.accepts)(category, level)
 }
 
 ///|
@@ -147,9 +147,19 @@ fn Core::new(
 }
 
 ///|
-/// Whether an event at `level` can enter the session.
+/// Whether an uncategorized event at `level` can enter the session.
 fn Core::enabled(self : Core, level : @logging.Level) -> Bool {
-  !self.closed && self.sinks.iter().any(sink => sink.takes(level))
+  self.enabled_for(None, level)
+}
+
+///|
+/// Whether an event with `category` at `level` can enter the session.
+fn Core::enabled_for(
+  self : Core,
+  category : String?,
+  level : @logging.Level,
+) -> Bool {
+  !self.closed && self.sinks.iter().any(sink => sink.takes(category, level))
 }
 
 ///|
@@ -169,10 +179,13 @@ fn Core::receive(self : Core, event : @logging.LogEvent) -> Unit {
     self.busy = false
   }
   let level = event.level
-  guard self.sinks.iter().any(sink => sink.takes(level)) else { return }
+  let category = event.category
+  guard self.sinks.iter().any(sink => sink.takes(category, level)) else {
+    return
+  }
   let record = @formatting.LogRecord::capture(event, (self.clock)())
   let payloads = self.sinks.map(sink => {
-    if sink.takes(level) {
+    if sink.takes(category, level) {
       Some((sink.render)(record))
     } else {
       None
@@ -420,13 +433,24 @@ pub impl @logging.Logger for SessionLogger with fn enabled(self, level) {
 }
 
 ///|
+/// Whether `category` and `level` are enabled by at least one active
+/// destination while the session is open.
+pub impl @logging.Logger for SessionLogger with fn enabled_for(
+  self,
+  category,
+  level,
+) {
+  self.core.enabled_for(category, level)
+}
+
+///|
 /// Capture the event and accept it, or count the reason it is dropped.
 pub impl @logging.Logger for SessionLogger with fn log(self, event) {
   self.core.receive(event)
 }
 
 ///|
-pub extend SessionLogger with @logging.Logger::{enabled, log}
+pub extend SessionLogger with @logging.Logger::{enabled, enabled_for, log}
 
 ///|
 /// The logger of the session.

@@ -186,9 +186,10 @@ async fn[X] with_files(
   fs : FakeFs,
   files : Array[@sinks.FileSink],
   body : async (Session) -> X,
+  filter_switch? : @logging.FilterSwitch,
   clock~ : () -> @formatting.LogTimestamp = sample_time,
 ) -> X {
-  let settings = @sinks.SessionSettings::new(files~)
+  let settings = @sinks.SessionSettings::new(files~, filter_switch?)
   run_session(
     settings,
     (settings, clock, warn) => {
@@ -199,6 +200,7 @@ async fn[X] with_files(
           file,
           clock,
           failure => warn(index, failure),
+          settings~,
           io=fs.io(),
         )
       })
@@ -555,4 +557,37 @@ async test "a new day continues a file of that day from an earlier run" {
   let text = fs.text("/logs/acme-20261028.log").unwrap()
   assert_true(text.has_prefix("earlier run\n"), msg=text)
   assert_true(text.contains("[INF] day two"), msg=text)
+}
+
+///|
+async test "live FilterSwitch updates an inheriting file sink without reopening the file" {
+  let fs = FakeFs::new()
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning),
+  )
+  let report = with_files(
+    fs,
+    [@sinks.FileSink::new(logs(), acme(), policy=Daily)],
+    filter_switch=switch,
+    session => {
+      let build = @logging.with_category(session.logger(), "morphir.build")
+      build.debug("dropped before switch", [])
+      build.warn("first kept", [])
+      ignore(session.drain())
+      switch.set(
+        @logging.FilterRules::from_level(Warning).with_rule(
+          @logging.CategoryPrefix::parse("morphir.build"),
+          AtLeast(Debug),
+        ),
+      )
+      build.debug("kept after switch", [])
+      session.close()
+    },
+  )
+  assert_eq(report.accepted(), 2L)
+  assert_eq(report.destinations()[0].written(), 2L)
+  let text = fs.text("/logs/acme-20261027.log").unwrap()
+  assert_false(text.contains("dropped before switch"))
+  assert_true(text.contains("[WRN] morphir.build: first kept"))
+  assert_true(text.contains("[DBG] morphir.build: kept after switch"))
 }

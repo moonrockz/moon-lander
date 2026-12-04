@@ -381,3 +381,64 @@ test "report constructors reject negative counts and a timeout of an open sessio
   }
   assert_true(undelivered is Some(NegativeCount(count=-1L)))
 }
+
+///|
+test "sinks inherit session FilterRules or override with minimum or per-sink rules" {
+  let build = @logging.CategoryPrefix::parse("morphir.build")
+  let noisy = @logging.CategoryPrefix::parse("noisy")
+  let session_rules = @logging.FilterRules::from_level(Warning)
+    .with_rule(build, AtLeast(Debug))
+    .with_rule(noisy, Off)
+  let console_default = @sinks.ConsoleSink::new()
+  let console_warn = @sinks.ConsoleSink::new(minimum=Warning)
+  let file_custom = @sinks.FileSink::new(
+    @sinks.LogDirectory::from_absolute(
+      @lander_core.AbsolutePath::parse("/logs"),
+    ),
+    @rolling.LogFileStem::parse("diag"),
+    filter=@logging.FilterRules::from_level(Information).with_rule(
+      build,
+      AtLeast(Trace),
+    ),
+  )
+  assert_eq(console_default.filter(), Inherit)
+  assert_eq(console_default.minimum(), Information)
+  assert_eq(
+    console_warn.filter(),
+    Rules(@logging.FilterRules::from_level(Warning)),
+  )
+  assert_eq(console_warn.minimum(), Warning)
+
+  let settings = @sinks.SessionSettings::new(
+    console=console_default,
+    files=[file_custom],
+    filter=session_rules,
+  )
+  assert_false(settings.console_allows(None, Information))
+  assert_true(settings.console_allows(Some("morphir.build.ir"), Debug))
+  assert_false(settings.console_allows(Some("noisy.worker"), Critical))
+  assert_true(
+    settings.sink_allows(file_custom.filter(), Some("morphir.build"), Trace),
+  )
+  assert_false(settings.sink_allows(file_custom.filter(), None, Debug))
+}
+
+///|
+test "SessionSettings::filter_switch updates inheriting sinks live" {
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning),
+  )
+  let settings = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(),
+    filter_switch=switch,
+  )
+  assert_false(settings.console_allows(Some("morphir.build"), Debug))
+  switch.set(
+    @logging.FilterRules::from_level(Warning).with_rule(
+      @logging.CategoryPrefix::parse("morphir.build"),
+      AtLeast(Debug),
+    ),
+  )
+  assert_true(settings.console_allows(Some("morphir.build"), Debug))
+  assert_false(settings.console_allows(Some("morphir.http"), Debug))
+}

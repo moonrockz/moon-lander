@@ -39,10 +39,20 @@ fn Recorder::release(self : Recorder) -> Unit {
 }
 
 ///|
-fn Recorder::sink(self : Recorder, minimum~ : @logging.Level = Trace) -> Sink {
+fn Recorder::sink(
+  self : Recorder,
+  minimum~ : @logging.Level = Trace,
+  filter? : @logging.FilterRules,
+  switch? : @logging.FilterSwitch,
+) -> Sink {
+  let accepts : (String?, @logging.Level) -> Bool = match (switch, filter) {
+    (Some(sw), _) => (category, level) => sw.allows(category, level)
+    (None, Some(rules)) => (category, level) => rules.allows(category, level)
+    (None, None) => (_, level) => level >= minimum
+  }
   Sink::new(
     self.target,
-    minimum,
+    accepts,
     record => "\{record.timestamp()} \{record.message()}\n",
     {
       write: async fn(text) {
@@ -454,4 +464,58 @@ async test "a timeout at the second destination counts the front record once" {
   assert_eq(destinations[0].failure(), None)
   assert_eq(destinations[1].failure(), None)
   assert_eq(second.closes, 1)
+}
+
+///|
+async test "per-sink FilterRules route categories differently and enabled_for short-circuits" {
+  let console = Recorder::new(Console(StandardError))
+  let file = Recorder::new(files_target())
+  let console_rules = @logging.FilterRules::from_level(Warning)
+  let file_rules = @logging.FilterRules::from_level(Information).with_rule(
+    @logging.CategoryPrefix::parse("morphir.build"),
+    AtLeast(Debug),
+  )
+  let report = with_test_session(
+    settings(),
+    [console.sink(filter=console_rules), file.sink(filter=file_rules)],
+    session => {
+      let root = session.logger()
+      assert_true(root.enabled_for(Some("morphir.build"), Debug))
+      assert_false(root.enabled_for(Some("morphir.http"), Debug))
+      let build = @logging.with_category(root, "morphir.build")
+      let http = @logging.with_category(root, "morphir.http")
+      http.debug("ignored", [])
+      build.debug("build debug", [])
+      build.error("build error", [])
+      session.close()
+    },
+  )
+  assert_eq(console.written, ["2026-10-27T14:23:07.024Z build error\n"])
+  assert_eq(file.written, [
+    "2026-10-27T14:23:07.024Z build debug\n", "2026-10-27T14:23:07.024Z build error\n",
+  ])
+  assert_eq(report.accepted(), 2L)
+}
+
+///|
+async test "live FilterSwitch updates active session destinations without restart" {
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Warning),
+  )
+  let output = Recorder::new(Console(StandardError))
+  let report = with_test_session(settings(), [output.sink(switch~)], session => {
+    let build = @logging.with_category(session.logger(), "morphir.build")
+    build.debug("before switch", [])
+    switch.set(
+      @logging.FilterRules::from_level(Warning).with_rule(
+        @logging.CategoryPrefix::parse("morphir.build"),
+        AtLeast(Debug),
+      ),
+    )
+    build.debug("after switch", [])
+    session.close()
+  })
+  assert_eq(output.written, ["2026-10-27T14:23:07.024Z after switch\n"])
+  assert_eq(report.accepted(), 1L)
+  assert_eq(output.closes, 1)
 }

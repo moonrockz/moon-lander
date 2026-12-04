@@ -7,6 +7,11 @@ impl Logger for NullLogger with fn enabled(_self, _level) {
 }
 
 ///|
+impl Logger for NullLogger with fn enabled_for(_self, _category, _level) {
+  false
+}
+
+///|
 impl Logger for NullLogger with fn log(_self, _event) {
   ()
 }
@@ -29,8 +34,13 @@ impl Logger for MinLevel with fn enabled(self, level) {
 }
 
 ///|
+impl Logger for MinLevel with fn enabled_for(self, category, level) {
+  level >= self.minimum && self.inner.enabled_for(category, level)
+}
+
+///|
 impl Logger for MinLevel with fn log(self, event) {
-  if Logger::enabled(self, event.level) {
+  if Logger::enabled_for(self, event.category, event.level) {
     self.inner.log(event)
   }
 }
@@ -54,9 +64,14 @@ impl Logger for FanOut with fn enabled(self, level) {
 }
 
 ///|
+impl Logger for FanOut with fn enabled_for(self, category, level) {
+  self.loggers.iter().any(logger => logger.enabled_for(category, level))
+}
+
+///|
 impl Logger for FanOut with fn log(self, event) {
   for logger in self.loggers {
-    if logger.enabled(event.level) {
+    if logger.enabled_for(event.category, event.level) {
       logger.log(event)
     }
   }
@@ -79,19 +94,35 @@ priv struct WithCategory {
 
 ///|
 impl Logger for WithCategory with fn enabled(self, level) {
-  self.inner.enabled(level)
+  self.inner.enabled_for(Some(self.name), level)
+}
+
+///|
+impl Logger for WithCategory with fn enabled_for(self, category, level) {
+  self.inner.enabled_for(
+    match category {
+      Some(_) => category
+      None => Some(self.name)
+    },
+    level,
+  )
 }
 
 ///|
 impl Logger for WithCategory with fn log(self, event) {
-  if Logger::enabled(self, event.level) {
-    self.inner.log({ ..event, category: Some(self.name), })
+  let category = match event.category {
+    Some(_) => event.category
+    None => Some(self.name)
+  }
+  if self.inner.enabled_for(category, event.level) {
+    self.inner.log({ ..event, category, })
   }
 }
 
 ///|
 /// Wrap `logger` with the category `name`, for example `morphir.build`. The
-/// wrapper sets that category on each event and does not change the other fields.
+/// wrapper checks `enabled_for` with its category and sets that category on each
+/// event that does not already carry one from an inner call-site wrapper.
 pub fn with_category(logger : &Logger, name : String) -> &Logger {
   WithCategory::{ inner: logger, name, }
 }

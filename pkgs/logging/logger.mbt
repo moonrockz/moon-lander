@@ -10,12 +10,18 @@
 /// a log call never fails the code that writes it.
 pub(open) trait Logger {
   fn enabled(Self, Level) -> Bool = _
+  fn enabled_for(Self, String?, Level) -> Bool = _
   fn log(Self, LogEvent) -> Unit
 }
 
 ///|
 impl Logger with fn enabled(_self, _level) {
   true
+}
+
+///|
+impl Logger with fn enabled_for(self, _category, level) {
+  self.enabled(level)
 }
 
 ///|

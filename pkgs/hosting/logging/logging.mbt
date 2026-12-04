@@ -20,7 +20,7 @@ async fn diagnostic(line : String) -> Unit {
 fn reports_on_console(settings : @sinks.SessionSettings) -> Bool {
   settings.console() is Some(console) &&
   console.stream() is StandardError &&
-  console.minimum() <= Error
+  settings.console_allows(None, Error)
 }
 
 ///|

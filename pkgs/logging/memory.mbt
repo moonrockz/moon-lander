@@ -24,4 +24,4 @@ pub impl Logger for MemoryLogger with fn log(self, event) {
 }
 
 ///|
-pub extend MemoryLogger with Logger::{enabled, log}
+pub extend MemoryLogger with Logger::{enabled, enabled_for, log}

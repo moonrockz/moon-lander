@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.17.0 - 2026-12-04
+
+All fourteen libraries share this minor version. The log runtime now writes log files
+on wasm, and a log file stays usable after its process stops without a cleanup.
+`moonrockz/moon-lander-actors` adds timers, schedules and a test clock. The API changes
+only add to 0.16.0.
+
+### Added
+
+- `moonrockz/moon-lander-logging-hosting-async`: the `runtime` package also builds for
+  wasm, so a program that `moonrun` or `moonx` runs can write to the console and to log
+  files. It now supports `native+wasm+js` (#169).
+- `moonrockz/moon-lander-actors`: `Schedule` with `fixed_delay`, `exponential`, `up_to`
+  and `delays` on all four targets (#170).
+- `moonrockz/moon-lander-actors/runtime`: `Scope::send_after` and
+  `Scope::send_repeated` with `Timer::cancel` and `CancelOutcome`, and keyed timers that
+  an actor owns (`ActorContext::timers`, `Timers::start_single`,
+  `Timers::start_repeated`, `Timers::cancel`) (#170).
+- `moonrockz/moon-lander-actors/runtime`: `TestClock`, the `clock` argument of `scope`,
+  and `run_script` with `ScriptStep`, so a test of time limits needs no real wait (#170).
+
+### Changed
+
+- `moonrockz/moon-lander-logging-hosting-async`: on native and wasm, a writer of a log
+  file takes an exclusive lock of the operating system on `<name>.log.lock`. The system
+  releases it when the process ends, so a crash or Ctrl+C no longer stops later
+  sessions from writing. The empty lock file stays. Node.js has no such lock and keeps
+  the marker file (#169).
+
+### Fixed
+
+- `moonrockz/moon-lander-actors/runtime`: a producer that is cancelled while it waits
+  for mailbox space no longer admits its message (#170).
+
 ## 0.16.0 - 2026-12-03
 
 All fourteen libraries share this minor version. This release completes the

@@ -198,7 +198,7 @@ script. Also update the assessed versions above.
 
 ## Layout and current scope
 
-- `moon.mod` holds the shared version, currently `0.16.0`.
+- `moon.mod` holds the shared version, currently `0.17.0`.
 - `moon.work` lists the workspace members.
 - `pkgs/core/` contains [`moonrockz/moon-lander-core`](pkgs/core/README.mbt.md),
   imported as `@lander_core`: the shared domain types `AppName` and `TimeLimit`.
@@ -304,6 +304,12 @@ publishes releases.
 
 ## Releases
 
+The `0.17.0` release writes log files on wasm, locks them with the process on native
+and wasm, and adds timers, schedules and a test clock to
+`moonrockz/moon-lander-actors`. See
+[the log runtime guide](pkgs/logging-hosting-async/runtime/README.mbt.md) and
+[the actor runtime guide](pkgs/actors/runtime/README.mbt.md).
+
 The `0.16.0` release completes the batteries-included `@lander` host defaults
 (`cli`, `Program`, `run_app`, `StandardFlags`), returns
 `moonrockz/moon-lander-hosting` to upstream `moonbitlang/core/argparse`, and
@@ -366,7 +372,7 @@ listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` a
 `moonrockz/signalr` are in the publication allowlist of fourteen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
-for example `moon add moonrockz/moon-lander@0.16.0`. The workspace root, docs site, `tests`
+for example `moon add moonrockz/moon-lander@0.17.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
 

@@ -50,7 +50,7 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   with the same rules and the same script. It covers only stream writes and the
   terminal check, `mkdir`, exclusive create, append, write, close, `readdir`, `lstat`
   and `unlink`, because `moonbitlang/core/async` has no js `fs` or `stdio`;
-  native uses `moonbitlang/core/async`. Do not use it for other Node.js I/O.
+  native and wasm use `moonbitlang/core/async`. Do not use it for other Node.js I/O.
 - The js WebSocket of `moonrockz/signalr/client` uses a TypeScript adapter in
   `pkgs/signalr/adapters/websocket/`, because `moonbitlang/core/async/websocket` has no js
   client. It uses only the global `WebSocket` of browsers, Node.js and Bun, imports

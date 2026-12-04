@@ -86,6 +86,16 @@ fn base_name(path : String) -> String {
 }
 
 ///|
+fn FakeFs::remove(self : FakeFs, path : String) -> String? {
+  if self.fail_remove.get(base_name(path)) is Some(detail) {
+    return Some(detail)
+  }
+  guard self.entries.contains(path) else { return Some("ENOENT") }
+  self.entries.remove(path)
+  None
+}
+
+///|
 fn FakeFs::io(self : FakeFs) -> FileIo {
   {
     make_directory: fn(path) {
@@ -97,21 +107,15 @@ fn FakeFs::io(self : FakeFs) -> FileIo {
       }
       None
     },
-    create_exclusive: fn(path) {
+    // As on js: the marker is the ownership.
+    take_ownership: fn(path) {
       if self.entries.contains(path) {
-        return Some("EEXIST: file already exists")
+        return Err("EEXIST: file already exists")
       }
       self.add(path, Regular)
-      None
+      Ok({ release: fn() { self.remove(path) }, })
     },
-    remove_file: fn(path) {
-      if self.fail_remove.get(base_name(path)) is Some(detail) {
-        return Some(detail)
-      }
-      guard self.entries.contains(path) else { return Some("ENOENT") }
-      self.entries.remove(path)
-      None
-    },
+    remove_file: fn(path) { self.remove(path) },
     open_append: fn(path) {
       if self.fail_open.get(base_name(path)) is Some(detail) {
         return Err(detail)
@@ -244,7 +248,7 @@ async test "the first event creates the directory, marker and file; close releas
 }
 
 ///|
-async test "an existing marker fails ownership, stays, and no file changes" {
+async test "a file set that another writer owns fails, and no file changes" {
   let fs = FakeFs::new()
   fs.add("/logs", Folder)
   fs.add("/logs/acme.log.lock", Regular)

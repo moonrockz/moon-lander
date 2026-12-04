@@ -15,14 +15,33 @@ async fn make_directory(path : String) -> String? {
 }
 
 ///|
-/// Create the file at `path` only when no entry is there. It gives the error
-/// text when the entry exists or the create fails, else `None`.
-async fn create_exclusive(path : String) -> String? {
-  let file = @fs.open(path, mode=WriteOnly, create_mode=CreateNew) catch {
-    error => return Some(failure_text(error))
+/// Take the ownership of a file set with a lock of the operating system on the
+/// file at `path`, which is created when it is missing. The lock ends with the
+/// process, so a file that a crash left does not stop the next writer.
+///
+/// The file is never deleted. A writer that opened it before the delete would
+/// lock a file that has no name, and a third writer could own a new one.
+async fn take_ownership(path : String) -> Result[Ownership, String] {
+  let file = @fs.open(path, mode=WriteOnly, create_mode=OpenOrCreate) catch {
+    error => return Err(failure_text(error))
   }
-  file.close()
-  None
+  let locked = file.try_lock(Exclusive) catch {
+    error => {
+      file.close()
+      return Err(failure_text(error))
+    }
+  }
+  guard locked else {
+    file.close()
+    return Err("another writer has the lock")
+  }
+  Ok({
+    release: () => {
+      // The close ends the lock and gives no error.
+      file.close()
+      None
+    },
+  })
 }
 
 ///|

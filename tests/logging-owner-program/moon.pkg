@@ -1,0 +1,17 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-logging/rolling",
+  "moonrockz/moon-lander-logging-hosting-async" @sinks,
+  "moonrockz/moon-lander-logging-hosting-async/runtime" @sink_runtime,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+
+// The program checks the lock of the operating system, which js does not have.
+// `mise run check:logging-sinks` starts it as a native program and under Moonrun.
+
+supported_targets = "native+wasm"
+
+pkgtype(kind: "executable")

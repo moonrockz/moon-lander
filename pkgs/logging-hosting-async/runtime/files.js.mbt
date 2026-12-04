@@ -129,12 +129,18 @@ async fn make_directory(path : String) -> String? {
 }
 
 ///|
-/// Create the file at `path` only when no entry is there (`wx`).
-async fn create_exclusive(path : String) -> String? {
+/// Take the ownership of a file set: create the file at `path` only when no
+/// entry is there (`wx`), and delete it at the release. Node.js has no lock of
+/// the operating system, so a file that a crash left stops the next writer. This
+/// writer never deletes a file that it did not create.
+async fn take_ownership(path : String) -> Result[Ownership, String] {
   let done = node.create_exclusive(path).wait() catch {
-      error => return Some(failure_text(error))
+      error => return Err(failure_text(error))
     }
-  reply_error(done.error())
+  match reply_error(done.error()) {
+    Some(error) => Err(error)
+    None => Ok({ release: async fn() { remove_file(path) }, })
+  }
 }
 
 ///|

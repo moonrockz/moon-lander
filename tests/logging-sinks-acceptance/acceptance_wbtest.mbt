@@ -20,6 +20,15 @@ let js_program_var : String = "LANDER_LOGGING_JS_PROGRAM"
 let js_runtimes_var : String = "LANDER_LOGGING_JS_RUNTIMES"
 
 ///|
+/// The paths of the built program `logging-owner-program`, for native and for
+/// wasm. `mise run check:logging-sinks` sets them. Without them, the tests of
+/// two processes do not run.
+let owner_native_var : String = "LANDER_LOGGING_OWNER_NATIVE"
+
+///|
+let owner_wasm_var : String = "LANDER_LOGGING_OWNER_WASM"
+
+///|
 /// Send the stop signal `kind` (1 Interrupt, 2 Terminate, 3 Quit) to the
 /// process `pid` through `send.c`. Gives 0 on success.
 extern "C" fn send_signal(pid : Int32, kind : Int32) -> Int32 = "lander_test_send_signal"
@@ -268,11 +277,17 @@ async fn read_files(dir : String, prefix : String, suffix : String) -> String {
 }
 
 ///|
-fn assert_no_marker(entries : Array[String], label : String) -> Unit raise {
-  for name in entries {
-    guard !name.has_suffix(".lock") else {
-      fail("\{label}: the ownership marker \{name} stayed")
+/// Check that no ownership stayed after a clean close. On js the marker is the
+/// ownership, so it must be gone. On native the file stays without a lock.
+async fn assert_no_owner(dir : String, child : Child) -> Unit {
+  for name in names(dir) {
+    guard name.has_suffix(".lock") else { continue }
+    guard child is (Native | NativeProgram(_)) else {
+      fail("\{child.label()}: the ownership marker \{name} stayed")
     }
+    let file = @fs.open(dir + "/" + name, mode=WriteOnly)
+    defer file.close()
+    assert_true(file.try_lock(Exclusive), msg="\{child.label()}: \{name}")
   }
 }
 
@@ -312,7 +327,7 @@ async test "hosted session close drains before telemetry and remains idempotent"
         text.contains("late-after-close") || text.contains("late-stopped"),
         msg=text,
       )
-      assert_no_marker(names(dir), label)
+      assert_no_owner(dir, child)
       assert_eq(
         ran.out.split("diagnostic=closed\n").count() - 1,
         1,
@@ -344,7 +359,7 @@ async test "session-aware finalization drains after startup failure and skipped 
         assert_true(text.contains("command"), msg=text)
         assert_true(ran.err.contains("Shutdown"), msg=ran.err)
       }
-      assert_no_marker(names(dir), label)
+      assert_no_owner(dir, child)
     }
   }
 }
@@ -362,7 +377,7 @@ async test "the logger-only bridge forwards a consuming probe through its final 
       ["legacy.accepted", "reason=Signal(Interrupt)"],
       child.label(),
     )
-    assert_no_marker(names(dir), child.label())
+    assert_no_owner(dir, child)
   }
 }
 
@@ -382,7 +397,7 @@ async test "post-close failure reports bypass the logger and signal codes surviv
     let text = read_files(dir, "session-", ".log")
     assert_true(text.contains("diagnostic.last"), msg=text)
     assert_false(text.contains("telemetry flush failed"), msg=text)
-    assert_no_marker(names(dir), child.label())
+    assert_no_owner(dir, child)
     @fs.write_text(dir + "/blocker", "regular file")
     let signal = run_child(child, "probe-failure", dir, [])
     assert_eq(signal.code, 130, msg=signal.out + signal.err)
@@ -406,10 +421,8 @@ async test "real parent signals stop a non-yielding logging worker and drain bef
   for (kind, name, code) in [(1, "Interrupt", 130), (2, "Terminate", 143)] {
     let dir = temp_dir("logging-worker")
     defer @fs.remove(dir, recursive=true)
-    let ran = run_child(Worker(launcher~, program~), "session-poll", dir, [
-      Await("ready"),
-      Send(kind),
-    ])
+    let child : Child = Worker(launcher~, program~)
+    let ran = run_child(child, "session-poll", dir, [Await("ready"), Send(kind)])
     assert_eq(ran.code, code, msg=ran.out + ran.err)
     // Readiness uses a control channel; buffered worker stdout can arrive later.
     assert_true(ran.out.contains("worker-stdout-pending"), msg=ran.out)
@@ -433,7 +446,7 @@ async test "real parent signals stop a non-yielding logging worker and drain bef
       ["command", "diagnostic.last"],
       "logging worker",
     )
-    assert_no_marker(names(dir), "logging worker")
+    assert_no_owner(dir, child)
   }
 }
 
@@ -487,7 +500,7 @@ async test "a standalone session writes the console and both files, then drains 
       } else {
       fail("\{label}: unexpected record \{records[0]}")
     }
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
   }
 }
 
@@ -505,7 +518,7 @@ async test "public rolling files retain approved object properties and the array
       ),
       msg=ran.out,
     )
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
     for prefix in ["array", "named"] {
       let files = names(dir).filter(name => {
         name.has_prefix(prefix) && name.has_suffix(".jsonl")
@@ -581,7 +594,7 @@ async test "public rolling files retain approved object properties and the array
     )
     let restarted = run_child(child, "object-properties", dir, [])
     assert_eq(restarted.code, 0, msg=restarted.out + restarted.err)
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
     let after = lines(read_files(dir, "named", ".jsonl"))
     assert_eq(after.length(), 8)
     for index, line in after {
@@ -594,8 +607,10 @@ async test "public rolling files retain approved object properties and the array
 }
 
 ///|
-async test "an ownership marker left by a crash stops only its file set" {
+async test "on js, an ownership marker left by a crash stops only its file set" {
   for child in children() {
+    // Native has a lock that ends with the process.
+    guard child is Js(..) else { continue }
     let label = child.label()
     let dir = temp_dir("marker")
     defer @fs.remove(dir, recursive=true)
@@ -615,6 +630,83 @@ async test "an ownership marker left by a crash stops only its file set" {
       msg="\{label}: \{entries.join(", ")}",
     )
     assert_eq(lines(read_files(dir, "acme-", ".jsonl")).length(), 3)
+  }
+}
+
+///|
+/// The builds of `logging-owner-program`: a command with its first arguments.
+fn owner_programs() -> Array[(String, String, Array[String])] {
+  let programs = []
+  if @env.get_env_var(owner_native_var) is Some(path) {
+    programs.push(("native", path, []))
+  }
+  if @env.get_env_var(owner_wasm_var) is Some(path) {
+    programs.push(("wasm", "moonrun", [path, "--"]))
+  }
+  programs
+}
+
+///|
+/// Run the writer one time in its own process, and give its answer.
+async fn write_once(
+  command : String,
+  args : Array[String],
+  dir : String,
+  text : String,
+) -> String {
+  let result = @process.run(
+    command,
+    [..args, "once", dir, text],
+    stdout=Collect,
+    no_console_window=true,
+  )
+  result.stdout_text().trim().to_owned()
+}
+
+///|
+async test "a writer in another process stops a second one, and only until its process is killed" {
+  // A writer of one target also stops a writer of the other one.
+  for owner in owner_programs() {
+    for other in owner_programs() {
+      let (owner_label, owner_command, owner_args) = owner
+      let (other_label, command, args) = other
+      let label = "\{owner_label} owner, \{other_label} writer"
+      let dir = temp_dir("killed")
+      defer @fs.remove(dir, recursive=true)
+      @async.with_timeout(30000, () => {
+        with_group(group => {
+          let (reader, writer) = @process.read_from_process()
+          defer reader.close()
+          let process = @process.spawn(
+            group,
+            owner_command,
+            [..owner_args, "hold", dir, "from the owner"],
+            stdout=Shared(writer),
+            no_console_window=true,
+            cancel_handler=@process.hard_cancel(),
+          )
+          writer.close()
+          let first = reader.text.read_until("\n").unwrap_or("")
+          assert_eq(first.trim(), "written", msg=label)
+          assert_eq(
+            write_once(command, args, dir, "from the second"),
+            "failed: another writer has the lock",
+            msg=label,
+          )
+          // The kill comes during the writes of the owner.
+          process.cancel()
+          ignore(process.wait()) catch {
+            _ => ()
+          }
+        })
+      })
+      assert_true(names(dir).contains("acme.log.lock"), msg=label)
+      assert_eq(write_once(command, args, dir, "from the third"), "written")
+      let text = read_files(dir, "acme-", ".log")
+      assert_true(text.contains("INF] from the owner\n"), msg=label)
+      assert_false(text.contains("from the second"), msg=label)
+      assert_true(text.has_suffix("INF] from the third\n"), msg=label)
+    }
   }
 }
 
@@ -720,7 +812,7 @@ async test "a hosted run logs every hook and drains before the driver ends the p
     let expected = start_hooks + ["INF] command"] + stop_hooks
     assert_suffixes_in_order(ran.out, expected, label)
     assert_suffixes_in_order(read_files(dir, "host-", ".log"), expected, label)
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
   }
 }
 
@@ -780,7 +872,7 @@ async test "a shutdown timeout skips hooks but not the final drain" {
     assert_suffixes_in_order(ran.out, expected, label)
     assert_no_suffix(ran.out, "INF] hook=b.stop.end", label)
     assert_suffixes_in_order(read_files(dir, "host-", ".log"), expected, label)
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
   }
 }
 
@@ -809,7 +901,7 @@ async test "a first signal stops gracefully and the stop hook logs reach the out
         expected,
         label,
       )
-      assert_no_marker(names(dir), label)
+      assert_no_owner(dir, child)
     }
   }
 }
@@ -957,7 +1049,7 @@ async test "fan-out, filtering, burst drops, rolling, retention and restart thro
       msg="\{label}\n\{plain}",
     )
     let entries = names(dir)
-    assert_no_marker(entries, label)
+    assert_no_owner(dir, child)
     for name in unrelated {
       assert_eq(@fs.read_text(dir + "/" + name), "unrelated\n")
     }
@@ -1003,7 +1095,7 @@ async test "fan-out, filtering, burst drops, rolling, retention and restart thro
     let second = run_child(child, "fanout", dir, [])
     assert_eq(second.code, 0, msg="\{label}\n\{second.out}\n\{second.err}")
     let restarted = names(dir)
-    assert_no_marker(restarted, label)
+    assert_no_owner(dir, child)
     if link {
       assert_true(@fs.kind(dir + "/acme.log", follow_symlink=false) is SymLink)
       assert_eq(@fs.read_text(outside + "/target.txt"), "outside\n")
@@ -1039,7 +1131,7 @@ async test "completion reports a pending signal before any hook or command" {
       assert_true(
         read_files(dir, "completion-", ".log").contains("factory.accepted"),
       )
-      assert_no_marker(names(dir), child.label())
+      assert_no_owner(dir, child)
     }
   }
 }
@@ -1091,7 +1183,7 @@ async test "completion retains real lifecycle outcomes and closes before reporti
       if scenario == "completion-running" {
         assert_true(files.contains("command.cleanup"), msg=label)
       }
-      assert_no_marker(names(dir), label)
+      assert_no_owner(dir, child)
     }
   }
 }
@@ -1116,7 +1208,7 @@ async test "logger-only completion reports an early signal exactly once" {
       assert_true(
         read_files(dir, "completion-", ".log").contains("factory.accepted"),
       )
-      assert_no_marker(names(dir), child.label())
+      assert_no_owner(dir, child)
     }
   }
 }
@@ -1137,7 +1229,7 @@ async test "omitting completion preserves empty stdout and final drain on early 
       assert_true(
         read_files(dir, "completion-", ".log").contains("factory.accepted"),
       )
-      assert_no_marker(names(dir), child.label())
+      assert_no_owner(dir, child)
     }
   }
 }
@@ -1166,7 +1258,7 @@ async test "per-sink category routing and live FilterSwitch work across runtimes
     assert_true(file_text.contains("before switch"), msg=label)
     assert_true(file_text.contains("after switch"), msg=label)
     assert_false(file_text.contains("muted critical"), msg=label)
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
   }
 }
 
@@ -1201,7 +1293,7 @@ async test "context enrichment reaches opt-in console, text, and JSONL v2 across
       } else {
       fail(label + "\n" + json_text)
     }
-    assert_no_marker(names(dir), label)
+    assert_no_owner(dir, child)
   }
 }
 
@@ -1293,7 +1385,7 @@ async test "config-driven host applies CLI --log-level override and drains JSONL
       } else {
       fail(label + "\n" + json_text)
     }
-    assert_no_marker(names(logs_dir), label)
+    assert_no_owner(logs_dir, child)
   }
 }
 
@@ -1329,6 +1421,6 @@ async test "config-driven host preserves running signal exit code, early hosted 
     let file_text = read_files(logs_dir, "main-", ".log")
     assert_true(file_text.contains("factory.configured"), msg=label)
     assert_true(file_text.contains("command.running"), msg=label)
-    assert_no_marker(names(logs_dir), label)
+    assert_no_owner(logs_dir, child)
   }
 }

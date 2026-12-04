@@ -14,7 +14,7 @@ an application can use sinks without the application host.
 | Package | What it holds | Targets |
 | --- | --- | --- |
 | `moonrockz/moon-lander-logging-hosting-async` | Typed settings and report values, the color decision | `wasm`, `wasm-gc`, `js`, `native` |
-| `moonrockz/moon-lander-logging-hosting-async/runtime` | Sessions, the writer task, console streams and files ([guide](runtime/README.mbt.md)) | `native`, `js` (Node.js and Bun) |
+| `moonrockz/moon-lander-logging-hosting-async/runtime` | Sessions, the writer task, console streams and files ([guide](runtime/README.mbt.md)) | `native`, `wasm` (Moonrun), `js` (Node.js and Bun) |
 | `moonrockz/moon-lander-hosting/logging` | The opt-in host bridge that drains before the process ends ([guide](../hosting/logging/README.mbt.md)) | `native`, `js` |
 
 The pure layouts and rolling rules are in
@@ -145,7 +145,7 @@ stream is not redirected, `TERM` is not `dumb`, and `NO_COLOR` is empty or not s
 | Runtime | What Auto knows |
 | --- | --- |
 | Node.js, Bun | `isTTY` and `hasColors()` of the selected stream |
-| native | Nothing: `moonbitlang/core/async` has no public terminal check, so Auto stays plain. Use `Always` to force colors |
+| native, Moonrun | Nothing: `moonbitlang/core/async` has no public terminal check, so Auto stays plain. Use `Always` to force colors |
 
 ```mbt check
 ///|
@@ -175,10 +175,17 @@ failure.
   never waits.
 - Completion means that the OS or the Node.js stream callback accepted the bytes.
   There is no `fsync`, and a crash or a forced end can lose records.
-- One file set has one writer. An ownership marker `<stem>.<extension>.lock` in the
-  log directory guards it. A marker that a crash left stays, and the next session
-  reports `AcquireOwnership` and writes nothing to that set. Make sure that no
-  writer is active, then delete the marker by hand.
+- One file set has one writer. The file `<stem>.<extension>.lock` in the log
+  directory guards it, and a second writer reports `AcquireOwnership` and writes
+  nothing to that set.
+  - On native and Moonrun, the writer has a lock of the operating system on the file.
+    The lock ends with the process, also after a crash. The file stays and is empty.
+  - On Node.js and Bun, the file itself is the marker, and the close deletes it. A
+    marker that a crash left stops the next session. Make sure that no writer is
+    active, then delete the marker by hand.
+  - Write one file set with one kind of runtime. A js session, or a session of version
+    0.15 or older, reports an owner when it sees the file that a native or wasm session
+    left.
 - A failed write can leave a partial line at the end of a file. The writer reports
   it, stops that destination and does not write the record again.
 - One session runs in one async runtime. Do not share it across threads.

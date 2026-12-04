@@ -4,14 +4,10 @@ Import this package as `@hosting_argparse`. Add a command factory to the host
 pipeline. The factory gets the application name, so it occurs once in the
 application. The run parses before configuration, the services factory and hooks.
 
-Build the command with the argparse types that this package re-exports, such as
-`@hosting_argparse.Command`, `OptionArg`, `FlagArg` and `PositionArg`. Until a
-pinned MoonBit release has `Command::try_parse` (moonbitlang/core#4487), the host
-uses a vendored copy of core argparse, so a `moonbitlang/core/argparse` command
-does not fit the `command` step. After the return to core, the same names are
-the core types, and the application does not change. A re-exported enum such as
-`FlagAction` has `to_string()`, but `println` of the value does not compile
-through the re-export.
+Build the command with `moonbitlang/core/argparse` types or the re-exports from
+this package (`@hosting_argparse.Command`, `OptionArg`, `FlagArg`, `PositionArg`
+and the other command types). A re-exported enum such as `FlagAction` has
+`to_string()`, but `println` of the value does not compile through the re-export.
 
 ```mbt check
 ///|

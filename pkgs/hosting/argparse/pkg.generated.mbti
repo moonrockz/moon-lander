@@ -7,36 +7,38 @@ import {
 }
 
 // Values
-pub fn[S] command(@moon-lander-hosting.HostBuilder[S], (String) -> @moonrockz/moon-lander-hosting/vendor/argparse.Command, mappings? : Array[@moon-lander-hosting.Mapping]) -> @moon-lander-hosting.HostBuilder[S]
+pub fn[S] command(@moon-lander-hosting.HostBuilder[S], (String) -> @moonbitlang/core/argparse.Command, mappings? : Array[@moon-lander-hosting.Mapping]) -> @moon-lander-hosting.HostBuilder[S]
 
-pub fn config_option() -> @moonrockz/moon-lander-hosting/vendor/argparse.OptionArg
+pub fn[S] command_with_standard(@moon-lander-hosting.HostBuilder[S], (String, @moon-lander-hosting.StandardFlags) -> @moonbitlang/core/argparse.Command, mappings? : Array[@moon-lander-hosting.Mapping]) -> @moon-lander-hosting.HostBuilder[S]
 
-pub fn environment_option() -> @moonrockz/moon-lander-hosting/vendor/argparse.OptionArg
+pub fn config_option() -> @moonbitlang/core/argparse.OptionArg
 
-pub fn isolated_flag() -> @moonrockz/moon-lander-hosting/vendor/argparse.FlagArg
+pub fn environment_option() -> @moonbitlang/core/argparse.OptionArg
+
+pub fn isolated_flag() -> @moonbitlang/core/argparse.FlagArg
 
 pub fn map(@moon-lander-hosting.OverrideOption, @moon-lander-config.KeyPath, action? : @moon-lander-hosting.MappingAction, parse? : (String) -> @moon-lander-config.ConfigValue raise) -> @moon-lander-hosting.Mapping
 
-pub fn no_profiles_flag() -> @moonrockz/moon-lander-hosting/vendor/argparse.FlagArg
+pub fn no_profiles_flag() -> @moonbitlang/core/argparse.FlagArg
 
-pub fn profiles_option() -> @moonrockz/moon-lander-hosting/vendor/argparse.OptionArg
+pub fn profiles_option() -> @moonbitlang/core/argparse.OptionArg
 
-pub fn project_option() -> @moonrockz/moon-lander-hosting/vendor/argparse.OptionArg
+pub fn project_option() -> @moonbitlang/core/argparse.OptionArg
 
-pub fn to_overrides(@moonrockz/moon-lander-hosting/vendor/argparse.Matches, Array[@moon-lander-hosting.Mapping]) -> @moon-lander-config.ConfigSource raise @moon-lander-hosting.UsageError
+pub fn to_overrides(@moonbitlang/core/argparse.Matches, Array[@moon-lander-hosting.Mapping]) -> @moon-lander-config.ConfigSource raise @moon-lander-hosting.UsageError
 
 // Errors
 
 // Types and methods
 
 // Type aliases
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type ArgGroup}
+pub using @moonbitlang/core/argparse {type ArgGroup}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type Command}
+pub using @moonbitlang/core/argparse {type Command}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type FlagAction}
+pub using @moonbitlang/core/argparse {type FlagAction}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type FlagArg}
+pub using @moonbitlang/core/argparse {type FlagArg}
 
 pub using @moon-lander-hosting {type Mapping}
 
@@ -44,18 +46,22 @@ pub using @moon-lander-hosting {type MappingAction}
 
 pub using @moon-lander-hosting {type MappingError}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type Matches}
+pub using @moonbitlang/core/argparse {type Matches}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type OptionAction}
+pub using @moonbitlang/core/argparse {type OptionAction}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type OptionArg}
+pub using @moonbitlang/core/argparse {type OptionArg}
 
 pub using @moon-lander-hosting {type OverrideOption}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type PositionArg}
+pub using @moonbitlang/core/argparse {type PositionArg}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type ValueRange}
+pub using @moon-lander-hosting {type StandardFlag}
 
-pub using @moonrockz/moon-lander-hosting/vendor/argparse {type ValueSource}
+pub using @moon-lander-hosting {type StandardFlags}
+
+pub using @moonbitlang/core/argparse {type ValueRange}
+
+pub using @moonbitlang/core/argparse {type ValueSource}
 
 // Traits

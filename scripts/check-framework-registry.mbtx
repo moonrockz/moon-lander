@@ -283,7 +283,6 @@ async fn main {
         Hosting =>
           [
             "node.generated.js.mbt", "console/node.generated.js.mbt", "console/signal_stub.c",
-            "vendor/LICENSE",
           ]
         LoggingHostingAsync => ["runtime/node.generated.js.mbt"]
         Sigstore => sigstore_archive_files

@@ -126,3 +126,44 @@ test "service takes a String and parses it at the step" {
   @expect.expect(name.to_string()).to_equal("DB")
   @expect.expect(existing.to_string()).to_equal("db")
 }
+
+///|
+test "StandardFlags is immutable and omits only the requested flag" {
+  let all = @hosting.StandardFlags::all()
+  assert_true(all.contains(Environment))
+  assert_true(all.contains(Config))
+  assert_true(all.contains(Isolated))
+  assert_true(all.contains(Project))
+  assert_eq(all.options().length(), 3)
+  assert_eq(all.flags().length(), 1)
+
+  let no_env = all.without(Environment)
+  assert_false(no_env.contains(Environment))
+  assert_true(all.contains(Environment))
+  assert_eq(no_env.options().length(), 2)
+  assert_eq(no_env.flags().length(), 1)
+
+  let no_iso = all.without(Isolated)
+  assert_false(no_iso.contains(Isolated))
+  assert_eq(no_iso.options().length(), 3)
+  assert_eq(no_iso.flags().length(), 0)
+
+  let none = @hosting.StandardFlags::none()
+  assert_false(none.contains(Environment))
+  assert_false(none.contains(Config))
+  assert_false(none.contains(Isolated))
+  assert_false(none.contains(Project))
+  assert_eq(none.options().length(), 0)
+  assert_eq(none.flags().length(), 0)
+}
+
+///|
+test "HostError formats UnknownFormat and MissingServicesFactory messages" {
+  let unknown = @hosting.HostError::UnknownFormat(name="xml", available=[
+    "TOML", "YAML",
+  ])
+  assert_true(unknown.message().contains("xml"))
+  assert_true(unknown.message().contains("TOML, YAML"))
+  let missing = @hosting.HostError::MissingServicesFactory
+  assert_true(missing.message().contains("services factory"))
+}

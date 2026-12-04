@@ -89,6 +89,9 @@ fn[S] configuration_inputs(
   host : Host[S],
   read_directory~ : () -> @lander_core.AbsolutePath raise WorkingDirectoryError = process_directory,
 ) -> ConfigurationInputs raise {
+  if host.missing_factory {
+    raise MissingServicesFactory
+  }
   let settings = resolve_settings(host, read_directory~)
   let parsed = parse_arguments(host, env=settings.variables)
   let environment = resolve_environment(

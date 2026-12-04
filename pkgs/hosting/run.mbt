@@ -32,6 +32,17 @@ pub async fn[S] run(
 }
 
 ///|
+/// Run a host whose services record implements `Program`, without ending the
+/// process.
+pub async fn[S : Program] run_app(
+  host : Host[S],
+  signals? : SignalProbe,
+  cancellation~ : CancellationStop = AsRequest,
+) -> RunOutcome {
+  run(host, ctx => S::run(ctx.services, ctx), signals?, cancellation~)
+}
+
+///|
 /// The time between two reads of the signal probe by the watcher task.
 let signal_watch_interval : Int32 = 50
 

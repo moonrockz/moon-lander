@@ -84,6 +84,16 @@ pub fn[S] run_embedded(
 }
 
 ///|
+/// Run a host whose services record implements `Program` without an event loop,
+/// on wasm and wasm-gc, without ending the process.
+pub fn[S : Program] run_embedded_app(
+  host : Host[S],
+  stop_probe? : () -> Bool,
+) -> RunOutcome {
+  run_embedded(host, ctx => S::run(ctx.services, ctx), stop_probe?)
+}
+
+///|
 fn[S] run_embedded_with_writer(
   host : Host[S],
   command : Hook[S],

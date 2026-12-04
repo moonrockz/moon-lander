@@ -2,6 +2,7 @@
 package "moonrockz/moon-lander-hosting"
 
 import {
+  "moonbitlang/core/argparse",
   "moonbitlang/core/debug",
   "moonbitlang/core/immut/sorted_map",
   "moonbitlang/core/json",
@@ -9,7 +10,6 @@ import {
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/profiles",
   "moonrockz/moon-lander-core",
-  "moonrockz/moon-lander-hosting/vendor/argparse",
 }
 
 // Values
@@ -17,9 +17,13 @@ pub fn[S] app_dirs(HostBuilder[S]) -> HostBuilder[S]
 
 pub fn[S] build(HostBuilder[S], (BuildContext) -> S raise) -> Host[S]
 
+pub fn[S] build_ready(HostBuilder[S]) -> Host[S]
+
 pub fn[S] builder(@moon-lander-core.AppName, Array[String], env_vars? : &IntoEnvVars, working_dir? : @moon-lander-core.AbsolutePath, environment? : @conventions.EnvironmentName) -> HostBuilder[S]
 
 pub fn[S] command(HostBuilder[S], (String) -> @argparse.Command, mappings? : Array[Mapping]) -> HostBuilder[S]
+
+pub fn[S] command_with_standard(HostBuilder[S], (String, StandardFlags) -> @argparse.Command, mappings? : Array[Mapping]) -> HostBuilder[S]
 
 pub fn[S] configure(HostBuilder[S], (@moon-lander-config.ConfigBuilder) -> @moon-lander-config.ConfigBuilder raise) -> HostBuilder[S]
 
@@ -28,6 +32,16 @@ pub fn[S] content_root(HostBuilder[S], @moon-lander-core.AbsolutePath) -> HostBu
 pub fn[S] conventions(HostBuilder[S], (@conventions.Conventions) -> @conventions.Conventions) -> HostBuilder[S]
 
 pub fn[S] default_environment(HostBuilder[S], @conventions.EnvironmentName) -> HostBuilder[S]
+
+pub fn[S] default_formats(HostBuilder[S], Array[@moon-lander-config.Format]) -> HostBuilder[S]
+
+pub fn[S] disable_environments(HostBuilder[S]) -> HostBuilder[S]
+
+pub fn[S] disable_standard_flags(HostBuilder[S]) -> HostBuilder[S]
+
+pub fn[S] enable_environments(HostBuilder[S]) -> HostBuilder[S]
+
+pub fn[S] enable_standard_flags(HostBuilder[S]) -> HostBuilder[S]
 
 pub fn[S] env_prefix(HostBuilder[S], @moon-lander-core.EnvPrefix) -> HostBuilder[S]
 
@@ -47,9 +61,15 @@ pub fn[S] reserve_env(HostBuilder[S], Array[String]) -> HostBuilder[S]
 
 pub async fn[S] run(Host[S], async (Context[S]) -> Unit, signals? : SignalProbe, cancellation? : CancellationStop) -> RunOutcome
 
+pub async fn[S : Program] run_app(Host[S], signals? : SignalProbe, cancellation? : CancellationStop) -> RunOutcome
+
 pub fn[S] run_embedded(Host[S], async (Context[S]) -> Unit, stop_probe? : () -> Bool) -> RunOutcome
 
+pub fn[S : Program] run_embedded_app(Host[S], stop_probe? : () -> Bool) -> RunOutcome
+
 pub async fn[S, X] run_with_setup(HostBuilder[S], async (Context[S]) -> Unit, async (BuildContext, async (() -> S raise, (async (String) -> Unit)?) -> RunOutcome) -> (RunOutcome, X), signals? : SignalProbe, cancellation? : CancellationStop) -> (RunOutcome, X?)
+
+pub fn[S] select_formats(HostBuilder[S], Array[@moon-lander-config.Format], Array[String]) -> HostBuilder[S]
 
 pub fn[S] service(HostBuilder[S], &IntoServiceName, starting? : async (Context[S]) -> Unit, start? : async (Context[S]) -> Unit, started? : async (Context[S]) -> Unit, stopping? : async (Context[S]) -> Unit, stop? : async (Context[S]) -> Unit, stopped? : async (Context[S]) -> Unit) -> HostBuilder[S] raise HostError
 
@@ -60,6 +80,8 @@ pub fn[S] shutdown_timeout_key(HostBuilder[S], @moon-lander-config.KeyPath) -> H
 pub fn[S] skip_env_source(HostBuilder[S]) -> HostBuilder[S]
 
 pub fn to_overrides(@argparse.Matches, Array[Mapping]) -> @moon-lander-config.ConfigSource raise UsageError
+
+pub fn[S] with_factory(HostBuilder[Unit], (BuildContext) -> S raise) -> HostBuilder[S]
 
 pub fn[S] working_dir(HostBuilder[S], @moon-lander-core.AbsolutePath) -> HostBuilder[S]
 
@@ -74,6 +96,8 @@ pub(all) suberror HostError {
   InvalidServiceName(text~ : String, reason~ : String)
   DuplicateService(name~ : ServiceName, existing~ : ServiceName)
   InvalidExitCode(code~ : Int32)
+  UnknownFormat(name~ : String, available~ : Array[String])
+  MissingServicesFactory
 }
 pub fn HostError::message(Self) -> String
 pub fn HostError::to_repr(Self) -> @debug.Repr
@@ -258,6 +282,31 @@ pub struct SignalProbe {
 pub fn SignalProbe::new(() -> SignalKind?) -> Self
 pub fn SignalProbe::read(Self) -> SignalKind?
 
+#derive(Eq, @debug.Debug)
+pub(all) enum StandardFlag {
+  Environment
+  Config
+  Isolated
+  Project
+}
+pub fn StandardFlag::equal(Self, Self) -> Bool
+pub fn StandardFlag::not_equal(Self, Self) -> Bool
+pub fn StandardFlag::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct StandardFlags {
+  // private fields
+}
+pub fn StandardFlags::all() -> Self
+pub fn StandardFlags::contains(Self, StandardFlag) -> Bool
+pub fn StandardFlags::equal(Self, Self) -> Bool
+pub fn StandardFlags::flags(Self) -> Array[@argparse.FlagArg]
+pub fn StandardFlags::none() -> Self
+pub fn StandardFlags::not_equal(Self, Self) -> Bool
+pub fn StandardFlags::options(Self) -> Array[@argparse.OptionArg]
+pub fn StandardFlags::to_repr(Self) -> @debug.Repr
+pub fn StandardFlags::without(Self, StandardFlag) -> Self
+
 pub(all) enum StopReason {
   Completed
   Requested
@@ -292,3 +341,7 @@ pub trait IntoServiceName {
   fn into_service_name(Self) -> ServiceName raise HostError
 }
 pub impl IntoServiceName for String
+
+pub(open) trait Program {
+  async fn run(Self, Context[Self]) -> Unit
+}

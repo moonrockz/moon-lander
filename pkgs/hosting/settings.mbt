@@ -114,6 +114,14 @@ fn[S] configuration_builder(
   let mut builder = @config.builder()
     |> @config.env_vars(Map::from_iter(settings.variables.iter()))
     |> @config.working_dir(settings.directory.to_string())
+  match host.default_formats {
+    Some(Ok(formats)) =>
+      for format in formats {
+        builder = builder |> @config.format(format)
+      }
+    Some(Err(error)) => raise error
+    None => ()
+  }
   for configure in host.configure_sources {
     builder = configure(builder)
   }
@@ -137,10 +145,14 @@ fn[S] configuration_builder(
         Transform(f) => f(conventions)
       }
     }
-    let conventions = match host.environment {
-      Some(name) =>
-        conventions |> @conventions.environments(default=name.to_string())
-      None => conventions
+    let conventions = if host.environments_enabled {
+      match host.environment {
+        Some(name) =>
+          conventions |> @conventions.environments(default=name.to_string())
+        None => conventions |> @conventions.environments()
+      }
+    } else {
+      conventions
     }
     profile_enabled = conventions.profiles_enabled()
     builder = builder |> @conventions.add(conventions, options~)

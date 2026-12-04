@@ -2,6 +2,7 @@
 package "moonrockz/moon-lander"
 
 import {
+  "moonbitlang/core/argparse",
   "moonrockz/moon-lander-config",
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/profiles",
@@ -10,22 +11,96 @@ import {
 }
 
 // Values
+pub fn[S] build(@moon-lander-hosting.HostBuilder[Unit], (@moon-lander-hosting.BuildContext) -> S raise) -> @moon-lander-hosting.HostBuilder[S]
+
 pub fn cli(@moon-lander-core.AppName, Array[String], env_vars? : &@moon-lander-hosting.IntoEnvVars, working_dir? : @moon-lander-core.AbsolutePath, environment? : @conventions.EnvironmentName) -> @moon-lander-hosting.HostBuilder[Unit]
 
+pub fn[S] command(@moon-lander-hosting.HostBuilder[S], (String, @moon-lander-hosting.StandardFlags) -> @argparse.Command, mappings? : Array[@moon-lander-hosting.Mapping]) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] configure(@moon-lander-hosting.HostBuilder[S], (@moon-lander-config.ConfigBuilder) -> @moon-lander-config.ConfigBuilder raise) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] content_root(@moon-lander-hosting.HostBuilder[S], @moon-lander-core.AbsolutePath) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] conventions(@moon-lander-hosting.HostBuilder[S], (@conventions.Conventions) -> @conventions.Conventions) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] default_environment(@moon-lander-hosting.HostBuilder[S], @conventions.EnvironmentName) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] env_prefix(@moon-lander-hosting.HostBuilder[S], @moon-lander-core.EnvPrefix) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] env_vars(@moon-lander-hosting.HostBuilder[S], &@moon-lander-hosting.IntoEnvVars) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] error_report(@moon-lander-hosting.HostBuilder[S], async (Error, @moon-lander-hosting.ExitCode) -> Unit) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] files(@moon-lander-hosting.HostBuilder[S], @moon-lander-config.FileTree) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] formats(@moon-lander-hosting.HostBuilder[S], Array[String]) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn map(@moon-lander-hosting.OverrideOption, @moon-lander-config.KeyPath, action? : @moon-lander-hosting.MappingAction, parse? : (String) -> @moon-lander-config.ConfigValue raise) -> @moon-lander-hosting.Mapping
+
+pub fn[S] no_environments(@moon-lander-hosting.HostBuilder[S]) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] no_standard_flags(@moon-lander-hosting.HostBuilder[S]) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] profiles(@moon-lander-hosting.HostBuilder[S], @profiles.Policy) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] reserve_env(@moon-lander-hosting.HostBuilder[S], Array[String]) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] run(@moon-lander-hosting.HostBuilder[S], async (@moon-lander-hosting.Context[S]) -> Unit) -> Unit
+
+pub fn[S : @moon-lander-hosting.Program] run_app(@moon-lander-hosting.HostBuilder[Unit], (@moon-lander-hosting.BuildContext) -> S raise) -> Unit
+
+pub fn[S] service(@moon-lander-hosting.HostBuilder[S], &@moon-lander-hosting.IntoServiceName, starting? : async (@moon-lander-hosting.Context[S]) -> Unit, start? : async (@moon-lander-hosting.Context[S]) -> Unit, started? : async (@moon-lander-hosting.Context[S]) -> Unit, stopping? : async (@moon-lander-hosting.Context[S]) -> Unit, stop? : async (@moon-lander-hosting.Context[S]) -> Unit, stopped? : async (@moon-lander-hosting.Context[S]) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
+pub fn[S] shutdown_timeout(@moon-lander-hosting.HostBuilder[S], @moon-lander-core.TimeLimit) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] shutdown_timeout_key(@moon-lander-hosting.HostBuilder[S], @moon-lander-config.KeyPath) -> @moon-lander-hosting.HostBuilder[S]
+
+pub fn[S] skip_env_source(@moon-lander-hosting.HostBuilder[S]) -> @moon-lander-hosting.HostBuilder[S]
+
 pub fn version() -> String
+
+pub fn[S] working_dir(@moon-lander-hosting.HostBuilder[S], @moon-lander-core.AbsolutePath) -> @moon-lander-hosting.HostBuilder[S]
 
 // Errors
 
 // Types and methods
 
 // Type aliases
+pub using @moon-lander-core {type AbsolutePath}
+
 pub using @moon-lander-core {type AppName}
 
 pub using @moon-lander-core {type AppNameError}
 
 pub using @moon-lander-core {type AppNameRule}
 
+pub using @moon-lander-hosting {type BuildContext}
+
+pub using @moon-lander-hosting {type Context}
+
+pub using @moon-lander-core {type EnvPrefix}
+
 pub using @conventions {type EnvironmentName}
+
+pub using @moon-lander-hosting {type ExitCode}
+
+pub type Hook[S] = async (@moon-lander-hosting.Context[S]) -> Unit
+
+pub using @moon-lander-hosting {type HostBuilder}
+
+pub using @moon-lander-hosting {type HostEnvironment}
+
+pub using @moon-lander-hosting {type HostError}
+
+pub using @moon-lander-hosting {type Lifetime}
+
+pub using @moon-lander-hosting {type Mapping}
+
+pub using @moon-lander-hosting {type MappingAction}
+
+pub using @moon-lander-hosting {type MappingError}
+
+pub using @moon-lander-hosting {type OverrideOption}
 
 pub using @profiles {type Policy}
 
@@ -38,5 +113,29 @@ pub using @moon-lander-config {type ProfileResolution}
 pub using @moon-lander-config {type ProfileSelection}
 
 pub using @moon-lander-config {type ProfileState}
+
+pub using @moon-lander-hosting {type ServiceName}
+
+pub using @moon-lander-hosting {type SignalKind}
+
+pub using @moon-lander-hosting {type StandardFlag}
+
+pub using @moon-lander-hosting {type StandardFlags}
+
+pub using @moon-lander-hosting {type StopReason}
+
+pub using @moon-lander-hosting {type StopRequested}
+
+pub using @moon-lander-hosting {type StopToken}
+
+pub using @moon-lander-core {type TimeLimit}
+
+pub using @moon-lander-hosting {type UsageError}
+
+pub using @moon-lander-hosting {trait IntoEnvVars}
+
+pub using @moon-lander-hosting {trait IntoServiceName}
+
+pub using @moon-lander-hosting {trait Program}
 
 // Traits

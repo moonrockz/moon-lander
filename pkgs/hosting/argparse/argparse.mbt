@@ -3,20 +3,20 @@
 /// hooks. The host appends the mapped source after its environment source.
 pub using @hosting {
   command,
+  command_with_standard,
   map,
   to_overrides,
   type Mapping,
   type MappingAction,
   type OverrideOption,
   type MappingError,
+  type StandardFlag,
+  type StandardFlags,
 }
 
 ///|
-/// The argparse types of a host command. Build the command with these names, not
-/// with `moonbitlang/core/argparse`: until a pinned MoonBit release has
-/// `Command::try_parse` (moonbitlang/core#4487), the host uses a vendored copy of
-/// core argparse, and core types do not fit the `command` step. After the return
-/// to core, these names are the core types, so the application does not change.
+/// The `moonbitlang/core/argparse` types of a host command, re-exported for
+/// convenience so applications can define commands from one import.
 pub using @core_argparse {
   type ArgGroup,
   type Command,

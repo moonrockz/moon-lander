@@ -38,8 +38,8 @@ can move time forward by hand.
 
 ### Modified Capabilities
 
-None. The actors capability of `add-typed-actors` is not yet an accepted spec;
-this change adds a separate capability that depends on it.
+None. This change adds a separate capability that depends on the accepted `actors`
+capability and changes none of its requirements.
 
 ## Tracking
 

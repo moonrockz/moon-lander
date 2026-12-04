@@ -12,6 +12,8 @@ pub struct Scope {
   priv mut last_exit : Int32
   /// The opt-in runtime event channel for this scope, if any.
   priv events : RuntimeEvents?
+  /// The clock of every wait in this scope.
+  priv clock : Clock
 }
 
 ///|
@@ -20,12 +22,33 @@ pub struct Scope {
 /// actors and returns after they and their cleanup end. An actor that fails
 /// fails the scope and cancels the other actors and `body`. With `events`, the
 /// scope publishes lifecycle events to that channel; without it, it publishes
-/// nothing. Child scopes of actors in this scope use the same channel.
-pub async fn[X] scope(events? : RuntimeEvents, body : async (Scope) -> X) -> X {
+/// nothing. With `clock`, every time limit and timer of the scope uses that
+/// test clock and not the real time. Child scopes of actors in this scope use
+/// the same channel and clock.
+pub async fn[X] scope(
+  events? : RuntimeEvents,
+  clock? : TestClock,
+  body : async (Scope) -> X,
+) -> X {
+  let clock = match clock {
+    Some(clock) => Test(clock)
+    None => Real
+  }
+  scope_on(events, clock, body)
+}
+
+///|
+/// `scope` with a channel and a clock that can come from a parent scope.
+async fn[X] scope_on(
+  events : RuntimeEvents?,
+  clock : Clock,
+  body : async (Scope) -> X,
+) -> X {
   with_group(group => {
     let scope = {
       spawn_task: task => {
         let task = group.spawn(task, no_wait=true)
+        clock.step()
         () => task.cancel()
       },
       open: true,
@@ -33,6 +56,7 @@ pub async fn[X] scope(events? : RuntimeEvents, body : async (Scope) -> X) -> X {
       exits: Map([]),
       last_exit: 0,
       events,
+      clock,
     }
     defer {
       scope.open = false
@@ -56,6 +80,7 @@ fn Scope::closed() -> Scope {
     exits: Map([]),
     last_exit: 0,
     events: None,
+    clock: Real,
   }
 }
 
@@ -85,7 +110,7 @@ fn Scope::begin(
   if name is Some(name) {
     self.names[name] = address
   }
-  Lifetime::new(address, close_mailbox, self.events, () => {
+  Lifetime::new(address, close_mailbox, self.events, self.clock, () => {
     if name is Some(name) &&
       self.names.get(name) is Some(owner) &&
       owner == address {

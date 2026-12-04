@@ -232,7 +232,7 @@ fn[M] Scope::new_ref(
   name : @policy.ActorName?,
   payload : (M) -> @ion.Ion?,
 ) -> ActorRef[M] raise ActorError {
-  let mailbox = Mailbox::new(mailbox)
+  let mailbox = Mailbox::new(mailbox, self.clock)
   let life = self.begin(name, () => mailbox.discard())
   if life.events is Some(channel) {
     mailbox.undelivered = Some((message, reason) => {
@@ -310,8 +310,8 @@ fn[M, R] Scope::run_actor(
   life.cancel_task = (self.spawn_task)(() => {
     life.run(cleanup, on_start_failure~, () => {
       if children {
-        // Child scopes of actors reuse the parent channel.
-        scope(events?=self.events, run)
+        // Child scopes of actors reuse the parent channel and clock.
+        scope_on(self.events, self.clock, run)
       } else {
         run(Scope::closed())
       }

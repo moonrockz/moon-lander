@@ -161,13 +161,15 @@ async test "ASK-1: try_ask gives None only on timeout" {
 
 ///|
 async test "ASK-1: admission uses the same deadline as the reply" {
-  // Admission waits about 150 ms of a 250 ms limit, and the reply comes
-  // 150 ms after admission. One deadline times out; two would not.
+  // Admission waits 150 ms of a 250 ms limit, and the reply does not come in
+  // the next 100 ms. One deadline times out; two would not.
+  let clock = @actors.TestClock::new()
   let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
   let log = []
   let one = @actors.MailboxCapacity::from_int(1)
-  let outcome = @actors.scope(scope => {
+  let outcomes = []
+  @actors.scope(clock~, scope => {
     let desk = start_desk(scope, gate, started, log, mailbox=Bounded(one))
     with_group(group => {
       group.spawn_bg(() => ignore(desk.ask(reply => Slow(reply))))
@@ -177,24 +179,29 @@ async test "ASK-1: admission uses the same deadline as the reply" {
         @aio.pause()
       }
       group.spawn_bg(() => {
-        @aio.sleep(150)
-        gate.put(())
-        started.get()
-        @aio.sleep(150)
-        gate.put(())
-        started.get()
-        gate.put(())
+        let outcome = try {
+          ignore(desk.ask(reply => Slow(reply), timeout=ms_limit(250)))
+          "reply"
+        } catch {
+          @actors.TimedOut(_) => "timed out"
+          _ => "other"
+        }
+        outcomes.push(outcome)
       })
-      try {
-        ignore(desk.ask(reply => Slow(reply), timeout=ms_limit(250)))
-        "reply"
-      } catch {
-        @actors.TimedOut(_) => "timed out"
-        _ => "other"
-      }
+      clock.advance(limit(150))
+      // The second request starts, so the mailbox admits the third one.
+      gate.put(())
+      started.get()
+      clock.advance(limit(99))
+      assert_eq(desk.queued_count(), 1)
+      assert_eq(outcomes, [])
+      clock.advance(limit(1))
+      assert_eq(outcomes, ["timed out"])
+      gate.put(())
+      started.get()
+      gate.put(())
     })
   })
-  assert_eq(outcome, "timed out")
 }
 
 ///|

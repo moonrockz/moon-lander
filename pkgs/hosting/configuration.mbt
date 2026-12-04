@@ -132,12 +132,11 @@ priv struct ConfiguredRun[S] {
 }
 
 ///|
-fn[S] finish_configuration(
+fn[S] resolve_shutdown_timeout(
   host : Host[S],
-  inputs : ConfigurationInputs,
   config : @config.Config,
-) -> ConfiguredRun[S] raise {
-  let shutdown_timeout = match host.timeout_key {
+) -> @lander_core.TimeLimit raise {
+  match host.timeout_key {
     Some(key) => {
       // Core has no bind by KeyPath yet; follow-up lander-4us.44.
       let limit : @lander_core.TimeLimit? = @config.bind_with(
@@ -148,18 +147,32 @@ fn[S] finish_configuration(
     }
     None => host.shutdown_timeout
   }
-  let context : BuildContext = {
+}
+
+///|
+fn build_context_of(
+  inputs : ConfigurationInputs,
+  config : @config.Config,
+) -> BuildContext {
+  {
     config,
     environment: inputs.environment,
     args: inputs.parsed.matches,
     env_vars: inputs.settings.variables,
     working_dir: inputs.settings.directory,
   }
-  let services = (host.factory)(context)
+}
+
+///|
+fn[S] configured_run_of(
+  context : BuildContext,
+  services : S,
+  shutdown_timeout : @lander_core.TimeLimit,
+) -> ConfiguredRun[S] {
   {
     context: {
       services,
-      config,
+      config: context.config,
       environment: context.environment,
       args: context.args,
       env_vars: context.env_vars,
@@ -168,6 +181,18 @@ fn[S] finish_configuration(
     },
     shutdown_timeout,
   }
+}
+
+///|
+fn[S] finish_configuration(
+  host : Host[S],
+  inputs : ConfigurationInputs,
+  config : @config.Config,
+) -> ConfiguredRun[S] raise {
+  let shutdown_timeout = resolve_shutdown_timeout(host, config)
+  let context = build_context_of(inputs, config)
+  let services = (host.factory)(context)
+  configured_run_of(context, services, shutdown_timeout)
 }
 
 ///|

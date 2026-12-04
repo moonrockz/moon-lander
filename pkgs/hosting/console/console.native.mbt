@@ -74,3 +74,38 @@ pub async fn[S] run(
   let finalized = finish(selected, finalize, read)
   libc_exit(report_completion(outcome, finalized, completed, read).to_int())
 }
+
+///|
+/// Run a host builder as a console program with a post-config async setup step
+/// that returns an optional finalizer. Signal handling, exit-code precedence,
+/// finalization and completion reporting match `run`.
+pub async fn[S] run_with_setup(
+  builder : @hosting.HostBuilder[S],
+  command : @hosting.Hook[S],
+  setup : async (
+    @hosting.BuildContext,
+    async (() -> S raise, @hosting.ReportWriter?) -> @hosting.RunOutcome,
+  ) -> (@hosting.RunOutcome, Finalizer),
+  signals? : @hosting.SignalProbe,
+  completed? : Completion,
+) -> Unit {
+  let read = match signals {
+    Some(probe) => {
+      @signal.set_global_cancellation_signals([])
+      external_signal_reader(probe)
+    }
+    None => {
+      install()
+      signal_kind
+    }
+  }
+  let (outcome, finalize) = @hosting.run_with_setup(
+    builder,
+    command,
+    setup,
+    signals=@hosting.SignalProbe::new(read),
+  )
+  let selected = selected_exit_code(outcome, read())
+  let finalized = finish(selected, finalize, read)
+  libc_exit(report_completion(outcome, finalized, completed, read).to_int())
+}

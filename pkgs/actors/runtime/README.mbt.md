@@ -344,10 +344,10 @@ async test "an actor on a test clock times out without real waiting" {
 | Rule of `advance` | Effect |
 | --- | --- |
 | Order | Due waits and timers end one at a time, in deadline order. Equal deadlines end in the order in which they started |
-| Settling | The actors that one end wakes run before the next one ends. When `advance` returns, the effects have happened |
+| Settling | The actors that one end wakes run before the next one ends. When `advance` returns, the actors have handled their messages and wait again |
 | New waits | A wait that an effect starts also ends when it is due within the same `advance` |
 | No own movement | The clock never moves on its own, also when every task waits. A wait that the test does not reach does not end |
-| Real time and I/O | `advance` does not wait for `@async.sleep` or I/O in a handler. Give such work an acknowledgement |
+| Real time and I/O | `advance` does not wait for `@async.sleep` or I/O in a handler, or for a handler that yields more than 16 times between two actor operations. Give such work an acknowledgement |
 | Endless messages | `advance` does not return while actors send messages to each other without an end |
 
 An ask through a `Subject` that is not an actor, such as a queue, belongs to no
@@ -683,7 +683,7 @@ async test "a worker retries with a growing delay until it succeeds" {
 | Rule | Effect |
 | --- | --- |
 | Admission | A timer send waits while a bounded mailbox is full. It drops and overwrites no message |
-| Fixed delay | The next delay of a repeated send starts when the target has admitted the previous message. Messages do not pile up behind a slow actor, and no timer catches up |
+| Fixed delay | The next delay of a repeated send starts when the target has admitted the previous message. Messages do not pile up behind a full mailbox, and no timer catches up. A slow actor can have messages of the timer in its mailbox, up to the capacity |
 | Closed target | The timer ends. The scope does not fail. A runtime event channel gets one undelivered event with the closed reason |
 | Cancel | An admitted message stays queued. For messages that a cancel must also remove, use the [keyed timers of an actor](#keyed-timers-of-an-actor) |
 | Same message | Each repeated send gives the same value, so use an immutable message |

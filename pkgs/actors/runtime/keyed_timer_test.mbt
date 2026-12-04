@@ -365,3 +365,59 @@ async test "TIMER-1: a keyed timer waits for space and is cancelled there" {
   })
   assert_eq(log, ["a", "waits"])
 }
+
+///|
+async test "TIMER-1: a message that a drained actor does not admit is reported" {
+  let clock = @actors.TestClock::new()
+  let events = @actors.RuntimeEvents::new()
+  let gate = new_gate()
+  let log = []
+  let texts = []
+  @actors.scope(events~, clock~, scope => {
+    ignore(events.subscribe(scope, event_log(log)))
+    let feed = start_feed(scope, texts, gate, timers => {
+      timers.start_single(Poll, secs(5), Tick("rejected"))
+    })
+    feed.send(Hold(_ => ()))
+    clock.advance(secs(1))
+    @aio.with_task_group(group => {
+      group.spawn_bg(() => feed.drain())
+      clock.advance(secs(5))
+      gate.put(())
+    })
+  })
+  assert_eq(texts, [])
+  assert_eq(log.filter(text => text.contains("undelivered")).length(), 1)
+}
+
+///|
+async test "TIMER-1: a cancel from another task is correct at the end of a batch" {
+  // The runner lets other tasks run after 64 messages.
+  for before in 61..<67 {
+    let clock = @actors.TestClock::new()
+    let gate = new_gate()
+    let log = []
+    @actors.scope(clock~, scope => {
+      let table : Ref[@actors.Timers[TimedNote, TimerKey]?] = Ref(None)
+      let feed = start_feed(scope, log, gate, timers => {
+        table.val = Some(timers)
+        timers.start_single(Poll, secs(1), Tick("tick"))
+      })
+      feed.send(Hold(_ => ()))
+      for _ in 0..<before {
+        feed.send(Text("text"))
+      }
+      clock.advance(secs(1))
+      feed.send(Text("last"))
+      gate.put(())
+      while log.length() < before {
+        @aio.pause()
+      }
+      let seen = log.contains("tick")
+      table.val.unwrap().cancel(Poll)
+      clock.advance(secs(1))
+      assert_eq(log.contains("tick"), seen)
+      assert_eq(log.last(), Some("last"))
+    })
+  }
+}

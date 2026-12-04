@@ -140,7 +140,14 @@ async fn[M, R] ask_through(
     }
   }
   match timeout {
-    Within(limit) => @aio.with_timeout_opt(limit.to_millis(), wait)
+    Within(limit) => {
+      let clock = match life {
+        Some(life) => life.clock
+        // A destination outside a scope has no other clock.
+        None => Real
+      }
+      clock.within(limit.to_millis().to_int64(), wait)
+    }
     UntilStopped => Some(wait())
   }
 }

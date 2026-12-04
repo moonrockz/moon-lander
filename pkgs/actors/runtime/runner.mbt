@@ -163,6 +163,7 @@ fn[M] Runner::expire_at(self : Runner[M], index : Int32) -> Step[M] {
 /// the wait time left of the expired limit.
 async fn[M] Runner::wait(self : Runner[M]) -> Turn[M]? {
   self.batch = 0
+  self.mailbox.clock.step()
   let deadline = self.first_deadline()
   guard self.live else {
     return match deadline {
@@ -183,11 +184,10 @@ async fn[M] Runner::wait(self : Runner[M]) -> Turn[M]? {
       if left <= 0L {
         return Some(Go(self.expire_at(index)))
       }
-      let start = @aio.now()
-      let arrived = @aio.with_timeout_opt(left.to_int(), () => {
-        self.mailbox.arrivals.wait()
-      })
-      self.spend(@aio.now() - start)
+      let clock = self.mailbox.clock
+      let start = clock.now()
+      let arrived = clock.within(left, () => self.mailbox.arrivals.wait())
+      self.spend(clock.now() - start)
       match arrived {
         Some(_) => None
         None => Some(Go(self.expire_at(index)))
@@ -201,12 +201,13 @@ async fn[M] Runner::wait(self : Runner[M]) -> Turn[M]? {
 /// run for `BATCH_SLICE_MS` or more, let other tasks run.
 async fn[M] Runner::count_taken(self : Runner[M]) -> Unit {
   guard self.live else { return }
+  let clock = self.mailbox.clock
+  clock.step()
   if self.batch == 0 {
-    self.batch_start = @aio.now()
+    self.batch_start = clock.now()
   }
   self.batch += 1
-  if self.batch % BATCH_CHECK == 0 &&
-    @aio.now() - self.batch_start >= BATCH_SLICE_MS {
+  if self.batch % BATCH_CHECK == 0 && clock.batch_is_over(self.batch_start) {
     self.batch = 0
     @aio.pause()
   }

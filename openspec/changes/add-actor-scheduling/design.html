@@ -88,6 +88,18 @@ svg { max-width: 100%; height: auto; }
 }</code></pre>
 <p>The clock never advances on its own, also when every task waits. Alternative: jump to the next deadline when all tasks wait, which makes some tests shorter. Rejected by the owner on 2026-10-29, because a test could then pass through a time jump at a moment that the test did not choose.</p>
 <p><code>moonbitlang/core/async</code> has no "run until idle" operation. "Let the woken tasks run" therefore needs a proof: group 1 starts with a spike that shows deterministic ordering on wasm, js and native, or revises this decision before the rest.</p>
+<p><strong>Spike result (task 1.1, 2026-12-04, MoonBit 1.0.0-rc1+3c0520448). The decision stands.</strong> The scheduler of core async runs ready tasks in strict first-in, first-out rounds. A task that wakes in one round runs in the next round, and <code>pause()</code> returns after exactly one round. A program with no I/O therefore runs in one order. The spike gave the same numbers on wasm, js and native:</p>
+<table>
+<thead><tr><th>From the wake to the last effect</th><th>Rounds</th></tr></thead>
+<tbody>
+<tr><td>A chain of 1, 2, 4, 8, 16 or 32 tasks, where each task wakes the next one</td><td>1, 2, 4, 8, 16 or 32</td></tr>
+<tr><td>A time limit that ends and cancels its work</td><td>3</td></tr>
+<tr><td>The same time limit inside 1, 2 or 4 task groups</td><td>4, 5 or 7</td></tr>
+<tr><td>Five tasks that one broadcast wakes, 200 times</td><td>One order</td></tr>
+</tbody>
+</table>
+<p>A fixed number of <code>pause()</code> calls is not sufficient, because a chain of actors can have any length. So the runtime counts its own steps on the test clock: an admission, a taken message, a wait, a started task and the end of an actor. After each firing, <code>advance</code> pauses until 16 rounds in sequence have no runtime step. A chain of actors of any length thus settles, and 16 rounds cover ordinary async work between two runtime steps. Three limits follow, and the documentation states them: <code>advance</code> does not wait for real time or I/O, it does not return while actors send messages to each other without an end, and application code that needs more than 16 rounds with no runtime step can see the next firing early. One firing costs about 0.2 ms on native and 18 ms on js, where a round is one <code>setTimeout</code>.</p>
+<p>On a test clock, the runner yields after each full batch of messages. On the real clock it yields by elapsed time, which would make the order of a test depend on the speed of the computer. An ask through a <code>Subject</code> that is not an actor, for example a queue, has no scope, so it uses the real clock.</p>
 
 <h3 id="send-1">SEND-1. Scope-owned scheduled send (Call; Owner: admitted messages stay, 2026-10-29)</h3>
 <p><code>scope.send_after(target, delay, message)</code> sends one message to a <code>Subject[M]</code> or <code>ActorRef[M]</code> after a <code>TimeLimit</code> and returns a <code>Timer</code>. <code>Timer::cancel()</code> returns <code>Stopped</code> when the message was not sent, or <code>AlreadyFired</code> when it was admitted; an admitted message stays queued, as the admission rules of <code>add-typed-actors</code> require. The scope cancels its timers before it cancels its actors, and an escaped scope rejects new timers with the typed closed-scope error.</p>

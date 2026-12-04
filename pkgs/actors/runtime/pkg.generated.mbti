@@ -26,7 +26,7 @@ pub async fn[M, R] run_messages(Receive[M, R], Array[M]) -> R?
 
 pub async fn[M, R] run_test(Receive[M, R], Array[M], at_end? : TestEnd) -> TestRun[M, R]
 
-pub async fn[X] scope(events? : RuntimeEvents, async (Scope) -> X) -> X
+pub async fn[X] scope(events? : RuntimeEvents, clock? : TestClock, async (Scope) -> X) -> X
 
 pub fn[M, T] select((M) -> T? raise?) -> Receive[M, T]
 
@@ -270,6 +270,12 @@ pub struct Subscription {
   // private fields
 }
 pub fn Subscription::unsubscribe(Self) -> Unit
+
+pub struct TestClock {
+  // private fields
+}
+pub async fn TestClock::advance(Self, @moon-lander-core.TimeLimit) -> Unit
+pub fn TestClock::new() -> Self
 
 pub(all) enum TestEnd {
   Wait

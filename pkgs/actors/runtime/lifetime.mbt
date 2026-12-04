@@ -70,6 +70,8 @@ priv struct Lifetime {
   release : () -> Unit
   /// The opt-in runtime event channel of the owner scope, if any.
   events : RuntimeEvents?
+  /// The clock of the owner scope.
+  clock : Clock
 }
 
 ///|
@@ -77,6 +79,7 @@ fn Lifetime::new(
   address : ActorAddress,
   close_mailbox : () -> Unit,
   events : RuntimeEvents?,
+  clock : Clock,
   release : () -> Unit,
 ) -> Lifetime {
   {
@@ -93,6 +96,7 @@ fn Lifetime::new(
     started: true,
     release,
     events,
+    clock,
   }
 }
 
@@ -132,6 +136,7 @@ fn Lifetime::end_processing(self : Lifetime, ending : ActorEnd) -> Unit {
   guard self.ending is None else { return }
   self.ending = Some(ending)
   self.closing = true
+  self.clock.step()
   let watchers = self.watchers.values().collect()
   self.watchers.clear()
   for notify in watchers {
@@ -154,6 +159,7 @@ fn Lifetime::stop_processing(self : Lifetime, ending : ActorEnd) -> Unit {
 fn Lifetime::finish(self : Lifetime, outcome : ActorEnd) -> Unit {
   guard self.outcome is None else { return }
   self.outcome = Some(outcome)
+  self.clock.step()
   self.ended.broadcast()
   (self.release)()
 }
@@ -169,14 +175,18 @@ priv struct Cleanup {
 ///|
 /// Run the cleanup steps with cancellation protection and the time limit.
 /// Give the first error, or `None`.
-async fn Cleanup::run(self : Cleanup, primary : Error?) -> Error? {
+async fn Cleanup::run(
+  self : Cleanup,
+  primary : Error?,
+  clock : Clock,
+) -> Error? {
   guard !self.steps.is_empty() else { return None }
   let errors : Array[Error] = []
   // A step can absorb the cancellation of the time limit and return. Then
-  // `with_timeout_opt` gives the result of the body, so the body gives `false`
-  // when the time limit cancelled it.
+  // `within` gives the result of the body, so the body gives `false` when the
+  // time limit cancelled it.
   let finished = @aio.protect_from_cancel(() => {
-    @aio.with_timeout_opt(self.limit.to_millis(), () => {
+    clock.within(self.limit.to_millis().to_int64(), () => {
       for index = self.steps.length() - 1; index >= 0; index = index - 1 {
         self.steps[index]() catch {
           error => errors.push(error)
@@ -221,7 +231,7 @@ async fn Lifetime::run(
     Err(error) => (Failed(error), Some(error), None)
   }
   self.stop_processing(end)
-  let cleanup_error = cleanup.run(primary)
+  let cleanup_error = cleanup.run(primary, self.clock)
   // A cleanup failure is the final outcome; it keeps the primary failure.
   let outcome = match cleanup_error {
     Some(error) => Failed(error)

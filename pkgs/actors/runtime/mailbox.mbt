@@ -22,10 +22,12 @@ priv struct Mailbox[M] {
   /// Publish an undelivered event for a message, when the owner scope has a
   /// runtime event channel. `None` does no work.
   mut undelivered : ((M, Undelivered) -> Unit)?
+  /// The clock of the owner scope.
+  clock : Clock
 }
 
 ///|
-fn[M] Mailbox::new(policy : @policy.MailboxPolicy) -> Mailbox[M] {
+fn[M] Mailbox::new(policy : @policy.MailboxPolicy, clock : Clock) -> Mailbox[M] {
   let limit = match policy {
     Bounded(capacity) => Some(capacity.to_int())
     Unbounded => None
@@ -40,6 +42,7 @@ fn[M] Mailbox::new(policy : @policy.MailboxPolicy) -> Mailbox[M] {
     space: @cond_var.Cond(),
     waiting_producers: 0,
     undelivered: None,
+    clock,
   }
 }
 
@@ -56,6 +59,7 @@ fn[M] Mailbox::fixed(messages : Array[M], admitting~ : Bool) -> Mailbox[M] {
     space: @cond_var.Cond(),
     waiting_producers: 0,
     undelivered: None,
+    clock: Real,
   }
 }
 
@@ -80,6 +84,7 @@ fn[M] Mailbox::admit(
   } else if self.has_space() {
     self.queue.push_back(message)
     self.discards.push_back(discard)
+    self.clock.step()
     self.arrivals.broadcast()
     Accepted
   } else {

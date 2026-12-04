@@ -519,3 +519,28 @@ async test "live FilterSwitch updates active session destinations without restar
   assert_eq(report.accepted(), 1L)
   assert_eq(output.closes, 1)
 }
+
+///|
+async test "filter switch mutation during clock capture cannot admit a zero-destination record" {
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Information),
+  )
+  let output = Recorder::new(Console(StandardError))
+  let report = run_session(
+    settings(),
+    (_, _, _) => [output.sink(switch~)],
+    () => {
+      // Mutate the switch while capturing the timestamp.
+      switch.set(@logging.FilterRules::off())
+      sample_time()
+    },
+    None,
+    session => {
+      (session.logger() : &@logging.Logger).info("captured before flip", [])
+      session.close()
+    },
+  )
+  assert_eq(report.accepted(), 1L)
+  assert_eq(output.written, ["2026-10-27T14:23:07.024Z captured before flip\n"])
+  assert_eq(report.destinations()[0].written(), 1L)
+}

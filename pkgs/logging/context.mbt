@@ -16,19 +16,17 @@ impl Logger for WithProperties with fn enabled_for(self, category, level) {
 
 ///|
 impl Logger for WithProperties with fn log(self, event) {
-  if self.inner.enabled_for(event.category, event.level) {
-    if self.entries.is_empty() {
-      self.inner.log(event)
-    } else {
-      let combined : Array[(String, Json)] = []
-      for entry in self.entries {
-        combined.push((entry.0, copy_json(entry.1)))
-      }
-      for entry in event.context_props {
-        combined.push(entry)
-      }
-      self.inner.log({ ..event, context_props: combined, })
+  if self.entries.is_empty() {
+    self.inner.log(event)
+  } else {
+    let combined : Array[(String, Json)] = []
+    for entry in self.entries {
+      combined.push((entry.0, copy_json(entry.1)))
     }
+    for entry in event.context_props {
+      combined.push(entry)
+    }
+    self.inner.log({ ..event, context_props: combined, })
   }
 }
 

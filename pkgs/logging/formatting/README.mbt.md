@@ -209,7 +209,7 @@ order:
 | `category` | The category, or `null` |
 | `messageTemplate` | The template as the caller wrote it |
 | `message` | The message text |
-| `properties` | An array of `{"name": ..., "value": ...}` objects, in hole order |
+| `properties` | An array of `{"name": ..., "value": ...}` objects: outer-to-inner context properties followed by template-bound properties in hole order |
 | `error` | The `Show` text of the error, or `null` |
 
 The properties are an array, not an object keyed by name, so a repeated name

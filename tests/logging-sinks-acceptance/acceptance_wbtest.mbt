@@ -1206,23 +1206,47 @@ async test "context enrichment reaches opt-in console, text, and JSONL v2 across
 }
 
 ///|
-async test "config-driven host keeps --help and invalid logging config side-effect-free" {
+async test "config-driven host keeps --help, malformed file, and invalid logging config side-effect-free" {
   for child in completion_children() {
     let help_dir = temp_dir("configured-help")
     defer @fs.rmdir(help_dir, recursive=true)
+    @fs.write_file(help_dir + "/acme.toml", "not valid toml = [[\n")
     let help_run = run_child(child, "configured-help", help_dir, [])
     let help_label = child.label() + " help\n" + help_run.out + help_run.err
     assert_eq(help_run.code, 0, msg=help_label)
     assert_true(help_run.out.contains("--log-level"), msg=help_label)
-    assert_eq(names(help_dir), [], msg=help_label)
+    assert_eq(names(help_dir), ["acme.toml"], msg=help_label)
+
+    let malformed_dir = temp_dir("configured-malformed")
+    defer @fs.rmdir(malformed_dir, recursive=true)
+    @fs.write_file(malformed_dir + "/acme.toml", "not valid toml = [[\n")
+    let malformed_run = run_child(child, "configured-bad", malformed_dir, [])
+    let malformed_label = child.label() +
+      " malformed\n" +
+      malformed_run.out +
+      malformed_run.err
+    assert_eq(malformed_run.code, 2, msg=malformed_label)
+    assert_true(malformed_run.err.contains("acme.toml"), msg=malformed_label)
+    assert_eq(names(malformed_dir), ["acme.toml"], msg=malformed_label)
 
     let bad_dir = temp_dir("configured-bad")
     defer @fs.rmdir(bad_dir, recursive=true)
+    @fs.write_file(
+      bad_dir + "/acme.toml",
+      (
+        #|[logging.console]
+        #|colour = "always"
+        #|
+        #|[logging.files.main]
+        #|directory = "logs"
+        #|
+      ),
+    )
     let bad_run = run_child(child, "configured-bad", bad_dir, [])
     let bad_label = child.label() + " bad\n" + bad_run.out + bad_run.err
-    assert_eq(bad_run.code, 1, msg=bad_label)
+    assert_eq(bad_run.code, 2, msg=bad_label)
     assert_true(bad_run.err.contains("logging.console.colour"), msg=bad_label)
-    assert_eq(names(bad_dir), [], msg=bad_label)
+    assert_eq(names(bad_dir), ["acme.toml"], msg=bad_label)
   }
 }
 
@@ -1231,6 +1255,24 @@ async test "config-driven host applies CLI --log-level override and drains JSONL
   for child in completion_children() {
     let dir = temp_dir("configured-cli")
     defer @fs.rmdir(dir, recursive=true)
+    @fs.write_file(
+      dir + "/acme.toml",
+      (
+        #|[logging]
+        #|level = "Warning"
+        #|include_context = true
+        #|
+        #|[logging.console]
+        #|color = "never"
+        #|
+        #|[logging.files.main]
+        #|directory = "logs"
+        #|format = "jsonl"
+        #|json_properties = "named_object"
+        #|rolling = "daily"
+        #|
+      ),
+    )
     let ran = run_child(child, "configured-cli", dir, [])
     let label = child.label() + "\n" + ran.out + ran.err
     assert_eq(ran.code, 0, msg=label)
@@ -1256,23 +1298,37 @@ async test "config-driven host applies CLI --log-level override and drains JSONL
 }
 
 ///|
-async test "config-driven host preserves early signal exit code, drain, and completion" {
+async test "config-driven host preserves running signal exit code, early hosted close, and completion" {
   for child in completion_children() {
     let dir = temp_dir("configured-signal")
     defer @fs.rmdir(dir, recursive=true)
+    @fs.write_file(
+      dir + "/acme.toml",
+      (
+        #|[logging]
+        #|level = "Information"
+        #|
+        #|[logging.console]
+        #|enabled = false
+        #|
+        #|[logging.files.main]
+        #|directory = "logs"
+        #|rolling = "daily"
+        #|
+      ),
+    )
     let ran = run_child(child, "configured-signal", dir, [])
     let label = child.label() + "\n" + ran.out + ran.err
     assert_eq(ran.code, 130, msg=label)
     assert_eq(
       ran.out.trim().to_owned(),
-      "{\"reason\":\"signal\",\"exit_code\":130}",
+      "{\"reason\":\"signal\",\"exit_code\":130,\"hooks\":2,\"commands\":1,\"closed\":true}",
       msg=label,
     )
     let logs_dir = dir + "/logs"
-    assert_true(
-      read_files(logs_dir, "main-", ".log").contains("factory.configured"),
-      msg=label,
-    )
+    let file_text = read_files(logs_dir, "main-", ".log")
+    assert_true(file_text.contains("factory.configured"), msg=label)
+    assert_true(file_text.contains("command.running"), msg=label)
     assert_no_marker(names(logs_dir), label)
   }
 }

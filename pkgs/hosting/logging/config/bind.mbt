@@ -30,21 +30,63 @@ fn expect_table(
 }
 
 ///|
+priv enum UnknownPolicy {
+  AllowAll
+  RejectUnless(Array[Array[String]])
+}
+
+///|
+fn parse_unknown_policy(
+  unknown : @lander_config.UnknownKeys,
+) -> UnknownPolicy raise @lander_config.ConfigError {
+  match unknown {
+    Allow => AllowAll
+    Reject => RejectUnless([])
+    RejectExcept(paths) => {
+      let parsed = []
+      for text in paths {
+        parsed.push(@lander_config.KeyPath::parse(text).names())
+      }
+      RejectUnless(parsed)
+    }
+  }
+}
+
+///|
+fn path_starts_with(path : Array[String], prefix : Array[String]) -> Bool {
+  guard path.length() >= prefix.length() else { return false }
+  for i, part in prefix {
+    if path[i] != part {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn check_unknown_keys(
   node : @lander_config.ConfigNode,
+  prefix : Array[String],
   allowed : Array[String],
-  unknown : @lander_config.UnknownKeys,
+  policy : UnknownPolicy,
 ) -> Unit raise @lander_config.ConfigError {
-  guard !(unknown is Allow) else { return }
-  let exceptions = match unknown {
-    RejectExcept(names) => names
-    _ => []
-  }
+  guard policy is RejectUnless(exceptions) else { return }
   for entry in node.children() {
     let name = entry.0
-    if !allowed.contains(name) && !exceptions.contains(name) {
-      entry.1.fail("unknown key \{name.escape()}")
+    if allowed.contains(name) {
+      continue
     }
+    let child_rel = [..prefix, name]
+    if exceptions.iter().any(exc => path_starts_with(child_rel, exc)) {
+      continue
+    }
+    if exceptions.iter().any(exc => path_starts_with(exc, child_rel)) &&
+      entry.1.value() is Some(val) &&
+      val.type_name() == "struct" {
+      check_unknown_keys(entry.1, child_rel, [], policy)
+      continue
+    }
+    entry.1.fail("unknown key \{name.escape()}")
   }
 }
 
@@ -148,14 +190,21 @@ fn decode_json_properties(
 }
 
 ///|
+priv enum RollingKind {
+  DailyOnly
+  SizeOnly
+  DailyAndSizeBoth
+}
+
+///|
 fn decode_rolling_kind(
   node : @lander_config.ConfigNode,
-) -> String raise @lander_config.ConfigError {
+) -> RollingKind raise @lander_config.ConfigError {
   let raw : String = @lander_config.FromConfig::from_config(node)
   match normalize_token(raw) {
-    "daily" => "daily"
-    "size" => "size"
-    "daily_and_size" | "dailyandsize" => "daily_and_size"
+    "daily" => DailyOnly
+    "size" => SizeOnly
+    "daily_and_size" | "dailyandsize" => DailyAndSizeBoth
     _ =>
       node.fail(
         "invalid rolling policy \{raw.escape()}: expected daily, size, or daily_and_size",
@@ -212,7 +261,17 @@ fn decode_log_directory(
   let raw : String = @lander_config.FromConfig::from_config(node)
   let absolute = match
     (Some(@lander_core.AbsolutePath::parse(raw)) catch { _ => None }) {
-    Some(abs) => abs
+    Some(abs) =>
+      match
+        (Some(@lander_config.FileTreePath::from_absolute(abs)) catch {
+          _ => None
+        }) {
+        Some(tree) =>
+          @lander_core.AbsolutePath::parse(tree.to_string()) catch {
+            _ => abs
+          }
+        None => abs
+      }
     None => {
       let base_tree = @lander_config.FileTreePath::from_absolute(base_dir) catch {
         error => node.fail(error.message())
@@ -258,15 +317,16 @@ fn decode_console(
   node : @lander_config.ConfigNode,
   session_default : @logging.LevelFilter,
   default_include_context : Bool,
-  unknown : @lander_config.UnknownKeys,
+  policy : UnknownPolicy,
 ) -> @sinks.ConsoleSink? raise @lander_config.ConfigError {
   expect_table(node)
   check_unknown_keys(
     node,
+    ["console"],
     [
       "enabled", "stream", "level", "categories", "color", "theme", "include_context",
     ],
-    unknown,
+    policy,
   )
   let enabled_node = node.child("enabled")
   let enabled = if enabled_node.value() is Some(_) {
@@ -312,16 +372,17 @@ fn decode_file_sink(
   base_dir : @lander_core.AbsolutePath,
   session_default : @logging.LevelFilter,
   default_include_context : Bool,
-  unknown : @lander_config.UnknownKeys,
+  policy : UnknownPolicy,
 ) -> @sinks.FileSink? raise @lander_config.ConfigError {
   expect_table(node)
   check_unknown_keys(
     node,
+    ["files", name],
     [
       "enabled", "directory", "stem", "format", "json_properties", "rolling", "max_bytes",
       "retain_files", "level", "categories", "include_context",
     ],
-    unknown,
+    policy,
   )
   let enabled_node = node.child("enabled")
   let enabled = if enabled_node.value() is Some(_) {
@@ -365,9 +426,9 @@ fn decode_file_sink(
   let rolling_node = node.child("rolling")
   let policy : @rolling.RollingPolicy = if rolling_node.value() is Some(_) {
     match decode_rolling_kind(rolling_node) {
-      "daily" => Daily
-      "size" => Size(byte_limit)
-      _ => DailyAndSize(byte_limit)
+      DailyOnly => Daily
+      SizeOnly => Size(byte_limit)
+      DailyAndSizeBoth => DailyAndSize(byte_limit)
     }
   } else {
     DailyAndSize(byte_limit)
@@ -438,15 +499,20 @@ pub fn bind_session_settings(
     None => @sinks.SessionSettings::standard()
   }
   let node = section_node(config, key)
+  let unknown_policy = parse_unknown_policy(unknown)
   guard node.value() is Some(_) else { return base_settings }
   expect_table(node)
   check_unknown_keys(
     node,
+    [],
     ["level", "include_context", "categories", "console", "files", "queue"],
-    unknown,
+    unknown_policy,
   )
 
   let level_node = node.child("level")
+  let categories_node = node.child("categories")
+  let has_filter_config = level_node.value() is Some(_) ||
+    categories_node.value() is Some(_)
   let session_default = if level_node.value() is Some(_) {
     decode_level_filter(level_node)
   } else {
@@ -456,7 +522,7 @@ pub fn bind_session_settings(
   for entry in base_settings.filter().rules() {
     session_filter = session_filter.with_rule(entry.0, entry.1)
   }
-  session_filter = decode_categories(node.child("categories"), session_filter)
+  session_filter = decode_categories(categories_node, session_filter)
 
   let ctx_node = node.child("include_context")
   let default_include_context = if ctx_node.value() is Some(_) {
@@ -468,7 +534,7 @@ pub fn bind_session_settings(
   let console_node = node.child("console")
   let console = if console_node.value() is Some(_) {
     decode_console(
-      console_node, session_default, default_include_context, unknown,
+      console_node, session_default, default_include_context, unknown_policy,
     )
   } else {
     match base_settings.console() {
@@ -507,7 +573,7 @@ pub fn bind_session_settings(
           base_dir,
           session_default,
           default_include_context,
-          unknown,
+          unknown_policy,
         )
         is Some(file_sink) {
         for existing in files {
@@ -532,13 +598,15 @@ pub fn bind_session_settings(
   let mut record_limit = base_settings.record_limit()
   let mut drain_limit = base_settings.drain_limit()
   let queue_node = node.child("queue")
-  let mut record_limit_blame = node
+  let mut max_bytes_blame : @lander_config.ConfigNode? = None
+  let mut max_record_blame : @lander_config.ConfigNode? = None
   if queue_node.value() is Some(_) {
     expect_table(queue_node)
     check_unknown_keys(
       queue_node,
+      ["queue"],
       ["max_events", "max_bytes", "max_record_bytes", "drain_limit"],
-      unknown,
+      unknown_policy,
     )
     let max_events_node = queue_node.child("max_events")
     if max_events_node.value() is Some(_) {
@@ -549,6 +617,7 @@ pub fn bind_session_settings(
     }
     let max_bytes_node = queue_node.child("max_bytes")
     if max_bytes_node.value() is Some(_) {
+      max_bytes_blame = Some(max_bytes_node)
       let raw : Int64 = @lander_config.FromConfig::from_config(max_bytes_node)
       byte_limit = @sinks.QueueByteLimit::bytes(raw) catch {
         error => max_bytes_node.fail(error.message())
@@ -556,7 +625,7 @@ pub fn bind_session_settings(
     }
     let max_record_node = queue_node.child("max_record_bytes")
     if max_record_node.value() is Some(_) {
-      record_limit_blame = max_record_node
+      max_record_blame = Some(max_record_node)
       let raw : Int64 = @lander_config.FromConfig::from_config(max_record_node)
       record_limit = @sinks.RecordByteLimit::bytes(raw) catch {
         error => max_record_node.fail(error.message())
@@ -568,18 +637,35 @@ pub fn bind_session_settings(
     }
   }
 
+  let effective_switch = if has_filter_config {
+    None
+  } else {
+    base_settings.filter_switch()
+  }
   @sinks.SessionSettings::new(
     console?,
     files~,
     filter=session_filter,
-    filter_switch?=base_settings.filter_switch(),
+    filter_switch?=effective_switch,
     event_limit~,
     byte_limit~,
     record_limit~,
     drain_limit~,
   ) catch {
     RecordLimitAboveQueueLimit(..) as error =>
-      record_limit_blame.fail(error.message())
+      match (max_record_blame, max_bytes_blame) {
+        (Some(rec), Some(buf)) =>
+          raise Decode(failure={
+            at: [
+              { path: rec.path(), blame: rec.blame(), },
+              { path: buf.path(), blame: buf.blame(), },
+            ],
+            detail: error.message(),
+          })
+        (Some(rec), None) => rec.fail(error.message())
+        (None, Some(buf)) => buf.fail(error.message())
+        (None, None) => node.fail(error.message())
+      }
     error => node.fail(error.message())
   }
 }

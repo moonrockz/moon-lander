@@ -132,7 +132,7 @@ fn write_optional(out : StringBuilder, text : String?) -> Unit {
 /// | `category` | The category, or `null` |
 /// | `messageTemplate` | The template as the caller wrote it |
 /// | `message` | The message text |
-/// | `properties` | An array of `{"name": ..., "value": ...}` objects in hole order, with each repeated name and the original JSON value |
+/// | `properties` | An array of `{"name": ..., "value": ...}` objects: outer-to-inner context properties followed by template-bound properties in hole order, with each repeated name and original JSON value |
 /// | `error` | The `Show` text of the error, or `null` |
 ///
 /// Control characters in strings are JSON escapes, for example `\n` and

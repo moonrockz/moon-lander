@@ -159,3 +159,34 @@ test "console and text formatting omit context by default and render escaped con
   assert_true(literate_console.has_suffix("\u{1b}[0m\n"))
   assert_eq(strip_ansi(literate_console), plain_console)
 }
+
+///|
+test "context block stays on first event line and escapes LF in context values" {
+  let memory = @logging.MemoryLogger::new()
+  let logger = memory
+    |> @logging.with_property("Note", "first\nsecond")
+    |> @logging.with_property("RequestId", "req-7")
+  logger.info("Line 1\nLine 2", [])
+  let record = @formatting.LogRecord::capture(
+    memory.events()[0],
+    @formatting.LogTimestamp::from_epoch_millis(1793110987024L),
+  )
+  let plain = @formatting.format_console_with(
+    record,
+    Plain,
+    include_context=true,
+  )
+  assert_eq(
+    plain, "[14:23:07.024Z INF] Line 1 {Note=first\\x0asecond RequestId=req-7}\n    Line 2\n",
+  )
+  let literate = @formatting.format_console_with(
+    record,
+    Literate,
+    include_context=true,
+  )
+  assert_eq(strip_ansi(literate), plain)
+  let text = @formatting.format_text_with(record, include_context=true)
+  assert_eq(
+    text, "2026-10-27T14:23:07.024Z [INF] Line 1 {Note=first\\x0asecond RequestId=req-7}\n    Line 2\n",
+  )
+}

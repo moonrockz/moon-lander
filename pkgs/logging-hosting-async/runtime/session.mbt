@@ -180,12 +180,11 @@ fn Core::receive(self : Core, event : @logging.LogEvent) -> Unit {
   }
   let level = event.level
   let category = event.category
-  guard self.sinks.iter().any(sink => sink.takes(category, level)) else {
-    return
-  }
+  let selected = self.sinks.map(sink => sink.takes(category, level))
+  guard selected.iter().any(flag => flag) else { return }
   let record = @formatting.LogRecord::capture(event, (self.clock)())
-  let payloads = self.sinks.map(sink => {
-    if sink.takes(category, level) {
+  let payloads = self.sinks.mapi((index, sink) => {
+    if selected[index] {
       Some((sink.render)(record))
     } else {
       None

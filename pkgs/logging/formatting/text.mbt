@@ -156,38 +156,117 @@ fn render_context_value(value : Json) -> String {
 }
 
 ///|
-/// Write the category and the message of `record`, optional context properties,
-/// then each line of its error text, then the final LF.
+/// Escape unsafe controls AND line breaks (`\n`) so context keys and values
+/// always stay on the first event line.
+fn escape_context_text(text : String) -> String {
+  let escaped = escape_controls(text)
+  guard escaped.contains_char('\n') else { return escaped }
+  let out = StringBuilder()
+  for char in escaped {
+    if char == '\n' {
+      out.write_string("\\x0a")
+    } else {
+      out.write_char(char)
+    }
+  }
+  out.to_string()
+}
+
+///|
+/// Write the context block `{Key=Value ...}` on the current line.
+fn Painter::context_block(
+  self : Painter,
+  context : Array[(String, Json)],
+) -> Unit {
+  guard !context.is_empty() else { return }
+  self.plain(" ")
+  self.span(META_STYLE, "{")
+  for index, entry in context {
+    if index > 0 {
+      self.plain(" ")
+    }
+    self.span(META_STYLE, escape_context_text(entry.0) + "=")
+    self.span(
+      value_style(entry.1),
+      escape_context_text(render_context_value(entry.1)),
+    )
+  }
+  self.span(META_STYLE, "}")
+}
+
+///|
+/// Write `text`, emitting `context` (when non-empty and not yet emitted) right
+/// before the first LF so context always stays on the event header line.
+fn Painter::span_with_header_context(
+  self : Painter,
+  style : String,
+  text : String,
+  context : Array[(String, Json)],
+  context_emitted : Ref[Bool],
+) -> Unit {
+  let mut first = true
+  for piece in text.split("\n") {
+    if !first {
+      if !context_emitted.val && !context.is_empty() {
+        self.context_block(context)
+        context_emitted.val = true
+      }
+      self.out.write_char('\n')
+      self.out.write_string(INDENT)
+    }
+    first = false
+    if piece.is_empty() {
+      continue
+    }
+    if self.styled {
+      self.out.write_string(style)
+    }
+    self.out.write_view(piece)
+    if self.styled {
+      self.out.write_string(RESET)
+    }
+  }
+}
+
+///|
+/// Write the category and the message of `record`, optional context properties
+/// on the first event line, then each line of its error text, then the final LF.
 fn Painter::body(
   self : Painter,
   record : LogRecord,
   include_context : Bool,
 ) -> Unit {
+  let context = if include_context { record.context } else { [] }
+  let context_emitted = Ref(false)
   if record.category is Some(category) {
-    self.span(META_STYLE, escape_controls(category) + ":")
+    self.span_with_header_context(
+      META_STYLE,
+      escape_controls(category) + ":",
+      context,
+      context_emitted,
+    )
     self.plain(" ")
   }
   for segment in record.segments {
     match segment {
-      Text(text) => self.span(LITERAL_STYLE, escape_controls(text))
+      Text(text) =>
+        self.span_with_header_context(
+          LITERAL_STYLE,
+          escape_controls(text),
+          context,
+          context_emitted,
+        )
       Value(value~, ..) =>
-        self.span(value_style(value), escape_controls(segment.text()))
+        self.span_with_header_context(
+          value_style(value),
+          escape_controls(segment.text()),
+          context,
+          context_emitted,
+        )
     }
   }
-  if include_context && !record.context.is_empty() {
-    self.plain(" ")
-    self.span(META_STYLE, "{")
-    for index, entry in record.context {
-      if index > 0 {
-        self.plain(" ")
-      }
-      self.span(META_STYLE, escape_controls(entry.0) + "=")
-      self.span(
-        value_style(entry.1),
-        escape_controls(render_context_value(entry.1)),
-      )
-    }
-    self.span(META_STYLE, "}")
+  if !context_emitted.val && !context.is_empty() {
+    self.context_block(context)
   }
   if record.error_text is Some(error) {
     self.plain("\n" + INDENT)

@@ -110,3 +110,36 @@ test "enrichment wrappers forward enabled_for and short-circuit when disabled" {
   build.debug("Accepted", [])
   assert_eq(counter.log_calls, 1)
 }
+
+///|
+struct EnabledOnlyLogger {
+  events : Array[@logging.LogEvent]
+}
+
+///|
+impl @logging.Logger for EnabledOnlyLogger with fn enabled(_self, level) {
+  level >= Information
+}
+
+///|
+impl @logging.Logger for EnabledOnlyLogger with fn enabled_for(
+  _self,
+  _category,
+  _level,
+) {
+  false
+}
+
+///|
+impl @logging.Logger for EnabledOnlyLogger with fn log(self, event) {
+  self.events.push(event)
+}
+
+///|
+test "with_property remains transparent on log without adding extra filtering" {
+  let backend = EnabledOnlyLogger::{ events: [], }
+  let logger = @logging.with_property(backend, "RequestId", "req-1")
+  logger.info("Accepted via enabled", [])
+  assert_eq(backend.events.length(), 1)
+  assert_eq(backend.events[0].context(), [("RequestId", "req-1")])
+}

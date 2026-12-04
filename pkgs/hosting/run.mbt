@@ -154,10 +154,19 @@ pub async fn[S, X] run_with_setup(
     }
   }
   let build_ctx = build_context_of(inputs, config)
+  let started = Ref(false)
+  let recorded : Ref[RunOutcome?] = Ref(None)
   let proceed = async fn(
     make_services : () -> S raise,
     writer : ReportWriter?,
   ) -> RunOutcome {
+    if started.val {
+      match recorded.val {
+        Some(existing) => return existing
+        None => return with_signal(requested_outcome(), signals)
+      }
+    }
+    started.val = true
     let result = match (Ok(make_services()) catch { err => Err(err) }) {
       Ok(services) => {
         let configured = configured_run_of(
@@ -175,15 +184,52 @@ pub async fn[S, X] run_with_setup(
       Err(err) => with_signal(outcome(err), signals)
     }
     report_outcome_failures(shell.name, shell.report, writer, result)
+    recorded.val = Some(result)
     result
   }
   let (result, extra) = setup(build_ctx, proceed) catch {
-    StopRequested => return (with_signal(requested_outcome(), signals), None)
-    err => {
-      let result = with_signal(outcome(err), signals)
-      report_outcome_failures(shell.name, shell.report, None, result)
-      return (result, None)
-    }
+    StopRequested =>
+      match recorded.val {
+        Some(existing) => return (with_signal(existing, signals), None)
+        None => return (with_signal(requested_outcome(), signals), None)
+      }
+    err =>
+      match recorded.val {
+        Some(existing) => {
+          let failures = [..existing.failures, err]
+          let combined_signal = match existing.signal {
+            Some(kind) => Some(kind)
+            None =>
+              match signals {
+                Some(probe) =>
+                  match (probe.request)() {
+                    Some(Signal(kind)) => Some(kind)
+                    _ => None
+                  }
+                None => None
+              }
+          }
+          let merged : RunOutcome = {
+            ..existing,
+            signal: combined_signal,
+            failures,
+            exit_code: select_exit_code(
+              combined_signal,
+              failures,
+              existing.timed_out,
+              existing.requested_code,
+            ),
+          }
+          let cleanup_only : RunOutcome = { ..merged, failures: [err], }
+          report_outcome_failures(shell.name, shell.report, None, cleanup_only)
+          return (merged, None)
+        }
+        None => {
+          let result = with_signal(outcome(err), signals)
+          report_outcome_failures(shell.name, shell.report, None, result)
+          return (result, None)
+        }
+      }
   }
   (result, Some(extra))
 }

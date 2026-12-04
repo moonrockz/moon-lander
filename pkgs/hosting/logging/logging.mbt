@@ -47,12 +47,12 @@ fn report_through(
   settings : @sinks.SessionSettings,
   status : () -> @sinks.SessionReport,
 ) -> @hosting.ReportWriter {
-  let console = reports_on_console(settings)
   async fn(line) {
     let before = status().accepted()
+    let on_stderr = reports_on_console(settings)
     logger.error("{Failure}", [Json::string(line)])
     let after = status()
-    if !(console && after.accepted() > before && console_healthy(after)) {
+    if !(on_stderr && after.accepted() > before && console_healthy(after)) {
       diagnostic(line)
     }
   }

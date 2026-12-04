@@ -282,3 +282,182 @@ test "unknown keys, invalid stems, record/queue limits, and duplicate file sets 
   }
   assert_eq(dup_fail.at[0].path.to_string(), "logging.files.b")
 }
+
+///|
+test "configured level overrides a default FilterSwitch without mutating caller handle" {
+  let switch = @logging.FilterSwitch::new(
+    initial=@logging.FilterRules::from_level(Debug),
+  )
+  let defaults = @sinks.SessionSettings::new(
+    console=@sinks.ConsoleSink::new(),
+    filter_switch=switch,
+  )
+  let cfg = config_from_toml(
+    (
+      #|[logging]
+      #|level = "Off"
+    ),
+  )
+  let settings = @logging_config.bind_session_settings(
+    cfg,
+    base_dir=posix_base(),
+    defaults~,
+  )
+  assert_false(settings.console_allows(None, Debug))
+  assert_false(settings.console_allows(None, Critical))
+  assert_true(settings.filter_switch() is None)
+  // Caller's switch handle stays untouched
+  assert_true(switch.allows(None, Debug))
+}
+
+///|
+test "equivalent relative and non-normalized absolute directories are caught as duplicates" {
+  let base = posix_base()
+  let cfg = config_from_toml(
+    (
+      #|[logging.files.a]
+      #|directory = "logs"
+      #|stem = "shared"
+      #|
+      #|[logging.files.b]
+      #|directory = "/srv/acme/./logs/"
+      #|stem = "shared"
+    ),
+  )
+  guard bind_error(() => {
+      @logging_config.bind_session_settings(cfg, base_dir=base)
+    })
+    is Some(Decode(failure~)) else {
+    fail("expected duplicate file set failure")
+  }
+  assert_eq(failure.at[0].path.to_string(), "logging.files.b")
+}
+
+///|
+test "RejectExcept matches section-relative key paths only" {
+  let base = posix_base()
+  let console_typo = config_from_toml(
+    (
+      #|[logging.console]
+      #|colour = "always"
+    ),
+  )
+  // Section-relative path allows logging.console.colour
+  ignore(
+    @logging_config.bind_session_settings(
+      console_typo,
+      base_dir=base,
+      unknown=RejectExcept(["console.colour"]),
+    ),
+  )
+  // Bare field name does NOT permit nested console.colour
+  guard bind_error(() => {
+      @logging_config.bind_session_settings(
+        console_typo,
+        base_dir=base,
+        unknown=RejectExcept(["colour"]),
+      )
+    })
+    is Some(Decode(failure~)) else {
+    fail("expected nested colour to be rejected")
+  }
+  assert_eq(failure.at[0].path.to_string(), "logging.console.colour")
+
+  // Allowing console.colour does NOT allow queue.colour
+  let queue_typo = config_from_toml(
+    (
+      #|[logging.queue]
+      #|colour = "always"
+    ),
+  )
+  guard bind_error(() => {
+      @logging_config.bind_session_settings(
+        queue_typo,
+        base_dir=base,
+        unknown=RejectExcept(["console.colour"]),
+      )
+    })
+    is Some(Decode(failure=q_fail)) else {
+    fail("expected queue.colour to be rejected")
+  }
+  assert_eq(q_fail.at[0].path.to_string(), "logging.queue.colour")
+}
+
+///|
+test "cross-field queue limit error blames only configured key or both keys" {
+  let base = posix_base()
+  // Only max_bytes configured below default 1 MiB record limit
+  let only_queue = config_from_toml(
+    (
+      #|[logging.queue]
+      #|max_bytes = 100
+    ),
+  )
+  guard bind_error(() => {
+      @logging_config.bind_session_settings(only_queue, base_dir=base)
+    })
+    is Some(Decode(failure=q_fail)) else {
+    fail("expected decode error blaming max_bytes")
+  }
+  assert_eq(q_fail.at.length(), 1)
+  assert_eq(q_fail.at[0].path.to_string(), "logging.queue.max_bytes")
+
+  // Both configured: blames both paths
+  let both = config_from_toml(
+    (
+      #|[logging.queue]
+      #|max_bytes = 100
+      #|max_record_bytes = 200
+    ),
+  )
+  guard bind_error(() => {
+      @logging_config.bind_session_settings(both, base_dir=base)
+    })
+    is Some(Decode(failure=both_fail)) else {
+    fail("expected decode error blaming both queue fields")
+  }
+  assert_eq(both_fail.at.length(), 2)
+  assert_eq(both_fail.at[0].path.to_string(), "logging.queue.max_record_bytes")
+  assert_eq(both_fail.at[1].path.to_string(), "logging.queue.max_bytes")
+}
+
+///|
+test "environment source overlays base file with Environment origin" {
+  let base_val = @lander_config.parse_file(
+    [@toml.format()],
+    "base.toml",
+    (
+      #|[logging]
+      #|level = "Information"
+      #|
+      #|[logging.files.main]
+      #|directory = "logs"
+      #|level = "Debug"
+    ),
+  )
+  let env_vars : Map[String, String] = Map([
+    ("ACME_LOGGING__LEVEL", "Warning"),
+    ("ACME_LOGGING__FILES__MAIN__LEVEL", "Error"),
+  ])
+  let cfg = @lander_config.build([
+    @lander_config.ConfigSource::parsed_file(
+      "base.toml",
+      base_val,
+      priority=100,
+    ),
+    @lander_config.ConfigSource::env(
+      prefix="ACME",
+      selection=Explicit(env_vars),
+      priority=600,
+    ),
+  ])
+  let origins = cfg.origins(@lander_config.KeyPath::parse("logging.level"))
+  assert_true(origins.iter().any(origin => origin.kind is Environment))
+  let settings = @logging_config.bind_session_settings(
+    cfg,
+    base_dir=posix_base(),
+  )
+  assert_false(settings.console_allows(None, Information))
+  assert_true(settings.console_allows(None, Warning))
+  assert_eq(settings.files()[0].minimum(), Error)
+}

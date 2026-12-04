@@ -78,3 +78,22 @@ async test "TEST-1: a script shares its clock with a scope" {
   })
   assert_eq(result, Some("a: no reply"))
 }
+
+///|
+async test "TEST-1: an advance after the end of the receive does not move a shared clock" {
+  let clock = @actors.TestClock::new()
+  let log = []
+  @actors.scope(clock~, scope => {
+    let notes = scope.start((), (_, text) => {
+      log.push(text)
+      @actors.Continue(())
+    })
+    ignore(scope.send_after(notes.to_ref().to_subject(), secs(60), "due"))
+    let result = @actors.receive()
+      |> @actors.run_script([Deliver("done"), Advance(secs(60))], clock~)
+    assert_eq(result, Some("done"))
+    assert_eq(log, [])
+    clock.advance(secs(60))
+  })
+  assert_eq(log, ["due"])
+}

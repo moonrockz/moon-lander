@@ -42,3 +42,29 @@ async test "CLK-2: ended and cancelled waits leave no entry in the test clock" {
   })
   assert_eq(clock.waits.length(), 0)
 }
+
+///|
+async test "SEND-1: ended timers leave no exit hook and no wait" {
+  let clock = TestClock::new()
+  scope(clock~, scope => {
+    let worker = scope.start((), (_, _ : Int32) => Continue(()))
+    let subject = worker.to_ref().to_subject()
+    let second = @lander_core.TimeLimit::seconds(1)
+    for number in 0..<50 {
+      ignore(scope.send_after(subject, second, number))
+      ignore(scope.send_after(subject, second, number).cancel())
+    }
+    assert_eq(scope.exits.length(), 100)
+    clock.advance(second)
+    assert_eq(scope.exits.length(), 0)
+    assert_eq(clock.waits.length(), 0)
+    // Scope exit ends these two.
+    ignore(scope.send_after(subject, second, 1))
+    ignore(
+      scope.send_repeated(subject, @policy.Schedule::fixed_delay(second), 2),
+    )
+    clock.settle()
+    assert_eq(clock.waits.length(), 2)
+  })
+  assert_eq(clock.waits.length(), 0)
+}

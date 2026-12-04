@@ -105,6 +105,9 @@ svg { max-width: 100%; height: auto; }
 <h3 id="send-1">SEND-1. Scope-owned scheduled send (Call; Owner: admitted messages stay, 2026-10-29)</h3>
 <p><code>scope.send_after(target, delay, message)</code> sends one message to a <code>Subject[M]</code> or <code>ActorRef[M]</code> after a <code>TimeLimit</code> and returns a <code>Timer</code>. <code>Timer::cancel()</code> returns <code>Stopped</code> when the message was not sent, or <code>AlreadyFired</code> when it was admitted; an admitted message stays queued, as the admission rules of <code>add-typed-actors</code> require. The scope cancels its timers before it cancels its actors, and an escaped scope rejects new timers with the typed closed-scope error.</p>
 
+<p><strong>Result (task 3.1, 2026-12-04).</strong> The target is a <code>Subject[M]</code> only, the same as for <code>Scope::subscribe</code>. MoonBit has no overloads, and a trait cannot have the message type as a parameter, so one function cannot take both types. An actor reference uses <code>to_subject()</code>. For an actor, the outcome of <code>cancel</code> is exact, also while the timer waits for space. For a queue or a custom destination, a waiting send that is in progress can still complete after <code>Stopped</code>, because the runtime does not control its admission. An error of a custom send function, other than a closed destination, fails the scope of the timer.</p>
+<p>The tests of the timer showed an error in <code>add-typed-actors</code>: free space could wake a producer that was cancelled before it ran, and it then admitted its message. The actors spec forbids that ("Admission outcomes and cancellation"). A separate commit corrects it.</p>
+
 <h3 id="sched-2">SCHED-2. Pure schedule values (Owner: these forms and the default, 2026-10-29)</h3>
 <p><code>Schedule</code> is an opaque, immutable value in the portable root, so it builds and tests on all four targets. It has these constructors and limits:</p>
 <table>

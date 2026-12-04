@@ -124,6 +124,15 @@ pub enum ActorStatus {
 }
 pub fn ActorStatus::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) enum CancelOutcome {
+  Stopped
+  AlreadyFired
+}
+pub fn CancelOutcome::equal(Self, Self) -> Bool
+pub fn CancelOutcome::not_equal(Self, Self) -> Bool
+pub fn CancelOutcome::to_repr(Self) -> @debug.Repr
+
 pub struct Directory[M] {
   // private fields
 }
@@ -225,6 +234,8 @@ pub struct Scope {
 }
 pub fn[S] Scope::create(Self, S, mailbox? : @moon-lander-actors.MailboxPolicy, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit) -> ServiceRef[S] raise ActorError
 pub fn[Req, Res] Scope::respond(Self, async (Req) -> Res, mailbox? : @moon-lander-actors.MailboxPolicy, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit, payload? : @moon-lander-actors.PayloadPolicy[Req]) -> RequestActor[Req, Res] raise ActorError
+pub fn[M] Scope::send_after(Self, Subject[M], @moon-lander-core.TimeLimit, M) -> Timer raise ActorError
+pub fn[M] Scope::send_repeated(Self, Subject[M], @moon-lander-actors.Schedule, M) -> Timer raise ActorError
 pub fn[M, R] Scope::spawn(Self, (ActorContext[M]) -> Receive[M, R] raise, mailbox? : @moon-lander-actors.MailboxPolicy, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit, name? : @moon-lander-actors.ActorName, payload? : @moon-lander-actors.PayloadPolicy[M]) -> Actor[M, R] raise ActorError
 pub fn[S, M] Scope::start(Self, S, async (S, M) -> Next[S], mailbox? : @moon-lander-actors.MailboxPolicy, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit, name? : @moon-lander-actors.ActorName, payload? : @moon-lander-actors.PayloadPolicy[M]) -> Actor[M, Unit] raise ActorError
 pub async fn[S, M] Scope::start_with(Self, async (Setup) -> S, async (S, M) -> Next[S], mailbox? : @moon-lander-actors.MailboxPolicy, cleanup_limit? : @moon-lander-core.TimeLimit, name? : @moon-lander-actors.ActorName, payload? : @moon-lander-actors.PayloadPolicy[M]) -> Actor[M, Unit]
@@ -302,6 +313,11 @@ pub struct TestRun[M, R] {
 pub fn[M, R] TestRun::outcome(Self[M, R]) -> TestOutcome[R]
 pub fn[M, R] TestRun::remaining(Self[M, R]) -> Array[M]
 pub fn[M, R] TestRun::result(Self[M, R]) -> R?
+
+pub struct Timer {
+  // private fields
+}
+pub fn Timer::cancel(Self) -> CancelOutcome
 
 pub struct Topic[M] {
   // private fields

@@ -603,6 +603,92 @@ the risky actors in a nested `@actors.scope` inside `bind` and catch its error
 there. There is no automatic restart. A saved scope rejects starts after it
 ends, with `ScopeClosed`.
 
+## Timers and schedules
+
+A scope sends a message later, once or on a schedule. The scope owns the timer:
+when the scope ends, the timer ends first, so no message arrives from a scope
+that has returned. An actor uses `context.scope()` for timers that end with it.
+
+| Function | Effect |
+| --- | --- |
+| `scope.send_after(target, delay, message)` | Send `message` once, after the `TimeLimit` |
+| `scope.send_repeated(target, schedule, message)` | Send `message` after each delay of the [`Schedule`](../README.mbt.md#schedules) |
+| `timer.cancel()` | `Stopped`: no more messages follow. `AlreadyFired`: the last message was already admitted |
+
+The target is a `Subject`, so a timer can also send to a queue or through
+`contramap`. Use `to_subject()` for an actor reference.
+
+```mbt check
+///|
+enum Session {
+  Touch
+  Expire
+}
+
+///|
+async test "a session expires after thirty seconds" {
+  let clock = @actors.TestClock::new()
+  let thirty_seconds = @lander_core.TimeLimit::seconds(30)
+  let touches = @actors.scope(clock~) <| scope => {
+    let session = scope.spawn() <| _ => {
+      @actors.receive_loop(0) <| ((touches, message) => {
+        match message {
+          Touch => @actors.Continue(touches + 1)
+          Expire => @actors.Stop
+        }
+      })
+    }
+    let target = session.to_ref().to_subject()
+    ignore(scope.send_after(target, thirty_seconds, Expire))
+    session.send(Touch)
+    clock.advance(thirty_seconds)
+    session.join()
+  }
+  assert_eq(touches, 1)
+}
+```
+
+A retry is a repeated send with a growing delay. The actor cancels its timer
+when an attempt succeeds:
+
+```mbt check
+///|
+async test "a worker retries with a growing delay until it succeeds" {
+  let clock = @actors.TestClock::new()
+  let second = @lander_core.TimeLimit::seconds(1)
+  let retries = @actors.Schedule::exponential(
+    first=second,
+    maximum=@lander_core.TimeLimit::seconds(30),
+  ).up_to(@actors.MessageCount::from_int(8))
+  let attempts = @actors.scope(clock~) <| scope => {
+    let worker = scope.spawn() <| context => {
+      let timer = context
+        .scope()
+        .send_repeated(context.self_ref().to_subject(), retries, ())
+      @actors.receive_loop(1) <| ((attempt, _) => {
+        // The third attempt succeeds.
+        guard attempt == 3 else { @actors.Continue(attempt + 1) }
+        ignore(timer.cancel())
+        @actors.Stop
+      })
+    }
+    // Attempts after 1, 3 and 7 seconds.
+    clock.advance(@lander_core.TimeLimit::seconds(7))
+    worker.join()
+  }
+  assert_eq(attempts, 3)
+}
+```
+
+| Rule | Effect |
+| --- | --- |
+| Admission | A timer send waits while a bounded mailbox is full. It drops and overwrites no message |
+| Fixed delay | The next delay of a repeated send starts when the target has admitted the previous message. Messages do not pile up behind a slow actor, and no timer catches up |
+| Closed target | The timer ends. The scope does not fail. A runtime event channel gets one undelivered event with the closed reason |
+| Cancel | An admitted message stays queued. For messages that a cancel must also remove, use the [keyed timers of an actor](#keyed-timers-of-an-actor) |
+| Same message | Each repeated send gives the same value, so use an immutable message |
+| Cooperative | A timer is not hard real time. It is late when a handler does not yield |
+
 ## Services
 
 `scope.create(service)` gives a `ServiceRef[S]`: an actor that owns a private

@@ -164,6 +164,9 @@ files and JSON Lines. See its guide in `formatting/README.mbt.md`.
 | `filter_rules(logger, rules)` | Routes events by longest dot-segment category prefix match |
 | `min_level_switch(logger, switch)` | Filters events through a live `LevelSwitch` |
 | `filter_switch(logger, switch)` | Routes events through a live `FilterSwitch` |
+| `with_property(logger, name, value)` | Attaches one structured context property to each event |
+| `with_properties(logger, pairs)` | Attaches structured context properties to each event |
+| `scoped(logger, pairs, body)` | Runs `body` with an enriched logger |
 
 Each combinator takes the logger first, so a chain reads from the backend to the
 code that writes:
@@ -240,6 +243,33 @@ test "update category rules live through a FilterSwitch" {
   build.trace("Enabled live", [])
   assert_eq(memory.events().length(), 1)
   assert_eq(memory.events()[0].message(), "Enabled live")
+}
+```
+
+## Context enrichment
+
+Use `with_property`, `with_properties`, or `scoped` to attach structured context
+fields to every event emitted through a derived logger. Context is ordered
+outer-to-inner and stays isolated from template `{Hole}` interpolation:
+
+```mbt check
+///|
+test "attach context properties without changing message templates" {
+  let memory = @logging.MemoryLogger::new()
+  let req = memory
+    |> @logging.with_property("Tenant", "acme")
+    |> @logging.with_properties([("RequestId", "req-42")])
+  @logging.scoped(req, [("Target", "linux")], log => {
+    log.info("Building {Target}", ["wasm"])
+  })
+  let event = memory.events()[0]
+  assert_eq(event.message(), "Building wasm")
+  assert_eq(event.context(), [
+    ("Tenant", "acme"),
+    ("RequestId", "req-42"),
+    ("Target", "linux"),
+  ])
+  assert_eq(event.properties(), [("Target", "wasm")])
 }
 ```
 

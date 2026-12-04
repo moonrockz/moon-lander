@@ -15,6 +15,9 @@ pub struct LogEvent {
   /// arrays and maps: `bind_properties` copies the arguments, and each reader gets
   /// a copy, so the event cannot change after it is made.
   priv props : Array[(String, Json)]
+  /// Context properties attached by enrichment wrappers, in outer-to-inner order.
+  /// Stored separately from `props` so context never alters template hole lookup.
+  priv context_props : Array[(String, Json)]
   /// The error that the caller gave with the event, if any.
   error : Error?
 }
@@ -25,6 +28,29 @@ pub struct LogEvent {
 /// the event.
 pub fn LogEvent::properties(self : LogEvent) -> Array[(String, Json)] {
   self.props.map(entry => (entry.0, copy_json(entry.1)))
+}
+
+///|
+/// Context properties attached by enrichment wrappers, in outer-to-inner order.
+/// The result is a copy: a change to it, or to a JSON array or object in it,
+/// does not change the event.
+pub fn LogEvent::context(self : LogEvent) -> Array[(String, Json)] {
+  self.context_props.map(entry => (entry.0, copy_json(entry.1)))
+}
+
+///|
+/// All structured properties of the event: context properties in outer-to-inner
+/// order followed by template-bound properties in hole order. The result is a
+/// copy.
+pub fn LogEvent::all_properties(self : LogEvent) -> Array[(String, Json)] {
+  let all : Array[(String, Json)] = []
+  for entry in self.context_props {
+    all.push((entry.0, copy_json(entry.1)))
+  }
+  for entry in self.props {
+    all.push((entry.0, copy_json(entry.1)))
+  }
+  all
 }
 
 ///|

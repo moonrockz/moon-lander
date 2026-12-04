@@ -20,7 +20,13 @@ pub fn min_level_switch(&Logger, LevelSwitch) -> &Logger
 
 pub fn null_logger() -> &Logger
 
+pub fn[T] scoped(&Logger, Array[(String, @json.Json)], (&Logger) -> T raise?) -> T raise?
+
 pub fn with_category(&Logger, String) -> &Logger
+
+pub fn with_properties(&Logger, Array[(String, @json.Json)]) -> &Logger
+
+pub fn with_property(&Logger, String, @json.Json) -> &Logger
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -140,6 +146,8 @@ pub struct LogEvent {
   error : Error?
   // private fields
 }
+pub fn LogEvent::all_properties(Self) -> Array[(String, @json.Json)]
+pub fn LogEvent::context(Self) -> Array[(String, @json.Json)]
 pub fn LogEvent::message(Self) -> String
 pub fn LogEvent::properties(Self) -> Array[(String, @json.Json)]
 pub fn LogEvent::property(Self, String) -> @json.Json?

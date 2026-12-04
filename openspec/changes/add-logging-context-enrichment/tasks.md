@@ -9,9 +9,9 @@ and runnable documentation.
 
 Bead: pending approval
 
-- [ ] 1.1 Add separate immutable `context_props` storage on `LogEvent` with `context()` and `all_properties()` accessors, keeping `properties()`, `property()`, `message()`, and `segments()` strictly isolated from context; verify unit tests on `wasm`, `wasm-gc`, `js`, and `native` prove context never hijacks bound holes or fills missing holes and defensive copies prevent mutation.
-- [ ] 1.2 Add `with_property`, `with_properties`, and `scoped` combinators in `pkgs/logging` forwarding `enabled` and `enabled_for` unchanged and preserving outer-to-inner context order; verify nested wrapper ordering, input mutation isolation, and zero-allocation short-circuiting when disabled on all four targets.
-- [ ] 1.3 Add runnable examples in `pkgs/logging/README.mbt.md` showing `with_property`, `with_properties`, and `scoped`, and verify `moon test` and `mise run lint` pass with updated `pkgs/logging/pkg.generated.mbti`.
+- [x] 1.1 Add separate immutable `context_props` storage on `LogEvent` with `context()` and `all_properties()` accessors, keeping `properties()`, `property()`, `message()`, and `segments()` strictly isolated from context; verify unit tests on `wasm`, `wasm-gc`, `js`, and `native` prove context never hijacks bound holes or fills missing holes and defensive copies prevent mutation.
+- [x] 1.2 Add `with_property`, `with_properties`, and `scoped` combinators in `pkgs/logging` forwarding `enabled` and `enabled_for` unchanged and preserving outer-to-inner context order; verify nested wrapper ordering, input mutation isolation, and zero-allocation short-circuiting when disabled on all four targets.
+- [x] 1.3 Add runnable examples in `pkgs/logging/README.mbt.md` showing `with_property`, `with_properties`, and `scoped`, and verify `moon test` and `mise run lint` pass with updated `pkgs/logging/pkg.generated.mbti`.
 
 ## 2. Formatting: JSONL v1/v2 precedence and opt-in console/text context
 

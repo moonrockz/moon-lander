@@ -1054,7 +1054,7 @@ test "actors imports core and Ion, but no other framework or external module" {
 test "only the docs tool can import the standalone async module" {
   let manifest =
     #|import {
-    #|  "moonrockz/telescope@0.7.0",
+    #|  "moonrockz/telescope@0.7.1",
     #|  "moonbitlang/async@0.22.11",
     #|}
   assert_eq(standalone_async_errors("apps/site", manifest), [])

@@ -77,7 +77,14 @@ what it does:
 | `NotEnforced` | Nothing can end the call. The host logs a warning when it ends late, and uses the reply |
 
 A MoonBit plugin in the host process is `NotEnforced`. A wasm plugin is `Enforced` in a
-native host and `NotEnforced` in a js host.
+native host and `NotEnforced` in a js host. A linked native plugin is `NotEnforced`.
+
+## Wake requests
+
+A transport can give a wake flag, so that a plugin thread can ask for a tick: a native
+plugin does that with `wake` of its host table. The host takes the flag after each call,
+and each 50 ms while no call runs. When the flag was set, the host calls `tick` one time,
+also after many requests.
 
 ## Logs
 

@@ -1,2 +1,5 @@
 # The tools CLI compares the managed OpenSpec files byte for byte, so keep LF on every OS.
 openspec/schemas/html-design/** text eol=lf
+# The generated files of the native plugin ABI; `zig build check` compares them byte for byte.
+pkgs/plugins/abi/moonlander_plugin.h text eol=lf
+pkgs/plugins/abi/abi_layout.generated.mbt text eol=lf

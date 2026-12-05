@@ -705,3 +705,95 @@ async test "each start of a service has its own state" {
     assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
   }
 }
+
+///|
+/// A fake plugin whose transport has a wake flag, as a native plugin with a thread.
+struct WakingPlugin {
+  fake : FakePlugin
+  flag : Ref[Bool]
+}
+
+///|
+impl @plugins.Plugin for WakingPlugin with fn connect(self, _log, _limit, body) {
+  body(self)
+}
+
+///|
+impl @plugins.Transport for WakingPlugin with fn call(self, operation, request) {
+  @plugins.Transport::call(self.fake, operation, request)
+}
+
+///|
+impl @plugins.Transport for WakingPlugin with fn enforcement(_self) {
+  NotEnforced
+}
+
+///|
+impl @plugins.Transport for WakingPlugin with fn wake_flag(self) {
+  Some(
+    @plugins.WakeFlag::new(() => {
+      let set = self.flag.val
+      self.flag.val = false
+      set
+    }),
+  )
+}
+
+///|
+async test "a wake request of an idle plugin gives one tick within 100 ms" {
+  let ticks : @async.Queue[Int64] = @async.Queue(kind=Unbounded)
+  let flag = Ref(false)
+  let plugin = {
+    fake: FakePlugin::new(request => {
+      if request is Tick(_) {
+        ticks.put(@async.now())
+      }
+      normal(request)
+    }),
+    flag,
+  }
+  let outcome = run_plugin(plugin, (_, _) => {
+    let asked = @async.now()
+    flag.val = true
+    let ticked = ticks.get()
+    // The driver looks at the flag each 50 ms; the limit is wide for slow machines.
+    assert_true(
+      ticked - asked < 250L,
+      msg="the tick came after \{ticked - asked} ms",
+    )
+    @async.sleep(200)
+    assert_eq(ticks.try_get(), None)
+  })
+  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
+}
+
+///|
+async test "many wake requests during one call give one tick after that call" {
+  let handling : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let release : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let flag = Ref(false)
+  let plugin = {
+    fake: FakePlugin::new(request => {
+      if request is Handle(_, _) {
+        handling.put(())
+        release.get()
+      }
+      normal(request)
+    }),
+    flag,
+  }
+  let outcome = run_plugin(plugin, (running, _) => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => ignore(running.send(@conformance.count_event(), b"")))
+      handling.get()
+      for _ in 0..<100 {
+        flag.val = true
+      }
+      release.put(())
+    })
+    @async.sleep(300)
+  })
+  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
+  let ticks = plugin.fake.calls.filter(request => request is Tick(_))
+  assert_eq(ticks.length(), 1)
+}

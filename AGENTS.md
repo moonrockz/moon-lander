@@ -76,6 +76,21 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   no signal identity and no handler that runs during code that never yields. The
   stub does only async-signal-safe work. All other process and filesystem work stays
   with `moonbitlang/core/async`.
+- The native plugin ABI of `moonrockz/moon-lander-plugins/abi` has one source, `abi.zig`, in
+  the Zig package `pkgs/plugins/abi/`, the only Zig source of the published library. Change the
+  ABI only there, then run `mise run build:plugin-abi`, which writes `moonlander_plugin.h` and
+  `abi_layout.generated.mbt`; `mise run check:plugin-abi` rejects a stale file. Keep the
+  package's `build.zig.zon` version equal to the shared version (`scripts/versions.mbtx`). Its
+  minimum Zig version has one source, `build.zig.zon`, which `build.zig` reads; keep the Zig pin at
+  or above it. An application never needs Zig. Zig test plugins live in
+  `tests/plugins-native/zig/`, outside the MoonBit workspace; run `mise run check:plugins` after a
+  change of `pkgs/plugins/abi`.
+- The native plugin transport uses a C stub (`pkgs/plugins/abi/abi_stub.c`, a `native-stub`),
+  because a MoonBit function cannot be a C function pointer in a table and a plugin thread cannot
+  call into MoonBit. The owner approved it (design ABI-5). It only calls the function pointers of
+  the service table, holds the host table with the allocator, the log buffer and the atomic wake
+  flag, and copies bytes. No MoonBit object crosses to the plugin, and it does no process or file
+  work.
 - The optional parent-only `moonrockz/moon-lander-moonx` driver uses the frozen,
   namespaced async 0.22.5 subset in `pkgs/moonx/runtime/`. This owner-approved
   compatibility boundary supplies original-signal observation on stock Moonx;

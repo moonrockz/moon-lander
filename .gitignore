@@ -91,3 +91,9 @@ _site/
 # Build output of the C# fixtures.
 tests/signalr-dotnet/*/bin/
 tests/signalr-dotnet/*/obj/
+
+# Zig Artifacts
+
+# The cache and the install directory of `zig build` (pkgs/plugins/abi and the plugin fixtures).
+.zig-cache/
+zig-out/

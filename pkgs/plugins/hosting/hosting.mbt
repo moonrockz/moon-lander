@@ -170,6 +170,7 @@ pub fn[S] plugin_service(
                   service,
                   logger,
                   enforcement: transport.enforcement(),
+                  wake: transport.wake_flag(),
                   stop_host: () => {
                     context.lifetime.stop_application(
                       exit_code=@hosting.ExitCode::failure(),

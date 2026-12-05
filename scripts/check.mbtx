@@ -18,9 +18,9 @@ async fn main {
   for
     task in [
       "check:node-adapter", "check:websocket-adapter", "check:browser-adapter", "check:browser-fixture",
-      "check:plugin-guests", "check:moonx-runtime", "check:moonx-drift", "lint",
-      "validate", "test", "check:mediator", "check:actors", "check:logging", "check:sigstore",
-      "check:logging-sinks", "check:embedded", "check:moonx", "check:moonx-retained",
+      "check:plugin-guests", "check:plugin-abi", "check:moonx-runtime", "check:moonx-drift",
+      "lint", "validate", "test", "check:mediator", "check:actors", "check:logging",
+      "check:sigstore", "check:logging-sinks", "check:embedded", "check:moonx", "check:moonx-retained",
       "check:config", "check:formats", "check:formats-registry", "check:openrpc-assets",
       "check:openrpc-artifacts", "check:openrpc-unicode", "check:sigstore-assets",
       "check:openrpc", "qualify:openrpc", "check:openrpc-registry", "check:framework-registry",

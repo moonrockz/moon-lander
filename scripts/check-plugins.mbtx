@@ -1,0 +1,289 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+/// Check the plugins that a native host links (openspec add-service-plugins, tasks 4.3 and
+/// 4.4). The check runs the tests of `tests/plugins-native` with the C fixture plugins, which need
+/// only the C compiler of MoonBit. It then builds the Zig plugins of `tests/plugins-native/zig` with the build helper
+/// `addPlugin` and no other option, links them into the program `main.mbt` of that directory in
+/// a temporary workspace outside the repository, with the link flags of the native plugin guide,
+/// and runs it. It then builds a program that imports `moonrockz/moon-lander-plugins/abi` for js,
+/// wasm and wasm-gc: each build must fail and name its backend (the requirement "Native
+/// targets").
+///
+/// Usage: `mise run check:plugins`, or `moonx scripts/toolchain.mbtx scripts/check-plugins.mbtx`.
+
+///|
+let zig_dir : String = "tests/plugins-native/zig"
+
+///|
+/// The libraries of the Zig plugins, by their name in `build.zig`.
+let zig_libraries : Array[String] = ["heartbeat", "pulse"]
+
+///|
+/// The kind of operating system of the host. Linux and macOS have the same link flags.
+priv enum System {
+  Unix
+  Windows
+}
+
+///|
+/// The Zig target options. On Windows the MoonBit toolchain is x86-64 with the Microsoft
+/// linker, also on an Arm machine, so the plugins have that target.
+fn zig_target(system : System) -> Array[String] {
+  match system {
+    Windows => ["-Dtarget=x86_64-windows"]
+    _ => []
+  }
+}
+
+///|
+/// The link flags of the native plugin guide for the libraries in `lib`.
+fn link_flags(system : System, lib : String) -> String {
+  let archives = zig_libraries.map(name => {
+    match system {
+      Windows => "\{lib}/\{name}.lib"
+      _ => "\{lib}/lib\{name}.a"
+    }
+  })
+  match system {
+    Windows => [..archives, "ntdll.lib"].join(" ")
+    _ => archives.join(" ")
+  }
+}
+
+///|
+test "the link flags name each archive and ntdll.lib on Windows" {
+  assert_eq(
+    link_flags(Windows, "C:/p/lib"),
+    "C:/p/lib/heartbeat.lib C:/p/lib/pulse.lib ntdll.lib",
+  )
+  assert_eq(
+    link_flags(Unix, "/p/lib"),
+    "/p/lib/libheartbeat.a /p/lib/libpulse.a",
+  )
+}
+
+///|
+/// The `moon.work` of a probe workspace: the probe and each member of the repository workspace,
+/// with absolute paths.
+fn probe_work(root : String, work : String) -> String {
+  let members = ["\".\""]
+  for line in work.split("\n") {
+    let line = line.trim()
+    if line.has_prefix("\"./") || line.has_prefix("\".\"") {
+      let entry = line.trim(chars="\",").to_owned()
+      let path = if entry == "." { root } else { "\{root}/\{entry[2:]}" }
+      members.push("\"\{path}\"")
+    }
+  }
+  "members = [\{members.join(", ")}]\n"
+}
+
+///|
+test "the probe workspace names each member with an absolute path" {
+  let work =
+    #|members = [
+    #|  ".",
+    #|  "./pkgs/core",
+    #|]
+  assert_eq(
+    probe_work("C:/repo", work),
+    "members = [\".\", \"C:/repo\", \"C:/repo/pkgs/core\"]\n",
+  )
+}
+
+///|
+/// Whether the output of a failed build names the unsupported backend `target`.
+fn names_backend(output : String, target : String) -> Bool {
+  output.contains("Selected backend '\{target}' is incompatible") &&
+  output.contains("moonrockz/moon-lander-plugins/abi")
+}
+
+///|
+test "a refused build names the backend and the package" {
+  let output =
+    #|Error: Selected backend 'js' is incompatible with the dependency graph. 'p' requires
+    #|'moonrockz/moon-lander-plugins/abi' whose active dependency graph does not support this backend.
+  assert_true(names_backend(output, "js"))
+  assert_false(names_backend(output, "wasm"))
+}
+
+///|
+/// The shared version of the modules.
+async fn version() -> String {
+  @fs.read_file("moon.mod")
+  .text()
+  .split("\n")
+  .find_first(line => line.has_prefix("version = "))
+  .map(line => {
+    line.trim_start(chars="version =\"").trim_end(chars="\"\r").to_owned()
+  })
+  .unwrap_or("0.0.0")
+}
+
+///|
+/// Make a probe workspace in a new temporary directory, with a `moon.mod` that imports
+/// `modules`. Give its path.
+async fn probe_workspace(prefix : String, modules : Array[String]) -> String {
+  let root = @fs.realpath(".").replace_all(old="\\", new="/")
+  let probe = @fs.tmpdir(prefix~)
+  let version = version()
+  @fs.write_file(
+    "\{probe}/moon.work",
+    probe_work(root, @fs.read_file("moon.work").text()),
+  )
+  let imports = modules.map(name => "  \"\{name}@\{version}\",\n").join("")
+  @fs.write_file(
+    "\{probe}/moon.mod",
+    "name = \"fixture/probe\"\n\nversion = \"0.0.1\"\n\nimport {\n\{imports}}\n",
+  )
+  probe
+}
+
+///|
+/// Build the Zig plugins, link them into the program, and run it. Give an error for each step
+/// that fails.
+async fn check_zig_plugins(system : System) -> Array[String] {
+  let probe = probe_workspace("lander-plugins-native-probe", [
+    "moonrockz/moon-lander-config", "moonrockz/moon-lander-core", "moonrockz/moon-lander-hosting",
+    "moonrockz/moon-lander-plugins", "moonrockz/moon-lander-tests",
+  ])
+  defer @fs.rmdir(probe, recursive=true)
+  let prefix = probe.replace_all(old="\\", new="/") + "/zig-out"
+  // The link flags are one string with spaces between the archives.
+  if prefix.contains(" ") {
+    return [
+      "The temporary directory \{prefix} has a space, so the link flags cannot name it. Set TMPDIR, or TEMP on Windows, to a path with no space.",
+    ]
+  }
+  let code = @process.run(
+    "zig",
+    ["build", "--prefix", prefix, ..zig_target(system)],
+    cwd=zig_dir,
+    stdout=@stdio.stderr,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    return ["The Zig plugins of \{zig_dir} do not build."]
+  }
+  let manifest =
+    $|import {
+    $|  "moonrockz/moon-lander-config" @config,
+    $|  "moonrockz/moon-lander-core" @lander_core,
+    $|  "moonrockz/moon-lander-hosting" @hosting,
+    $|  "moonrockz/moon-lander-plugins" @plugins,
+    $|  "moonrockz/moon-lander-plugins/abi" @plugins_abi,
+    $|  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+    $|  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+    $|  "moonbitlang/core/async",
+    $|}
+    $|
+    $|supported_targets = "native"
+    $|
+    $|pkgtype(kind: "executable")
+    $|
+    $|options(
+    $|  link: { "native": { "cc-link-flags": "\{link_flags(system, prefix + "/lib")}" } },
+    $|)
+    $|
+  @fs.write_file("\{probe}/moon.pkg", manifest)
+  @fs.write_file(
+    "\{probe}/main.mbt",
+    @fs.read_file("\{zig_dir}/main.mbt").text(),
+  )
+  let code = @process.run(
+    "moon",
+    ["run", "--target", "native", "."],
+    cwd=probe,
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    return ["The program with the Zig plugins fails with exit code \{code}."]
+  }
+  []
+}
+
+///|
+/// Build a program that imports the native plugin support for js, wasm and wasm-gc. Give an
+/// error for each build that does not fail and name its backend.
+async fn check_other_targets() -> Array[String] {
+  let probe = probe_workspace("lander-plugins-abi-probe", [
+    "moonrockz/moon-lander-plugins",
+  ])
+  defer @fs.rmdir(probe, recursive=true)
+  let manifest =
+    #|import {
+    #|  "moonrockz/moon-lander-plugins/abi" @plugins_abi,
+    #|}
+    #|
+    #|pkgtype(kind: "executable")
+    #|
+  @fs.write_file("\{probe}/moon.pkg", manifest)
+  let program =
+    #|///|
+    #|fn main {
+    #|  println(@plugins_abi.ABI_VERSION)
+    #|}
+    #|
+  @fs.write_file("\{probe}/main.mbt", program)
+  let errors = []
+  for target in ["js", "wasm", "wasm-gc"] {
+    let (code, out, err) = @process.collect_output(
+      "moon",
+      ["build", "--target", target, "."],
+      cwd=probe,
+    )
+    let output = out.text() + err.text()
+    if code == 0 {
+      errors.push(
+        "A \{target} program that imports the native plugin support builds.",
+      )
+    } else if names_backend(output, target) {
+      println(
+        "A \{target} program that imports the native plugin support does not build.",
+      )
+    } else {
+      errors.push(
+        "The \{target} build of the probe fails without naming the backend:\n\{output}",
+      )
+    }
+  }
+  errors
+}
+
+///|
+async fn main {
+  let code = @process.run(
+    "moon",
+    ["test", "--target", "native", "tests/plugins-native"],
+    stdout=@stdio.stdout,
+    stderr=@stdio.stderr,
+  )
+  if code != 0 {
+    eprintln("The tests of the C fixture plugins fail.")
+    @env.exit(1)
+  }
+  let system = if @env.get_env_var("OS") == Some("Windows_NT") {
+    Windows
+  } else {
+    Unix
+  }
+  let errors = check_zig_plugins(system)
+  errors.append(check_other_targets())
+  if !errors.is_empty() {
+    for error in errors {
+      eprintln(error)
+    }
+    @env.exit(1)
+  }
+  println("The native plugin checks pass.")
+}

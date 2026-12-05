@@ -1,0 +1,17 @@
+import {
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+}
+
+// A native plugin is C ABI code that the program links, so only a native program can
+// import this package (requirement "Native targets").
+
+supported_targets = "native"
+
+options(
+  // The owner-approved stub of ABI-5: it calls the function pointers of the service table,
+  // holds the allocator, the log buffer and the wake flag, and copies bytes.
+  "native-stub": [ "abi_stub.c" ],
+)

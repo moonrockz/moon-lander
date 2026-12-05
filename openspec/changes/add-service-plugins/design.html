@@ -413,6 +413,23 @@ starts at the directory where <code>moon</code> runs, so a build from a package 
 <p>After the CI runs, a prototype of <code>addPlugin</code> built the same service on macOS arm64. The library linked into the
 MoonBit program and ran. Cross-built libraries for Linux and Windows hold the runtime functions that were missing before.
 They did not run, so task 4.3 proves them.</p>
+<p><strong>Implementation (tasks 4.1 to 4.5, 2026-12-05).</strong> The generator reads the Zig type information at compile
+time. Zig 0.17 gives the names, values and types of fields as separate arrays, so the generator walks them in step. The
+text of each field is a <code>field_doc</code> declaration next to the type. <code>build.zig</code> checks the Zig version at
+compile time; Zig 0.16.0 on Linux fails with "moonlander_plugin needs Zig 0.17.1 or newer, not 0.16.0" as its first
+error. <code>scripts/versions.mbtx</code> keeps the version of <code>build.zig.zon</code> equal to the shared version.
+<code>NativePlugin::load</code> parses the table once into a value with a private field, and <code>NativePluginError</code>
+names each refused table. A response with a length and no data, or a response longer than MoonBit bytes can hold, ends
+the call with <code>TransportFault::Lost</code>; an unknown status is a failure that names the status. The transport gives
+<code>Transport::wake_flag</code>, a new default method that returns <code>None</code> for the other kinds, and the host
+driver takes the flag after each call and each 50 ms while no call runs. The C fixtures in
+<code>tests/plugins-native</code> are a <code>native-stub</code> of the test package, so they build with the C compiler of
+MoonBit and no Zig. The memory test reads the resident memory of the process after 100 and after 1000 responses of 1 MiB;
+a kept response would add about 900 MiB. <code>mise run check:plugins</code> builds the Zig heartbeat and a Zig plugin with a
+thread with <code>addPlugin</code>, links them into a program in a temporary workspace with the link flags of the guide,
+runs the conformance suite and a host, and checks that js, wasm and wasm-gc builds of a program that imports the package
+fail and name their backend. On Windows the plugins have the target <code>x86_64-windows</code>, because the MoonBit
+toolchain is x86-64 with the Microsoft linker there, also on an Arm machine.</p>
 
 <h3 id="abi-4">ABI-4. Wake is a flag that the host reads (Call)</h3>
 <p>A foreign thread must not touch a MoonBit object. <code>wake</code> sets one atomic flag in the C stub. The scope task

@@ -284,6 +284,17 @@ fn builder() -> @hosting.HostBuilder[Unit] raise {
 }
 
 ///|
+/// Check that the host run succeeded, and name the failures when it did not.
+fn assert_success(outcome : @hosting.RunOutcome) -> Unit raise {
+  let failures = outcome.failures().map(error => error.to_string())
+  assert_eq(
+    outcome.exit_code(),
+    @hosting.ExitCode::success(),
+    msg=failures.join("; "),
+  )
+}
+
+///|
 /// Run a host with the waker plugin. `command` gets the running plugin.
 async fn run_waker(
   command : async (@plugins_hosting.RunningPlugin) -> Unit,
@@ -327,7 +338,7 @@ async test "a wake request from a thread of an idle plugin gives one tick within
     @async.sleep(200)
     assert_eq(ticks(plugin), "1")
   })
-  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
+  assert_success(outcome)
 }
 
 ///|
@@ -337,7 +348,7 @@ async test "100 wake requests during one call give one tick after that call" {
     @async.sleep(300)
     assert_eq(ticks(plugin), "1")
   })
-  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
+  assert_success(outcome)
 }
 
 ///|
@@ -368,7 +379,7 @@ async test "two linked native plugins run in one host as separate services" {
       )
     })
   })
-  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
+  assert_success(outcome)
   assert_eq(running["heartbeat"].description().name().to_string(), "heartbeat")
   assert_eq(running["audit"].description().name().to_string(), "audit")
 }

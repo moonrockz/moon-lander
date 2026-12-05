@@ -261,17 +261,22 @@ executable or library package itself can be exports. The package declares the fe
 needs. It does not import <code>moonbitlang/core/async</code>, so the module has no Moonrun import.</p>
 
 <h3 id="abi-1">ABI-1. Zig is the source of the native ABI (Owner, 2026-12-04; details Call)</h3>
-<pre><code class="language-text">pkgs/plugins/abi/abi.zig        extern structs, enums, version, layout tests
+<pre><code class="language-text">pkgs/plugins/abi/               a Zig package, "moonlander_plugin"
+  build.zig, build.zig.zon      the module, addPlugin, the steps "generate", "check" and "test"
+  abi.zig                       extern structs, enums, version, layout tests
   |
-  +-- generator (Zig, comptime reflection), run by a moonx task
+  +-- generator (Zig, comptime reflection), run by the step "generate"
         +-- moonlander_plugin.h        C header with layout assertions
         +-- abi_layout.generated.mbt   operation codes, statuses, sizes
 </code></pre>
 <p>The header cannot come from <code>-femit-h</code> (see <a href="#context">Context</a>), so a Zig program walks the type
 information and writes both files. Zig type information has no comments, so the text for each field is data next to the
 type. The C header holds a compile-time assertion for each size and offset. So the C compiler of each application checks
-the layout that Zig calculated. <code>mise run build:plugin-abi</code> generates, and <code>mise run check:plugin-abi</code>
-rejects a stale file. The generated files are in the repository and in the published archive, as the TypeScript
+the layout that Zig calculated. The build steps own the work: <code>zig build generate</code> writes both files, and
+<code>zig build check</code> compares them with a new generation and names a stale file. The tasks
+<code>mise run build:plugin-abi</code> and <code>mise run check:plugin-abi</code> run these steps through a script, as
+<code>AGENTS.md</code> requires (see <a href="#open-questions">Open questions</a>). Both files keep LF line ends on every
+system through <code>.gitattributes</code>. The generated files are in the repository and in the published archive, as the TypeScript
 bundles are.</p>
 <p>Alternative: write the C header by hand and import it into Zig with <code>translate-c</code>. It is less work, but C
 then owns the contract, and the owner chose Zig.</p>
@@ -279,7 +284,9 @@ then owns the contract, and the owner chose Zig.</p>
 <p><strong>Spike result (task 1.4, 2026-12-04, Zig 0.17.1, Linux x64, macOS arm64 and Windows x64).</strong>
 One Zig program writes the C header for the three structs and the MoonBit constants. It ran on the three systems, and both
 files were the same, byte for byte. The system C compiler on Linux and macOS and the Microsoft compiler on Windows accept the
-header with its layout assertions, and they reject a header with a wrong size. The plan does not change.</p>
+header with its layout assertions, and they reject a header with a wrong size. The plan does not change. Later, on macOS
+arm64, the steps <code>generate</code> and <code>check</code> of a <code>build.zig</code> gave the same header, and <code>check</code> failed on a
+changed file.</p>
 
 <h3 id="abi-2">ABI-2. Two versioned tables and one entry function (Call)</h3>
 <pre><code class="language-text">// abi.zig, intended shape
@@ -324,6 +331,26 @@ declares that function as an <code>extern "C"</code> function that returns an ex
 and gives the result to the native transport. The application adds the library to its link flags. A later change
 to load a library at run time only finds the same entry function in another way. It also needs rules for paths, symbol
 names, trust and unloading, which this change does not have.</p>
+<p>A Zig author builds the library with <code>zig build</code> and the helper <code>addPlugin</code> of the Zig package (Owner,
+2026-12-04). The helper sets the rules of the table below that belong to the library, so the author does not set compiler flags.
+It gives a static library with the runtime of the compiler, position-independent code, libc on Linux and macOS, a macOS
+deployment target of 14.0 and the MSVC ABI on Windows. The author can give another target.</p>
+<pre><code class="language-text">// build.zig of a plugin
+const std = @import("std");
+const moonlander = @import("moonlander_plugin");
+
+pub fn build(b: *std.Build) void {
+    b.installArtifact(moonlander.addPlugin(b, .{
+        .name = "heartbeat",
+        .root = b.path("heartbeat.zig"),
+    }));
+}</code></pre>
+<p>The helper is public API of the module. The Zig build API changes between Zig versions, so <code>build.zig.zon</code>
+names the minimum version, and a Zig update of this repository can change it. Zig 0.17.1 does not enforce that field, so
+<code>build.zig</code> compares the versions at compile time and gives an error with the minimum version. MoonBit does the last link, so the
+application still adds <code>ntdll.lib</code> on Windows. A plugin in C or another language does not use the Zig package.
+Alternative: document the flags only. Then each author must repeat them, and a missing flag can give a crash at run time
+and not an error in the build.</p>
 
 <p><strong>Spike result (task 1.2, 2026-12-04, MoonBit <code>1.0.0-rc1+3c0520448</code>, Zig 0.17.1, Linux x64, macOS arm64 and Windows x64).</strong>
 A MoonBit native executable links the Zig heartbeat library and calls its table through a C stub, in debug and in release
@@ -331,7 +358,7 @@ builds. One million calls, a rejected event, a log entry and a <code>wake</code>
 results. Two Zig libraries with different entry names link into one program. The plan does not change, but a Zig plugin
 needs these build rules:</p>
 <table>
-<thead><tr><th>System</th><th>Rule</th><th>Without it</th></tr></thead>
+<thead><tr><th>System</th><th>Rule, as the spike gave it to the compiler</th><th>Without it</th></tr></thead>
 <tbody>
 <tr><td>All</td><td>Build with <code>-fcompiler-rt</code>.</td><td>The link fails on Linux (<code>__zig_probe_stack</code>) and Windows (<code>__divti3</code>).</td></tr>
 <tr><td>Linux</td><td>Build with <code>-lc</code> and <code>-fPIC</code>.</td><td>Without <code>-lc</code>, the program crashes when the plugin starts a thread. Zig then uses its own thread code, which needs the start code of a Zig program. The spike did not test a build without <code>-fPIC</code>.</td></tr>
@@ -341,6 +368,9 @@ needs these build rules:</p>
 </table>
 <p>The application gives the archive path in <code>cc-link-flags</code>, for example <code>lib/libheartbeat.a</code>. A relative path
 starts at the directory where <code>moon</code> runs, so a build from a package directory fails.</p>
+<p>After the CI runs, a prototype of <code>addPlugin</code> built the same service on macOS arm64. The library linked into the
+MoonBit program and ran. Cross-built libraries for Linux and Windows hold the runtime functions that were missing before.
+They did not run, so task 4.3 proves them.</p>
 
 <h3 id="abi-4">ABI-4. Wake is a flag that the host reads (Call)</h3>
 <p>A foreign thread must not touch a MoonBit object. <code>wake</code> sets one atomic flag in the C stub. The scope task
@@ -407,7 +437,7 @@ this decision says. A signal that comes before the stub runs can still end the w
 stub first.</p>
 <p>The worker itself needs no environment variable on the three systems. But on Windows, core <code>@process.spawn</code> with
 <code>inherit_env=false</code> and no extra variable fails with "The parameter is incorrect." In the core source, no code
-writes the end of an empty environment block. With one variable the start succeeds. So the <code>process</code> package always
+writes the end of an empty environment block (<code>moonbitlang/async#743</code>). With one variable the start succeeds. So the <code>process</code> package always
 gives <code>SystemRoot</code> on Windows, and the requirement "Worker environment" already permits it. The plan does not
 change.</p>
 
@@ -445,6 +475,8 @@ tasks and its entries in the module lists.</p>
 
 <h2 id="open-questions">Open questions</h2>
 <ul>
+<li>Can the mise tasks of the ABI call <code>zig build</code> directly, with no script? <code>AGENTS.md</code> requires
+<code>scripts/*.mbtx</code> for automation, so this needs an owner decision before task 4.1. The default is a script.</li>
 <li>When can <code>finos/morphir-moonbit</code> use this module for its extension workers? The design does not depend on it.</li>
 <li>Should hosting get a general background scope for hubs and plugins? <a href="#host-1">HOST-1</a> works with no
 such scope.</li>

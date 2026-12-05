@@ -41,6 +41,23 @@ language MUST be able to use the C header with no Moon-Lander source.
 - **WHEN** an author builds the heartbeat service in Zig against the published Zig source
 - **THEN** the service links into a native host and passes the contract scenarios
 
+### Requirement: Zig build package
+
+The published module SHALL hold a Zig package with the ABI source and a build helper. The
+helper MUST give a static library that links into a MoonBit executable on Linux, macOS
+and Windows, and the author MUST NOT need compiler flags for this. The package MUST name
+the minimum Zig version that it supports.
+
+#### Scenario: Plugin with a thread
+
+- **WHEN** an author builds a Zig service that starts a thread, with the helper and no other build option, on Linux, macOS and Windows
+- **THEN** the library links into a native host with the link flags of the guide, and the thread can ask for a tick
+
+#### Scenario: Old Zig
+
+- **WHEN** an author builds the plugin with a Zig version that is older than the minimum version
+- **THEN** the build fails and names the minimum version
+
 ### Requirement: Versioned tables
 
 The service table and the host table SHALL start with an ABI version and their size in

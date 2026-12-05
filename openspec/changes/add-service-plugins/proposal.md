@@ -19,7 +19,8 @@ the host.
 - Add three plugin kinds with the same contract: MoonBit code in the build, a wasm
   module, and native code with a C ABI.
 - Define the native ABI in Zig. A generator writes the C header and the MoonBit layout
-  constants from the Zig source. The first version links a native plugin at build time.
+  constants from the Zig source. A Zig build package gives plugin authors a library with
+  the correct options. The first version links a native plugin at build time.
   The contract also permits a later change to load it at run time.
 - Add a placement choice that is separate from the kind: in the host process, or in a
   worker process. A worker process lets the host survive a crash and stop a stuck call.

@@ -38,11 +38,11 @@ Bead: lander-4db.3
 
 Bead: lander-4db.4
 
-- [ ] 4.1 Add `abi.zig`, its generator, the generated header and constants, and the tasks `build:plugin-abi` and `check:plugin-abi`; add the Zig rule to `AGENTS.md`; verify the scenarios of "Zig is the source of the ABI" on Linux, macOS and Windows
+- [ ] 4.1 Add the Zig package with `abi.zig`, `build.zig`, `build.zig.zon`, the generator, the generated header and constants (ABI-1), keep its version equal to the shared version with `scripts/versions.mbtx`, and add the tasks `build:plugin-abi` and `check:plugin-abi` that run its steps; ask the owner before this task if the tasks can call `zig build` directly; add the Zig rule to `AGENTS.md`; verify the scenarios of "Zig is the source of the ABI" on Linux, macOS and Windows
 - [ ] 4.2 Add the C stub and the native transport with the table parse, the allocator, the log buffer and the wake flag (ABI-2, ABI-4); add the stub exception that the owner approved to `AGENTS.md` (ABI-5); verify the scenarios of "Versioned tables", "Memory ownership" and "Wake request from a native thread"
-- [ ] 4.3 Add the heartbeat fixture in Zig and in C, and fixtures for a wrong version, a small table and a missing function; verify that both heartbeat fixtures pass the conformance suite and that each wrong table is refused before a service function runs; verify the scenarios of "No Zig for applications", with the C fixture built on a machine with no Zig
+- [ ] 4.3 Add the build helper `addPlugin` (ABI-3), the heartbeat fixture in Zig, built with that helper, and in C, and fixtures for a wrong version, a small table and a missing function; verify that both heartbeat fixtures pass the conformance suite and that each wrong table is refused before a service function runs; verify the scenarios of "Zig build package" and "No Zig for applications", with the C fixture built on a machine with no Zig
 - [ ] 4.4 Link two native plugins into one host; verify the scenario of "Build-time linking", and a failed build for js in "Native targets"
-- [ ] 4.5 Write the native plugin guide with the three trust statements first, the ownership and thread rules, the build and link rules for each system from the spike (ABI-3), and the Zig and C examples; verify the scenario of "Trusted code in the host process", and that CI builds both examples
+- [ ] 4.5 Write the native plugin guide with the three trust statements first, the ownership and thread rules, the build helper and the link flags for each system (ABI-3), and the Zig and C examples; verify the scenario of "Trusted code in the host process", and that CI builds both examples
 
 ## 5. Worker processes
 

@@ -1,0 +1,21 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/extism",
+  "moonrockz/extism/engine",
+  "moonrockz/extism/wasi",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+}
+
+// The Extism engine has native and js backends only, so a wasm or wasm-gc program
+// that imports this package does not build (WASM-1).
+
+supported_targets = "native+js"
+
+import {
+  "moonrockz/moon-lander-plugins/wasm" @plugins_wasm,
+  "moonrockz/extism",
+  "moonrockz/extism/engine",
+} for "test"

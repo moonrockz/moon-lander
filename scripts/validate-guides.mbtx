@@ -19,6 +19,7 @@ import {
 /// Each guide directory and the directory of its compiled code.
 let guides : Array[(String, String)] = [
   ("docs/guides/signalr", "tests/signalr-guide"),
+  ("pkgs/plugins/guest", "tests/plugins-wasm-heartbeat"),
 ]
 
 ///|

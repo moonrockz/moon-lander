@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build the wasm guest fixtures of the plugin tests and embed their modules"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-plugin-guests.mbtx "$@"

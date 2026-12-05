@@ -1,0 +1,13 @@
+import {
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/guest" @plugins_guest,
+  "moonbitlang/core/encoding/utf8",
+}
+
+// A wasm plugin whose events break the limits and the policies of its host.
+// `scripts/build-plugin-guests.mbtx` builds it and embeds the module in
+// `tests/plugins-wasm`.
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")

@@ -77,6 +77,8 @@ pub(all) suberror ServiceError {
 pub(all) suberror TransportFault {
   Trapped(String)
   LimitReached(@moon-lander-core.TimeLimit)
+  MemoryLimitReached
+  Denied(function~ : String)
   Lost(String)
 }
 pub fn TransportFault::equal(Self, Self) -> Bool
@@ -400,10 +402,10 @@ pub fn Uptime::to_repr(Self) -> @debug.Repr
 
 // Traits
 pub(open) trait Plugin {
-  async fn connect(Self, PluginLog, async (&Transport) -> Unit) -> Unit
+  async fn connect(Self, PluginLog, @moon-lander-core.TimeLimit, async (&Transport) -> Unit) -> Unit
 }
 
 pub(open) trait Transport {
-  async fn call(Self, Operation, Bytes, @moon-lander-core.TimeLimit) -> Response
+  async fn call(Self, Operation, Bytes) -> Response
   fn enforcement(Self) -> Enforcement
 }

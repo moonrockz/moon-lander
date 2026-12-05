@@ -76,7 +76,8 @@ what it does:
 | `Enforced` | The call ends at the limit, and the plugin fails |
 | `NotEnforced` | Nothing can end the call. The host logs a warning when it ends late, and uses the reply |
 
-A MoonBit plugin in the host process is `NotEnforced`.
+A MoonBit plugin in the host process is `NotEnforced`. A wasm plugin is `Enforced` in a
+native host and `NotEnforced` in a js host.
 
 ## Logs
 

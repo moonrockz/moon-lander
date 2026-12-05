@@ -162,7 +162,7 @@ pub fn[S] plugin_service(
           driver.take(session, actions)
         })
         let connection = try {
-          plugin.connect(log, transport => {
+          plugin.connect(log, call_limit, transport => {
             match launch(transport, service, logger, call_limit, settings) {
               Refused(failure) => refused.val = Some(failure)
               Started(session) => {
@@ -181,7 +181,7 @@ pub fn[S] plugin_service(
                 }
                 running.val = Some(driver)
                 outcome.put(Ok(driver))
-                driver.run(transport, call_limit)
+                driver.run(transport)
               }
             }
           })

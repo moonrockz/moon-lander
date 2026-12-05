@@ -1,0 +1,10 @@
+import {
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonbitlang/core/encoding/utf8",
+}
+
+// The guest package imports the Extism kernel of the host, so it builds only as a
+// wasm module (WASM-2). It imports no `moonbitlang/core/async`, so the module has no
+// Moonrun import.
+
+supported_targets = "wasm"

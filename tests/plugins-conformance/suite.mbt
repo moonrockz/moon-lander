@@ -137,16 +137,12 @@ pub async fn Scenario::check_plugin(
 ) -> Unit {
   let recorder = LogRecorder::new()
   let mut connected = false
-  plugin.connect(recorder.log(), transport => {
+  let limit = @lander_core.TimeLimit::seconds(5)
+  plugin.connect(recorder.log(), limit, transport => {
     connected = true
-    let limit = @lander_core.TimeLimit::seconds(5)
     for exchange in self.exchanges {
       let request = exchange.request
-      let response = transport.call(
-        request.operation(),
-        request.encode(),
-        limit,
-      )
+      let response = transport.call(request.operation(), request.encode())
       exchange.check(self, response, recorder.take())
     }
   })

@@ -78,7 +78,7 @@ jobs:
           case "$RUNNER_OS" in
             Windows) flags='-target x86_64-windows-msvc' ;;
             macOS) flags='-target aarch64-macos.14.0' ;;
-            *) flags='-fPIC' ;;
+            *) flags='-fPIC -lc' ;;
           esac
           for name in heartbeat second; do
             "$ZIG" build-lib -static -fcompiler-rt -O ReleaseSafe $flags "abi/$name.zig" "-femit-bin=lib/lib$name.a"
@@ -115,9 +115,9 @@ jobs:
           build=_build/native/release/build
           status=0
           if [ "$RUNNER_OS" = Windows ]; then
-            "$build/parent/parent.exe" "$WORK/$build/worker/worker.exe" windows || status=1
+            timeout 60 "$build/parent/parent.exe" "$WORK/$build/worker/worker.exe" windows || status=1
           else
-            "$build/parent/parent.exe" "$WORK/$build/worker/worker.exe" || status=1
+            timeout 60 "$build/parent/parent.exe" "$WORK/$build/worker/worker.exe" || status=1
           fi
           python run_signals.py "$build/worker/worker.exe" || status=1
           exit "$status"

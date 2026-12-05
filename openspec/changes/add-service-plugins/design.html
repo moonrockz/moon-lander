@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-service-plugins: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-service-plugins: design</h1>
+<p class="meta">OpenSpec change add-service-plugins | 2026-12-04 | approved by the owner on 2026-12-04</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#journey">One plugin, from start to stop</a></li>
+<li><a href="#decisions">Decisions</a>
+  <ul>
+  <li><a href="#plg-1">PLG-1</a> to <a href="#plg-5">PLG-5</a>: contract, messages, session, module, failures</li>
+  <li><a href="#host-1">HOST-1</a>, <a href="#host-2">HOST-2</a>: the plugin scope and the call limit</li>
+  <li><a href="#wasm-1">WASM-1</a>, <a href="#wasm-2">WASM-2</a>: Extism transport and MoonBit guests</li>
+  <li><a href="#abi-1">ABI-1</a> to <a href="#abi-5">ABI-5</a>: Zig source, tables, linking, wake, C stubs</li>
+  <li><a href="#wrk-1">WRK-1</a> to <a href="#wrk-4">WRK-4</a>: worker placement, frames, process control, signals</li>
+  <li><a href="#qual-1">QUAL-1</a>: proof and CI</li>
+  </ul>
+</li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the reason for this change. The requirements are in
+<a href="specs/service-plugins/spec.md">service-plugins</a>, <a href="specs/wasm-plugins/spec.md">wasm-plugins</a>,
+<a href="specs/native-plugin-abi/spec.md">native-plugin-abi</a> and
+<a href="specs/plugin-workers/spec.md">plugin-workers</a>.</p>
+
+<p>State on <code>main</code> at <code>cb9e0c4</code> (MoonBit <code>1.0.0-rc1+3c0520448</code>, Zig <code>0.17.1</code>).
+"Run" means that the exploration of 2026-12-04 ran it. "Read" means that it comes from source or documentation.</p>
+<table>
+<thead><tr><th>Fact</th><th>How known</th><th>Effect on this design</th></tr></thead>
+<tbody>
+<tr><td><code>@hosting.service</code> takes six optional hooks as closures. Services register before the configuration loads.</td><td>Read</td><td>A plugin can be a normal hosted service with no hosting change. A plugin set that comes from configuration needs a hosting change, so it is out of scope.</td></tr>
+<tr><td>A host has no place for a task that outlives a hook. <code>moonrockz/moon-lander-hubs/hosting</code> solves this with <code>with_hubs</code>, which wraps the host run.</td><td>Read</td><td>Plugins use the same pattern (<a href="#host-1">HOST-1</a>).</td></tr>
+<tr><td><code>moonrockz/extism@0.3.0</code> passes its own tests on the pinned compiler: 145 of 145 on native and 131 of 131 on js, with deprecation warnings.</td><td>Run</td><td>The wasm kind needs no new engine.</td></tr>
+<tr><td><code>Plugin::call</code> of Extism is synchronous. Native enforces a deadline for each call. js does not.</td><td>Read</td><td>A wasm call in the host process blocks the event loop (<a href="#host-2">HOST-2</a>).</td></tr>
+<tr><td>The Extism package supports native and js only.</td><td>Read</td><td>wasm and wasm-gc hosts get no wasm plugins.</td></tr>
+<tr><td><code>tests/embedded-host-program</code> builds to a 521 KB release wasm module. It imports only <code>wasi_snapshot_preview1.fd_write</code> and validates with the MVP features, SIMD and the usual small extensions.</td><td>Run</td><td>MoonBit guests probably load in the Extism engine. Task 1.1 proves it.</td></tr>
+<tr><td><code>extism/moonbit-pdk@0.47.12</code> does not build as a root module on the pinned toolchain, because it uses <code>moon.mod.json</code>.</td><td>Run</td><td>This change brings its own small guest support (<a href="#wasm-2">WASM-2</a>).</td></tr>
+<tr><td><code>zig build-lib -femit-h</code> exits with 0 and writes no header. The issue <code>ziglang/zig#9698</code> is open.</td><td>Run</td><td>A small generator writes the C header (<a href="#abi-1">ABI-1</a>).</td></tr>
+<tr><td>The native backend builds a <code>foreign_library</code> package as a static archive, not as a shared library.</td><td>Read</td><td>A later run-time loading of a MoonBit plugin needs one more link step.</td></tr>
+<tr><td>Core <code>@process</code> builds for native and wasm, with pipes, an explicit environment and a forced kill. It does not own the process tree (<code>moonbitlang/async#648</code>).</td><td>Read</td><td>Workers start on native hosts (<a href="#wrk-3">WRK-3</a>).</td></tr>
+<tr><td><code>finos/morphir-moonbit</code> has a pure session over <code>Channel</code> and <code>Launcher</code> traits, with process, wasm, thread and browser launchers.</td><td>Read</td><td>The session and transport split here follows it. Its protocol is specific to Morphir.</td></tr>
+</tbody>
+</table>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p>Goals:</p>
+<ul>
+<li>One contract, one message encoding and one session for each plugin kind and placement.</li>
+<li>A session that a test can run with explicit time, with no engine, process or event loop.</li>
+<li>A native ABI with one source, which a later loader can use with no change.</li>
+<li>No cost for programs that use no plugin, and no Zig for programs that use one.</li>
+</ul>
+<p>Non-goals at the design level: async host functions for guests, parallel calls to one instance, a general
+hosting API for background tasks, and reuse of one worker for more than one plugin. The proposal has the full
+out-of-scope list.</p>
+
+<h2 id="journey">One plugin, from start to stop</h2>
+<p>Acme has a heartbeat service in Zig. The settings give the interval. Each tick counts one beat. The event
+<code>heartbeat.count</code> returns the count. Acme links it into a small worker program, because it does not want a
+crash to end the host.</p>
+
+<pre><code class="language-text">application code        kind x placement          transport
+                                                  (operation, bytes) -&gt; (status, bytes)
+plugin_service step --&gt; session (pure) ---------&gt; +-- MoonBit value        all targets
+  hosted service          order, ticks,           +-- wasm, Extism         native, js
+  scope task              next step, failures     +-- native ABI, C stub   native
+                                                  +-- worker frames        native
+                                                          |
+                                                  worker process: serve loop --&gt; one of the first three
+</code></pre>
+
+<p>The proposed application code, as an intended shape and not final names:</p>
+<pre><code class="language-moonbit">async fn main {
+  @plugins_hosting.with_plugins(plugins =&gt; {
+    let heartbeat : Ref[@plugins_hosting.RunningPlugin?] = Ref(None)
+    let host = "acme"
+      |&gt; @lander_core.AppName::parse
+      |&gt; @hosting.builder(args)
+      |&gt; @plugins_hosting.plugin_service(
+        plugins,
+        "heartbeat",
+        @plugins_process.worker("./acme-heartbeat-worker", []),
+        settings=ctx =&gt; heartbeat_settings(ctx.config),
+        call_limit=@lander_core.TimeLimit::millis(200),
+        started=running =&gt; heartbeat.val = Some(running),
+      )
+      |&gt; @hosting.build(_ =&gt; ())
+    @console.run(host, _ =&gt; {
+      let count = heartbeat.val.unwrap().send(@plugins.EventName::parse("heartbeat.count"), b"")
+      println(@utf8.decode(count))
+    })
+  })
+}</code></pre>
+
+<ol>
+<li>The start hook makes the settings from the configuration and starts the worker program.</li>
+<li>The session sends <code>describe</code>. The reply gives contract version 1, the name, the plugin version and the
+event <code>heartbeat.count</code>. The session then sends <code>start</code> with the settings.</li>
+<li>The reply says "wake after 1000 ms". The hook returns, and the next service starts.</li>
+<li>The scope task waits for the next of three things: the due time, an event or a wake request. It makes one call
+at a time.</li>
+<li>The command sends <code>heartbeat.count</code>. The plugin gives the bytes <code>1</code> and "wake after 1000 ms".</li>
+<li>The user presses Ctrl-C. The terminal sends the signal to both processes. The worker ignores it. The host runs
+its stop hooks. The session sends <code>stop</code> with the reason "signal", and the host closes the standard input of the
+worker. The worker ends with 0, and the host ends with 130.</li>
+</ol>
+<p>When <code>handle</code> does not return, the host kills the worker after 200 ms. The sender gets a limit error, the host
+stops with exit code 1, and the other services get their stop hooks. The same plugin linked into the host process
+would block the host, because nothing can stop a native call there.</p>
+
+<h2 id="decisions">Decisions</h2>
+
+<h3 id="plg-1">PLG-1. The host drives the plugin through short calls (Owner, 2026-12-04)</h3>
+<p>The plugin has the operations <code>describe</code>, <code>start</code>, <code>handle</code>, <code>tick</code> and
+<code>stop</code>. It does not own a loop of the host. The reply of <code>start</code>, <code>handle</code> and <code>tick</code>
+holds the next step (Call): idle, wake after a time, or finished. An idle plugin costs nothing, and a test needs no
+real time. The latest next step replaces the earlier one, so there is only one rule to learn. A rejected event leaves
+it unchanged.</p>
+<p>Alternatives: a guest that runs its own loop needs async host functions or a worker for every plugin, and the
+Extism engine has no async host functions. A fixed tick interval in the host settings wakes idle plugins.</p>
+
+<h3 id="plg-2">PLG-2. One message encoding for each transport (Call)</h3>
+<p>Each transport does the same thing: it takes an operation and request bytes, and gives a status and response bytes.
+The status is 0 for success, 1 for a rejected event and 2 for a failure. With status 1 and 2, the response is a UTF-8
+message. Status 1 counts as a failure for each operation except <code>handle</code>.</p>
+<table>
+<thead><tr><th>Operation</th><th>Request</th><th>Response with status 0</th></tr></thead>
+<tbody>
+<tr><td><code>describe</code></td><td>empty</td><td>UTF-8 JSON: <code>contract</code>, <code>name</code>, <code>version</code>, <code>events</code></td></tr>
+<tr><td><code>start</code></td><td>settings bytes of the application</td><td>next step</td></tr>
+<tr><td><code>handle</code></td><td><code>u32</code> name length, name in UTF-8, payload</td><td>next step, then reply bytes</td></tr>
+<tr><td><code>tick</code></td><td><code>u64</code> milliseconds since <code>start</code></td><td>next step</td></tr>
+<tr><td><code>stop</code></td><td><code>u32</code> stop reason</td><td>empty</td></tr>
+</tbody>
+</table>
+<p>The next step is two <code>u32</code> values: the kind (0 idle, 1 wake, 2 finished) and the wake time in milliseconds,
+which is more than 0 for "wake" and 0 for the others. All integers are little-endian and have no padding between them.
+The stop reasons follow <code>StopReason</code>: 0 completed, 1 requested, 2 signal, 3 embedder, 4 start failed,
+5 failed.</p>
+<p>The payload is opaque bytes, so an application chooses JSON, Ion or another format. Alternatives: JSON for all
+messages needs base64 for a payload. Native structs for the native kind only would need a second codec and a second
+set of tests.</p>
+
+<h3 id="plg-3">PLG-3. The session is a pure state machine (Call)</h3>
+<p>The session takes inputs (a reply, the current time, an event, a wake request, a stop request, a broken transport)
+and returns the next action (make this call, wait until this time, answer this sender, release, finish). A small async
+loop performs the actions. The root package holds the session, the codec and the domain types for all four targets.</p>
+<p>Domain types parse one time: <code>PluginName</code>, <code>PluginVersion</code>, <code>EventName</code>,
+<code>ContractVersion</code>, <code>Description</code> and <code>NextStep</code>. A wake time is a
+<code>@lander_core.TimeLimit</code>, so zero cannot exist after the parse.</p>
+
+<h3 id="plg-4">PLG-4. One optional module with one package for each boundary (Call)</h3>
+<table>
+<thead><tr><th>Package of <code>moonrockz/moon-lander-plugins</code></th><th>Targets</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td>root (<code>@plugins</code>)</td><td>all</td><td>Contract types, codec, session, MoonBit service value, <code>Transport</code> trait</td></tr>
+<tr><td><code>hosting</code></td><td>native, js, wasm</td><td><code>with_plugins</code>, <code>plugin_service</code>, <code>RunningPlugin</code></td></tr>
+<tr><td><code>wasm</code></td><td>native, js</td><td>Extism transport</td></tr>
+<tr><td><code>guest</code></td><td>wasm</td><td>Support for a MoonBit service as a wasm plugin</td></tr>
+<tr><td><code>abi</code></td><td>native</td><td><code>abi.zig</code>, the generated header and constants, the C stub, the native transport</td></tr>
+<tr><td><code>process</code></td><td>native</td><td>Worker start and channel on the host side</td></tr>
+<tr><td><code>worker</code></td><td>native</td><td>Serve loop on the worker side</td></tr>
+</tbody>
+</table>
+<p>MoonBit compiles only the packages that a program imports, so a program with no wasm plugin does not compile the
+WAMR source of Extism. The module manifest still names Extism. A separate module for the wasm kind would avoid that
+name in the dependency graph, but it adds one more release unit. The same split can come later with no change to the
+contract.</p>
+
+<h3 id="plg-5">PLG-5. A failed plugin stops the host (Owner, 2026-12-04)</h3>
+<p>After start, a failed plugin makes a stop request with exit code 1, as a failed hub server does. There is no
+automatic restart, because a restart policy must decide what happens to the state and to the waiting events. A rejected
+event is not a failure.</p>
+
+<h3 id="host-1">HOST-1. A plugin scope wraps the host run (Call)</h3>
+<p><code>with_plugins</code> gives a scope that owns the driver task of each plugin, as <code>with_hubs</code> does for hub
+servers. The driver task must run between the hooks, and the hook must not own it. A cancellation of the calling task
+does not reach the scope before the body ends, so the stop hook can still call the plugin. Hosting does not change.</p>
+<p>Alternative: a general background scope in hosting, which hubs could also use. It is a larger change of a stable
+API. Two users of the pattern are enough evidence to consider it later.</p>
+
+<h3 id="host-2">HOST-2. The call limit states its enforcement (Call)</h3>
+<table>
+<thead><tr><th>Kind</th><th>In a native host process</th><th>In a js host process</th><th>In a worker (native host)</th></tr></thead>
+<tbody>
+<tr><td>MoonBit</td><td>not enforced</td><td>not enforced</td><td>enforced, kill</td></tr>
+<tr><td>Wasm</td><td>enforced, engine deadline</td><td>not enforced</td><td>enforced, kill</td></tr>
+<tr><td>Native ABI</td><td>not enforced</td><td>not available</td><td>enforced, kill</td></tr>
+</tbody>
+</table>
+<p>A MoonBit plugin in a wasm host under Moonrun is also possible, with no enforced limit. A call in the host process
+blocks the event loop until it returns. When the limit is not enforced, the session compares the start and end time and
+logs a late call. It does not fail the plugin, because the reply is correct. <code>RunningPlugin</code> gives the
+enforcement as a value, as Extism gives its bounds.</p>
+
+<h3 id="wasm-1">WASM-1. Extism is the wasm transport (Call)</h3>
+<p>The module exports <code>moonlander_describe</code>, <code>moonlander_start</code>, <code>moonlander_handle</code>,
+<code>moonlander_tick</code> and <code>moonlander_stop</code>. Input and output are the Extism input and output of the call.
+The return code is the status, and the error text is the message. So an author can use an existing Extism PDK for the
+source language. The application gives the module bytes; the library reads no file and opens no connection. All
+policies start at "deny" or "empty". The WASI sandbox is on, with no clock and no random source until the application
+gives them. WASI output and Extism logs go to the plugin log.</p>
+<p>Alternative: use the native ABI tables in wasm. The wasm32 pointers have 32 bits, and host functions are imports,
+so the tables cannot be the same. An own import set would also need an own PDK for each language.</p>
+
+<p><strong>Spike result (task 1.1, 2026-12-04, MoonBit <code>1.0.0-rc1+3c0520448</code>, <code>moonrockz/extism@0.3.0</code>, Node.js 24.14.1, macOS arm64).</strong>
+A MoonBit heartbeat module runs its five operations with the same responses on native and js. A release build has
+15,151 bytes. It imports only six functions from <code>extism:host/env</code> (<code>input_length</code>,
+<code>input_load_u8</code>, <code>alloc</code>, <code>store_u8</code>, <code>output_set</code>, <code>error_set</code>), and no
+WASI or Moonrun function. The module needs the SIMD feature, because the MoonBit core library uses it. Without SIMD the
+module does not validate. Both engines support it. A return code of 1 or 2 with an error text gives
+<code>Plugin(code, text)</code>. A trap gives <code>Engine(Trap(Unreachable))</code>. On native, a call that loops forever ended
+at its 300 ms deadline with <code>Engine(Interrupted)</code>, and each later call gave <code>Engine(Unusable)</code>. On js, the engine
+reports that it does not enforce the deadline or the budget. The plan does not change.</p>
+
+<h3 id="wasm-2">WASM-2. MoonBit guests use the same service value (Call)</h3>
+<p>A MoonBit plugin is one value with functions for the operations. The <code>guest</code> package reads the Extism input,
+calls that value and writes the output. The author writes five exported wrappers, because only the functions of the
+executable or library package itself can be exports. The package declares the few Extism kernel imports that it
+needs. It does not import <code>moonbitlang/core/async</code>, so the module has no Moonrun import.</p>
+
+<h3 id="abi-1">ABI-1. Zig is the source of the native ABI (Owner, 2026-12-04; details Call)</h3>
+<pre><code class="language-text">pkgs/plugins/abi/abi.zig        extern structs, enums, version, layout tests
+  |
+  +-- generator (Zig, comptime reflection), run by a moonx task
+        +-- moonlander_plugin.h        C header with layout assertions
+        +-- abi_layout.generated.mbt   operation codes, statuses, sizes
+</code></pre>
+<p>The header cannot come from <code>-femit-h</code> (see <a href="#context">Context</a>), so a Zig program walks the type
+information and writes both files. Zig type information has no comments, so the text for each field is data next to the
+type. The C header holds a compile-time assertion for each size and offset. So the C compiler of each application checks
+the layout that Zig calculated. <code>mise run build:plugin-abi</code> generates, and <code>mise run check:plugin-abi</code>
+rejects a stale file. The generated files are in the repository and in the published archive, as the TypeScript
+bundles are.</p>
+<p>Alternative: write the C header by hand and import it into Zig with <code>translate-c</code>. It is less work, but C
+then owns the contract, and the owner chose Zig.</p>
+
+<p><strong>Spike result (task 1.4, 2026-12-04, Zig 0.17.1, macOS arm64; Linux and Windows runs are open).</strong>
+One Zig program writes the C header for the three structs and the MoonBit constants. Apple clang accepts the header and
+its layout assertions with <code>-std=c99 -pedantic</code>, and it rejects a header with a wrong size. <code>zig cc</code> accepts the header for
+Linux (glibc and musl) and Windows (GNU and MSVC). The generator programs that Zig cross-built for those targets contain
+the same two texts, byte for byte. They did not run on those systems, and the Microsoft compiler did not read the header.</p>
+
+<h3 id="abi-2">ABI-2. Two versioned tables and one entry function (Call)</h3>
+<pre><code class="language-text">// abi.zig, intended shape
+pub const abi_version: u32 = 1;
+
+pub const Buffer = extern struct { data: ?[*]u8, length: u64 };
+
+pub const Host = extern struct {
+    abi_version: u32,
+    struct_size: u32,
+    context: ?*anyopaque,
+    alloc: *const fn (?*anyopaque, u64) callconv(.c) ?[*]u8,
+    free: *const fn (?*anyopaque, ?[*]u8) callconv(.c) void,
+    log: *const fn (?*anyopaque, u32, [*]const u8, u64) callconv(.c) void,
+    wake: *const fn (?*anyopaque) callconv(.c) void,
+};
+
+pub const Call = *const fn (?*anyopaque, [*]const u8, u64, *Buffer) callconv(.c) u32;
+
+pub const Service = extern struct {
+    abi_version: u32,
+    struct_size: u32,
+    create: ?*const fn (*const Host, *?*anyopaque) callconv(.c) u32,
+    describe: ?Call,
+    start: ?Call,
+    handle: ?Call,
+    tick: ?Call,
+    stop: ?Call,
+    destroy: ?*const fn (?*anyopaque) callconv(.c) void,
+};
+
+pub const Entry = *const fn () callconv(.c) *const Service;</code></pre>
+<p>The host table is valid until <code>destroy</code> returns. The host parses the service table one time into a MoonBit
+type that has every function. Later code does not check it again. New fields go at the end and change
+<code>struct_size</code> only. A change of meaning needs a new <code>abi_version</code>.</p>
+<p>There is no <code>stop_requested</code> function in version 1. Calls are short, and in a worker the process cannot
+read a stop message during a call. A later version can add the function at the end of the table.</p>
+
+<h3 id="abi-3">ABI-3. Link at build time first, with one contract for both ways (Owner, 2026-12-04)</h3>
+<p>Two linked plugins cannot have the same symbol, so each plugin selects its own entry name (Call). The application
+declares that function as an <code>extern "C"</code> function that returns an external type of the <code>abi</code> package,
+and gives the result to the native transport. The application adds the library to its link flags. A later change
+to load a library at run time only finds the same entry function in another way. It also needs rules for paths, symbol
+names, trust and unloading, which this change does not have.</p>
+
+<p><strong>Spike result (task 1.2, 2026-12-04, MoonBit <code>1.0.0-rc1+3c0520448</code>, Zig 0.17.1, macOS arm64; Linux and Windows runs are open).</strong>
+A MoonBit native executable links the Zig heartbeat library and calls its table through a C stub, in debug and in release
+builds. One million calls, a rejected event, a log entry and a <code>wake</code> from a second thread gave the expected
+results. Two Zig libraries with different entry names link into one program. The link flags are only the archive paths:
+<code>"cc-link-flags": "lib/libheartbeat.a"</code>. A relative path starts at the directory where <code>moon</code> runs, so
+the build from a package directory fails. The linker warned about a newer macOS version until the library gets a fixed
+deployment target, so the build task must give one. With <code>zig cc</code>, a C consumer also links to the library for Linux (glibc
+and musl) and Windows (GNU). An MSVC library has undefined <code>Nt*</code> and <code>Rtl*</code> functions, so a Windows
+application probably needs <code>ntdll.lib</code> in its flags.</p>
+
+<h3 id="abi-4">ABI-4. Wake is a flag that the host reads (Call)</h3>
+<p>A foreign thread must not touch a MoonBit object. <code>wake</code> sets one atomic flag in the C stub. The scope task
+reads it each 50 ms, as the host reads a <code>SignalProbe</code> today, and then makes a normal <code>tick</code> call. A
+worker does the same and sends a wake frame. Only native plugins have this poll. Log entries go to a buffer in the C
+stub, and the host reads the buffer after the call. So no C code calls a MoonBit function.</p>
+<p>Alternative: a pipe that wakes the event loop at once. It needs platform code for Windows pipes, and 50 ms is enough
+for the first version.</p>
+
+<h3 id="abi-5">ABI-5. Two new C stubs and Zig source, as named exceptions (Owner, 2026-12-04)</h3>
+<p><code>AGENTS.md</code> permits a C stub only as a named exception. The owner approved two for this change, and the first Zig source in the
+repository. The ABI stub calls the function
+pointers, holds the allocator, the log buffer and the wake flag, and copies bytes. The worker stub makes the process
+ignore the console interrupt and the termination signal, because core async can select cancellation signals but cannot
+ignore a signal. Neither stub does other process or file work. The task that adds each stub also adds its exception to
+<code>AGENTS.md</code>.</p>
+
+<h3 id="wrk-1">WRK-1. Placement is separate from the kind (Owner, 2026-12-04; details Call)</h3>
+<p>The host can run a plugin in a worker process for isolation. The worker program serves one plugin of any kind through
+<code>@plugins_worker.serve</code>. The application gives the program path and arguments. Core has no function for the path
+of the running executable, so the library does not guess it. An application that uses a worker mode of its own program
+gives that path and argument itself.</p>
+<p>A worker is not a sandbox. It has the file and network access of the user.</p>
+
+<h3 id="wrk-2">WRK-2. Framed messages on standard input and output (Call)</h3>
+<table>
+<thead><tr><th>Field</th><th>Type</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td>mark</td><td><code>u32</code></td><td>fixed value</td></tr>
+<tr><td>version</td><td><code>u16</code></td><td>1</td></tr>
+<tr><td>kind</td><td><code>u16</code></td><td>1 call, 2 reply, 3 log, 4 wake</td></tr>
+<tr><td>code</td><td><code>u32</code></td><td>operation, status or log level</td></tr>
+<tr><td>length</td><td><code>u32</code></td><td>length of the body</td></tr>
+</tbody>
+</table>
+<p>The body is the message of <a href="#plg-2">PLG-2</a>. There is one call at a time, so a frame needs no identifier. The
+frame constants are also in <code>abi.zig</code>, so a worker in another language can use them. The host checks the length
+before it allocates. Log frames of a call come before its reply. Plain text on standard output breaks the contract,
+and the worker guide says so. Standard error is free for libraries, and the host logs each line.</p>
+<p>Alternative: JSON-RPC, as in Morphir. It needs a JSON encoding for payload bytes and has identifiers, batches and
+notifications that this contract does not use.</p>
+
+<h3 id="wrk-3">WRK-3. Core process control, with a forced kill (Call)</h3>
+<p>The host starts a worker with core <code>@process</code>, with pipes and with no inherited environment. At the call limit
+or the end of the shutdown timeout, it uses the hard cancel handler. The scope does not end before the process ends.
+Core does not own the processes that a worker starts, and the guide states it. When <code>moonbitlang/async#648</code> lands,
+a follow-up can use it. Alternative: own spawn stubs with process groups and job objects, as Morphir has. That is much
+platform code, and the first version has no plugin that needs it.</p>
+
+<h3 id="wrk-4">WRK-4. The host decides when a worker ends (Call)</h3>
+<p>A terminal sends Ctrl-C to each process of the foreground group, and a service manager can send SIGTERM to each process
+of a unit. Without a rule, the worker ends before the host calls <code>stop</code>. So a worker ignores SIGINT, SIGTERM and
+the Windows console events. It ends when its standard input closes or when the host kills it. A worker in a stuck call
+cannot see the closed input. It can stay after a host that was killed, and the guide states it.</p>
+
+<p><strong>Spike result (task 1.3, 2026-12-04, MoonBit <code>1.0.0-rc1+3c0520448</code>, macOS arm64; Linux and Windows runs are open).</strong>
+A worker with the Zig service answered calls over pipes with an empty environment. <code>hard_cancel</code> ended a call that
+loops forever, and the exit code was -9. A Zig panic ended only the worker: the host read <code>UnexpectedEof</code> and the
+exit code was -6. With the stub, the worker stayed alive after SIGINT and after SIGTERM. Without the stub, each signal
+ended it, also with an empty core list of cancellation signals, so the stub is necessary. An idle worker ended with exit
+code 0 when its input closed. A worker in a stuck call stayed, as this decision says. A signal that comes before the stub
+runs can still end the worker, so <code>serve</code> must install the stub first. The environment variables that Windows
+needs are not known yet.</p>
+
+<h3 id="qual-1">QUAL-1. Proof and CI (Call)</h3>
+<ul>
+<li>The session, the codec and the types have tests with explicit time on all four targets.</li>
+<li>One conformance suite holds the heartbeat scenarios. Each transport runs the same suite: MoonBit, wasm, native ABI,
+and each of them in a worker.</li>
+<li>The heartbeat fixture exists in MoonBit, Zig and C. The C version proves that a consumer needs no Zig.</li>
+<li>Fault fixtures crash, do not return, write to standard output, give a wrong table and give a wrong message.</li>
+<li><code>mise run check:plugins</code> builds the fixtures and runs the process scenarios. A new CI job runs it on Linux,
+macOS and Windows, and <code>ci-ok</code> depends on it. Process lifecycle stays in the MoonBit task script.</li>
+</ul>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A native plugin in the host process can crash or block the host.</td><td>The guide states it first and names the worker placement (<a href="#wrk-1">WRK-1</a>).</td></tr>
+<tr><td>A Zig static library may not link with the MoonBit executable on each platform, mainly with MSVC on Windows.</td><td>Task 1.2 proves the link on Linux, macOS and Windows before other work starts.</td></tr>
+<tr><td>A Zig upgrade can change the type information that the generator reads.</td><td>Zig is pinned, the generated files are in the repository, and the check runs in CI.</td></tr>
+<tr><td>The ABI becomes a stable promise after its first release.</td><td>Version and size fields from the start, and a small table. The guide marks version 1 as a preview until run-time loading lands.</td></tr>
+<tr><td>A MoonBit guest may need a feature or a memory size that the engine does not have.</td><td>Task 1.1 runs it. The engine names the missing feature at load.</td></tr>
+<tr><td>The published Extism module gives deprecation warnings on the pinned toolchain, and a later toolchain may refuse it.</td><td>The owner also owns <code>moonrockz/extism</code>. The dependency is exact, and only one package uses it.</td></tr>
+<tr><td>A worker with no inherited environment may fail on Windows, where system libraries need some variables.</td><td>Task 1.3 finds the necessary variables, and the host gives only those.</td></tr>
+<tr><td>Process and deadline tests use real time and can be unstable, as <code>lander-155</code> is.</td><td>Acknowledgements give the order. Real time is only in deadline tests, with wide limits.</td></tr>
+<tr><td>Zig and more C code increase the maintenance work.</td><td>The Zig source is one contract file and one generator. The C stubs do only the work in <a href="#abi-5">ABI-5</a>.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>The module is new and optional, so no program must change. It gets the shared version and publishes at the next
+release that the owner approves. To roll back before that release, remove <code>pkgs/plugins</code>, its fixtures, its
+tasks and its entries in the module lists.</p>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>When can <code>finos/morphir-moonbit</code> use this module for its extension workers? The design does not depend on it.</li>
+<li>Should hosting get a general background scope for hubs and plugins? <a href="#host-1">HOST-1</a> works with no
+such scope.</li>
+</ul>
+
+</main>
+</body>
+</html>

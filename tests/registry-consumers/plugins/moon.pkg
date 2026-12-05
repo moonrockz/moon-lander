@@ -1,0 +1,6 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-plugins" @plugins,
+}
+
+pkgtype(kind: "executable")

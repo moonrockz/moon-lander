@@ -137,11 +137,11 @@ Ask the owner before opening or merging a release pull request; merging it is
 the publication approval. The pull request sets the shared version with
 `scripts/versions.mbtx set X.Y.Z` and adds the `## X.Y.Z` section to
 `CHANGELOG.md`, and the workflow dry-runs its checks on it. After the merge the
-workflow runs `mise run check`, packages and audits the fourteen libraries with
+workflow runs `mise run check`, packages and audits the fifteen libraries with
 `mise run release:package`, and publishes them with the `MOONCAKES_USER_TOKEN`
 organization secret. The publication order is core, logging, config, mediator,
 logging-hosting-async, actors, hosting, Moonx, the umbrella, notebooks, OpenRPC, Sigstore,
-SignalR, then hubs. Every
+SignalR, hubs, then plugins. Every
 sibling import uses the shared release version. Repository access to the secret
 must be verified before the first run.
 
@@ -154,7 +154,7 @@ and source commit. Keep release gate `lander-4us.9` open until the public format
 override check passes on all four targets and its source SHA and archive checksum
 are recorded in the bead.
 
-`scripts/publish.mbtx` owns the explicit fourteen-library allowlist. The optional
+`scripts/publish.mbtx` owns the explicit fifteen-library allowlist. The optional
 Moonx launcher also requires stock primary-pin real-host, opaque transport, private
 payload and public prebuilt-asset qualification before release promotion.
 `mise run validate:publication` checks it against `moon.work` and the manifests.

@@ -319,7 +319,7 @@ A host renders the native form only for its file calls.
 
 ## The framework modules
 
-The framework is ten MoonBit modules. An application imports only the modules
+The framework is eleven MoonBit modules. An application imports only the modules
 that it uses. Each module imports only the modules below it. `AppName` and
 `TimeLimit` are in core, so all modules use the same rules for them. The logging
 abstraction sits beside core, so each module above can take a `&Logger`. A
@@ -330,7 +330,9 @@ The optional actors module gives local typed actors. It imports core and
 `moonbitlang/core/async` only, so a program that uses actors gets no logging,
 configuration, mediator or hosting module. The optional hubs module gives
 [SignalR hubs](signalr-hubs.md). It imports core, logging, actors, hosting and the
-standalone protocol module `moonrockz/signalr`. The optional Moonx module is a
+standalone protocol module `moonrockz/signalr`. The optional plugins module gives
+[service plugins](../../pkgs/plugins/README.mbt.md): a hosted service behind one
+contract. It imports core, logging and hosting. The optional Moonx module is a
 separate leaf with its own runtime.
 
 ```text
@@ -345,6 +347,7 @@ moon-lander-hosting                 (core, logging, config, logging-hosting-asyn
 moonrockz/moon-lander               @lander entry (can import the modules above)
 
 moonrockz/moon-lander-hubs          (core, logging, actors, hosting, moonrockz/signalr)
+moonrockz/moon-lander-plugins       (core, logging, hosting)
 ```
 
 | Module | Folder | Import as |
@@ -358,6 +361,7 @@ moonrockz/moon-lander-hubs          (core, logging, actors, hosting, moonrockz/s
 | `moonrockz/moon-lander-hosting` | `pkgs/hosting` | `@hosting`, `@console` for `console`, and `@hosting_logging` for `logging` |
 | `moonrockz/moon-lander-moonx` | `pkgs/moonx` | `@moonx`, and `@driver` for `driver` (wasm and native) |
 | `moonrockz/moon-lander-hubs` | `pkgs/hubs` | `@hubs`, and `@hub_runtime` and `@hubs_hosting` for `runtime` and `hosting` (wasm and native) |
+| `moonrockz/moon-lander-plugins` | `pkgs/plugins` | `@plugins`, and `@plugins_hosting` for `hosting` (wasm, js and native) |
 | `moonrockz/moon-lander` | `pkgs/lander` | `@lander` |
 
 `mise run validate` fails when a module imports against this direction. The change

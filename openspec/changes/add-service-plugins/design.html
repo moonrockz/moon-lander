@@ -185,7 +185,9 @@ set of tests.</p>
 <h3 id="plg-3">PLG-3. The session is a pure state machine (Call)</h3>
 <p>The session takes inputs (a reply, the current time, an event, a wake request, a stop request, a broken transport)
 and returns the next action (make this call, wait until this time, answer this sender, release, finish). A small async
-loop performs the actions. The root package holds the session, the codec and the domain types for all four targets.</p>
+loop performs the actions. The root package holds the session, the codec and the domain types for all four targets. The loop takes a call from the session
+when it is ready to make it. So a sender that is cancelled before that moment does not reach the plugin, and the call
+limit does not count the time before the call.</p>
 <p>Domain types parse one time: <code>PluginName</code>, <code>PluginVersion</code>, <code>EventName</code>,
 <code>ContractVersion</code>, <code>Description</code> and <code>NextStep</code>. A wake time is a
 <code>@lander_core.TimeLimit</code>, so zero cannot exist after the parse.</p>
@@ -274,8 +276,8 @@ information and writes both files. Zig type information has no comments, so the 
 type. The C header holds a compile-time assertion for each size and offset. So the C compiler of each application checks
 the layout that Zig calculated. The build steps own the work: <code>zig build generate</code> writes both files, and
 <code>zig build check</code> compares them with a new generation and names a stale file. The tasks
-<code>mise run build:plugin-abi</code> and <code>mise run check:plugin-abi</code> run these steps through a script, as
-<code>AGENTS.md</code> requires (see <a href="#open-questions">Open questions</a>). Both files keep LF line ends on every
+<code>mise run build:plugin-abi</code> and <code>mise run check:plugin-abi</code> are mise file tasks in
+<code>.config/mise/tasks/</code> that call <code>zig build</code> directly (Owner, 2026-12-04). Both files keep LF line ends on every
 system through <code>.gitattributes</code>. The generated files are in the repository and in the published archive, as the TypeScript
 bundles are.</p>
 <p>Alternative: write the C header by hand and import it into Zig with <code>translate-c</code>. It is less work, but C
@@ -475,8 +477,6 @@ tasks and its entries in the module lists.</p>
 
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li>Can the mise tasks of the ABI call <code>zig build</code> directly, with no script? <code>AGENTS.md</code> requires
-<code>scripts/*.mbtx</code> for automation, so this needs an owner decision before task 4.1. The default is a script.</li>
 <li>When can <code>finos/morphir-moonbit</code> use this module for its extension workers? The design does not depend on it.</li>
 <li>Should hosting get a general background scope for hubs and plugins? <a href="#host-1">HOST-1</a> works with no
 such scope.</li>

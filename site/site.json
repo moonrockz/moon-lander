@@ -16,6 +16,7 @@
     "actors",
     "hosting",
     "hubs",
+    "plugins",
     "notebooks",
     "openrpc",
     "signalr"
@@ -29,6 +30,7 @@
     "pkgs/actors",
     "pkgs/hosting",
     "pkgs/hubs",
+    "pkgs/plugins",
     "pkgs/notebooks",
     "pkgs/openrpc",
     "pkgs/signalr"

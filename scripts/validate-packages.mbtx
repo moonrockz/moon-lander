@@ -94,6 +94,13 @@ let framework : Array[(String, String, Array[String])] = [
     ],
   ),
   (
+    "pkgs/plugins",
+    "moonrockz/moon-lander-plugins",
+    [
+      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-hosting",
+    ],
+  ),
+  (
     "pkgs/lander",
     "moonrockz/moon-lander",
     [
@@ -112,6 +119,7 @@ let external_limits : Array[(String, Array[String])] = [
   ("pkgs/actors", ["moonrockz/ion"]),
   ("pkgs/moonx", ["moonbitlang/x"]),
   ("pkgs/hubs", ["moonrockz/signalr"]),
+  ("pkgs/plugins", ["moonrockz/extism"]),
 ]
 
 ///|
@@ -332,6 +340,32 @@ fn hubs_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The wasm engine of the plugins module. Only the package `pkgs/plugins/wasm` can import it, so a
+/// program with no wasm plugin does not compile the engine.
+let extism_module : String = "moonrockz/extism"
+
+///|
+/// Report imports in a package of the plugins module that only another package of it can have:
+/// hosting belongs to `pkgs/plugins/hosting`, and Extism belongs to `pkgs/plugins/wasm`.
+fn plugins_package_errors(path : String, manifest : String) -> Array[String] {
+  guard path.has_prefix("pkgs/plugins/") else { return [] }
+  let errors = []
+  for name in imported_modules(manifest) {
+    for
+      (library, owner, text) in [
+        (hosting_module, "pkgs/plugins/hosting", "a hosting package"),
+        (extism_module, "pkgs/plugins/wasm", "an Extism package"),
+      ] {
+      if (name == library || name.has_prefix(library + "/")) &&
+        path != "\{owner}/moon.pkg" {
+        errors.push("\{path} imports \{name}; only \{owner} can import \{text}")
+      }
+    }
+  }
+  errors
+}
+
+///|
 /// Canonical async: the async packages of the MoonBit core library.
 let canonical_async : String = "moonbitlang/core/async"
 
@@ -377,7 +411,7 @@ fn moonrun_package_errors(path : String, manifest : String) -> Array[String] {
 /// The modules with rules for their package manifests. A rule of a module that is not in this list
 /// does not run.
 let package_rules : Array[String] = [
-  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
+  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins",
 ]
 
 ///|
@@ -391,6 +425,7 @@ async fn package_import_errors(dir : String) -> Array[String] {
     errors.append(moonx_package_errors(path, manifest))
     errors.append(moonrun_package_errors(path, manifest))
     errors.append(hubs_package_errors(path, manifest))
+    errors.append(plugins_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
     guard entry != "_build" && entry != ".mooncakes" else { continue }
@@ -782,7 +817,7 @@ test "the module name of a moon.mod" {
 test "each framework module folder is a member with its module name" {
   let active = [
     "pkgs/core", "pkgs/logging", "pkgs/config", "pkgs/mediator", "pkgs/logging-hosting-async",
-    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/lander",
+    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/lander",
   ]
   let names : Map[String, String] = Map([])
   for entry in framework {
@@ -833,13 +868,22 @@ test "each framework module folder is a member with its module name" {
       "pkgs/hubs is a framework module folder but not an active member of moon.work",
     ],
   )
+  assert_eq(
+    framework_member_errors(
+      active.filter(path => path != "pkgs/plugins"),
+      names,
+    ),
+    [
+      "pkgs/plugins is a framework module folder but not an active member of moon.work",
+    ],
+  )
 }
 
 ///|
-test "the framework has ten modules in the dependency direction" {
+test "the framework has eleven modules in the dependency direction" {
   assert_eq(framework.map(entry => entry.0), [
     "pkgs/core", "pkgs/logging", "pkgs/config", "pkgs/mediator", "pkgs/logging-hosting-async",
-    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/lander",
+    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/lander",
   ])
 }
 
@@ -882,6 +926,70 @@ test "hubs imports SignalR, core, logging, actors and hosting, and no other modu
         "\{entry.1} imports moonrockz/moon-lander-hubs, against the dependency direction of the framework modules",
       ],
     )
+  }
+}
+
+///|
+test "plugins imports core, logging, hosting and Extism, and no other module imports plugins" {
+  let manifest =
+    #|import {
+    #|  "moonrockz/extism@0.3.0",
+    #|  "moonrockz/moon-lander-core@0.17.0",
+    #|  "moonrockz/moon-lander-logging@0.17.0",
+    #|  "moonrockz/moon-lander-hosting@0.17.0",
+    #|}
+  assert_eq(dependency_errors("pkgs/plugins", manifest), [])
+  assert_eq(
+    dependency_errors(
+      "pkgs/plugins", "import {\n  \"moonrockz/moon-lander-config@0.17.0\",\n}\n",
+    ),
+    [
+      "moonrockz/moon-lander-plugins imports moonrockz/moon-lander-config, against the dependency direction of the framework modules",
+    ],
+  )
+  assert_eq(
+    dependency_errors(
+      "pkgs/plugins", "import {\n  \"moonrockz/ion@0.8.0\",\n}\n",
+    ),
+    [
+      "pkgs/plugins imports moonrockz/ion; moonrockz/moon-lander-plugins imports no external module except moonrockz/extism",
+    ],
+  )
+  for
+    entry in [
+      ("pkgs/lander", "moonrockz/moon-lander"),
+      ("pkgs/hosting", "moonrockz/moon-lander-hosting"),
+      ("pkgs/hubs", "moonrockz/moon-lander-hubs"),
+    ] {
+    assert_eq(
+      dependency_errors(
+        entry.0,
+        "import {\n  \"moonrockz/moon-lander-plugins@0.17.0\",\n}\n",
+      ),
+      [
+        "\{entry.1} imports moonrockz/moon-lander-plugins, against the dependency direction of the framework modules",
+      ],
+    )
+  }
+}
+
+///|
+test "only the hosting package of plugins imports hosting, and only the wasm package imports Extism" {
+  let hosting = "import { \"moonrockz/moon-lander-hosting/console\" @console }"
+  let extism = "import { \"moonrockz/extism\", \"moonrockz/extism/engine\" }"
+  assert_eq(plugins_package_errors("pkgs/plugins/hosting/moon.pkg", hosting), [])
+  assert_eq(plugins_package_errors("pkgs/plugins/wasm/moon.pkg", extism), [])
+  assert_eq(plugins_package_errors("pkgs/hubs/hosting/moon.pkg", hosting), [])
+  for path in ["pkgs/plugins/moon.pkg", "pkgs/plugins/wasm/moon.pkg"] {
+    assert_eq(plugins_package_errors(path, hosting), [
+      "\{path} imports moonrockz/moon-lander-hosting/console; only pkgs/plugins/hosting can import a hosting package",
+    ])
+  }
+  for path in ["pkgs/plugins/abi/moon.pkg", "pkgs/plugins/hosting/moon.pkg"] {
+    assert_eq(plugins_package_errors(path, extism), [
+      "\{path} imports moonrockz/extism; only pkgs/plugins/wasm can import an Extism package",
+      "\{path} imports moonrockz/extism/engine; only pkgs/plugins/wasm can import an Extism package",
+    ])
   }
 }
 
@@ -1169,7 +1277,7 @@ async test "validation checks nested actor packages and names a forbidden Ion im
 }
 
 ///|
-async test "validation reads the package manifests of hubs and hosting" {
+async test "validation reads the package manifests of hubs, hosting and plugins" {
   let script = @fs.realpath("validate-packages.mbtx")
   let dir = @fs.tmpdir(prefix="lander-package-rules")
   defer @fs.rmdir(dir, recursive=true)
@@ -1185,7 +1293,7 @@ async test "validation reads the package manifests of hubs and hosting" {
   @fs.write_file("\{dir}/moon.work", work.to_string())
   for
     package_dir in [
-      "pkgs/hubs/hosting", "pkgs/hubs/runtime", "pkgs/hosting/moonrun",
+      "pkgs/hubs/hosting", "pkgs/hubs/runtime", "pkgs/hosting/moonrun", "pkgs/plugins/abi",
     ] {
     @fs.mkdir("\{dir}/\{package_dir}", recursive=true)
   }
@@ -1202,12 +1310,22 @@ async test "validation reads the package manifests of hubs and hosting" {
   let (code, output) = run()
   assert_eq(code, 0, msg=output)
   @fs.write_file("\{dir}/pkgs/hubs/runtime/moon.pkg", hosting)
+  @fs.write_file(
+    "\{dir}/pkgs/plugins/abi/moon.pkg",
+    "import { \"moonrockz/extism\" }",
+  )
   @fs.write_file("\{dir}/pkgs/hosting/moonrun/moon.pkg", "")
   let (code, output) = run()
   assert_true(code != 0, msg=output)
   assert_true(
     output.contains(
       "pkgs/hubs/runtime/moon.pkg imports moonrockz/moon-lander-hosting",
+    ),
+    msg=output,
+  )
+  assert_true(
+    output.contains(
+      "pkgs/plugins/abi/moon.pkg imports moonrockz/extism; only pkgs/plugins/wasm",
     ),
     msg=output,
   )

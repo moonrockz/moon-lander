@@ -1,0 +1,20 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonbitlang/core/async",
+}
+
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @lander_hosting,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonbitlang/core/encoding/utf8",
+} for "test"
+
+// The host runs a plugin on the `moonbitlang/core/async` event loop.
+
+supported_targets = "native+js+wasm"

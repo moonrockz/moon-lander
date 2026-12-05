@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-tests/plugins-conformance"
+
+import {
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-logging",
+  "moonrockz/moon-lander-plugins",
+}
+
+// Values
+pub fn count_event() -> @moon-lander-plugins.EventName raise
+
+pub fn heartbeat() -> @moon-lander-plugins.Service raise
+
+pub fn scenarios() -> Array[Scenario] raise
+
+pub fn settings(@moon-lander-core.TimeLimit) -> Bytes
+
+// Errors
+
+// Types and methods
+pub struct Exchange {
+  request : @moon-lander-plugins.Request
+  reply : @moon-lander-plugins.Reply
+  logs : ReadOnlyArray[(@moon-lander-logging.Level, String)]
+}
+
+pub struct LogRecorder {
+  // private fields
+}
+pub fn LogRecorder::log(Self) -> @moon-lander-plugins.PluginLog
+pub fn LogRecorder::new() -> Self
+
+pub struct Scenario {
+  name : String
+  exchanges : ReadOnlyArray[Exchange]
+}
+pub fn Scenario::check_calls(Self, LogRecorder, (@moon-lander-plugins.Operation, Bytes) -> @moon-lander-plugins.Response raise) -> Unit raise
+pub async fn Scenario::check_plugin(Self, &@moon-lander-plugins.Plugin) -> Unit
+
+// Type aliases
+
+// Traits

@@ -9,6 +9,7 @@ members = [
   "./pkgs/actors",
   "./pkgs/hosting",
   "./pkgs/hubs",
+  "./pkgs/plugins",
   "./pkgs/moonx",
   "./pkgs/lander",
   "./pkgs/notebooks",

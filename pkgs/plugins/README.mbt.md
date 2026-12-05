@@ -3,9 +3,7 @@
 Service plugins for Moon-Lander. A plugin is a hosted service with one fixed
 contract, so the application does not depend on how the plugin is made. This
 release has plugins in MoonBit code, in WebAssembly modules and in linked native
-libraries. Worker processes use the same contract, and a later part of
-[the change `add-service-plugins`](https://github.com/moonrockz/moon-lander/tree/main/openspec/changes/add-service-plugins)
-adds them.
+libraries, and a native host can run a plugin of each kind in a worker process.
 
 ```text
 host start hook   --> describe, start(settings)      next step: wake after 1 s
@@ -21,6 +19,8 @@ host stop hook    --> stop(reason), then the release
 | `moonrockz/moon-lander-plugins/wasm` | native, js | [`WasmPlugin`](wasm/README.mbt.md): a plugin in a WebAssembly module, with limits and no authority by default |
 | `moonrockz/moon-lander-plugins/guest` | wasm | [`Guest`](guest/README.mbt.md): a MoonBit `Service` as a wasm plugin |
 | `moonrockz/moon-lander-plugins/abi` | native | [`NativePlugin`](abi/README.mbt.md): a linked plugin in Zig, C or another language with a C ABI, the C header and the Zig build package |
+| `moonrockz/moon-lander-plugins/process` | native | [`WorkerPlugin`](process/README.mbt.md): a plugin of any kind in its own worker process, with an enforced call limit |
+| `moonrockz/moon-lander-plugins/worker` | native | [`serve`](worker/README.mbt.md): the serve loop of a worker program |
 
 ## Write a plugin
 

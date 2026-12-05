@@ -77,7 +77,9 @@ what it does:
 | `NotEnforced` | Nothing can end the call. The host logs a warning when it ends late, and uses the reply |
 
 A MoonBit plugin in the host process is `NotEnforced`. A wasm plugin is `Enforced` in a
-native host and `NotEnforced` in a js host. A linked native plugin is `NotEnforced`.
+native host and `NotEnforced` in a js host. A linked native plugin is `NotEnforced`. A
+plugin of each kind in a [worker process](../process/README.mbt.md) is `Enforced`: the
+host ends the worker at the limit.
 
 ## Wake requests
 

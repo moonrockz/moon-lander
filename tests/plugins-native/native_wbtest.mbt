@@ -3,9 +3,6 @@
 /// `fixtures.c`.
 
 ///|
-extern "C" fn acme_audit() -> @plugins_abi.ServiceTable = "acme_audit"
-
-///|
 extern "C" fn fixture_with_version(
   version : UInt32,
 ) -> @plugins_abi.ServiceTable = "fixture_with_version"

@@ -500,6 +500,21 @@ writes the end of an empty environment block (<code>moonbitlang/async#743</code>
 gives <code>SystemRoot</code> on Windows, and the requirement "Worker environment" already permits it. The plan does not
 change.</p>
 
+<p><strong>Implementation (tasks 5.1 to 5.6, 2026-12-05).</strong> The frame codec is pure and has fixed vectors, and
+<code>abi.zig</code> holds the same constants. The internal <code>channel</code> package reads the header before the body, so a
+length over the limit fails before an allocation. On Linux, core async blocks SIGINT, SIGTERM and SIGHUP and takes them
+with <code>sigwait</code> as a cancellation of the program, so <code>SIG_IGN</code> alone had no effect: the worker ended with
+exit code 0 after a SIGINT. <code>serve</code> now installs the stub and then clears the cancellation signals of core async
+with <code>set_global_cancellation_signals([])</code>, which unblocks the signals, so the kernel discards them. On Windows the
+handler of the stub comes after the handler of core async and is called first. The host starts each worker with
+<code>no_console_window</code>, so a worker has its own hidden console, and no console event of the host reaches it. The host
+waits for the end of the process in one task, so the reader of standard output and the release use the same exit code. A
+Windows exit code is never read as a signal. The worker program of the scenarios serves the MoonBit, wasm and C
+heartbeats, a C probe plugin with the faults, and frames with an old version and an oversized length. The Zig probe of
+<code>check:plugins</code> runs its heartbeat in a worker mode of its own program, with the path that the check gives. The
+scenario "Host is killed" is checked by closing the standard input of an idle worker, which is what the death of the host
+does to it.</p>
+
 <h3 id="qual-1">QUAL-1. Proof and CI (Call)</h3>
 <ul>
 <li>The session, the codec and the types have tests with explicit time on all four targets.</li>

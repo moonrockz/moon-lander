@@ -70,7 +70,10 @@ test "each frame decodes to itself" {
 
 ///|
 test "a critical log entry goes as an error entry" {
-  assert_eq(decode(@plugins.Frame::Log(Critical, "x").encode()), Log(Error, "x"))
+  assert_eq(
+    decode(@plugins.Frame::Log(Critical, "x").encode()),
+    Log(Error, "x"),
+  )
 }
 
 ///|
@@ -92,7 +95,10 @@ test "a frame of another version names both versions" {
   guard attempt(() => decode(Bytes::from_array(bytes))) is Some(error) else {
     fail("the frame decoded")
   }
-  assert_eq(error.message(), "the frame has version 2; this host supports version 1")
+  assert_eq(
+    error.message(),
+    "the frame has version 2; this host supports version 1",
+  )
 }
 
 ///|
@@ -115,9 +121,13 @@ test "a header with a length over the limit fails before the body" {
   let small = @plugins.FrameLimit::bytes(2)
   let reply = @plugins.Frame::Reply(Success, b"abc").encode()
   assert_true(
-    attempt(() => decode(reply, limit=small)) is Some(TooLong(length=3, limit=2)),
+    attempt(() => decode(reply, limit=small))
+    is Some(TooLong(length=3, limit=2)),
   )
-  assert_eq(decode(reply, limit=@plugins.FrameLimit::bytes(3)), Reply(Success, b"abc"))
+  assert_eq(
+    decode(reply, limit=@plugins.FrameLimit::bytes(3)),
+    Reply(Success, b"abc"),
+  )
 }
 
 ///|
@@ -180,6 +190,7 @@ test "a body of another length than the header does not decode" {
   assert_eq(header.length(), 3)
   assert_true(header.kind() is Reply)
   assert_true(
-    attempt(() => header.decode_body(b"ab")) is Some(WrongBodyLength(expected=3, actual=2)),
+    attempt(() => header.decode_body(b"ab"))
+    is Some(WrongBodyLength(expected=3, actual=2)),
   )
 }

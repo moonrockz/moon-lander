@@ -35,7 +35,7 @@ test "each load error names its values" {
 test "the frame constants of the ABI are the constants of the frame codec" {
   assert_eq(FRAME_HEADER_SIZE, @plugins.FRAME_HEADER_LENGTH)
   assert_eq(FRAME_VERSION, @plugins.FRAME_VERSION)
-  let frames : Array[(@plugins.Frame, UInt)] = [
+  let frames : Array[(@plugins.Frame, UInt32)] = [
     (Call(Describe, b""), FRAME_KIND_CALL),
     (Reply(Success, b""), FRAME_KIND_REPLY),
     (Log(Trace, ""), FRAME_KIND_LOG),

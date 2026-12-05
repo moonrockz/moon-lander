@@ -48,7 +48,8 @@ pub impl Show for WorkerError with fn output(self, logger) {
 ///|
 /// Serve `plugin` to the host on standard input and output, until the host closes
 /// standard input. It first makes the process ignore the console interrupt and the
-/// termination signal, so the host decides when the worker ends.
+/// termination signal, so the host decides when the worker ends: the stub ignores them,
+/// and core async no longer takes them as a cancellation of the program.
 ///
 /// Standard output belongs to the frames: other text there breaks the connection.
 /// Standard error is free, and the host logs each line. The plugin gets the largest
@@ -57,7 +58,9 @@ pub async fn serve(
   plugin : &@plugins.Plugin,
   frame_limit~ : @plugins.FrameLimit = @plugins.FrameLimit::default(),
 ) -> Unit {
+  // The stub first, so no signal gets the default action after core async unblocks it.
   ignore_console_signals()
+  @signal.set_global_cancellation_signals([])
   serve_on(plugin, @stdio.stdin, @stdio.stdout, frame_limit)
 }
 

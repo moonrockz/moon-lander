@@ -81,7 +81,7 @@ jobs:
             *) flags='-fPIC' ;;
           esac
           for name in heartbeat second; do
-            "$ZIG" build-lib -static -O ReleaseSafe $flags "abi/$name.zig" "-femit-bin=lib/lib$name.a"
+            "$ZIG" build-lib -static -fcompiler-rt -O ReleaseSafe $flags "abi/$name.zig" "-femit-bin=lib/lib$name.a"
           done
           if [ "$RUNNER_OS" = Windows ]; then
             for name in heartbeat second; do mv "lib/lib$name.a" "lib/$name.lib"; done

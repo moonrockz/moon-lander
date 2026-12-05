@@ -59,6 +59,34 @@ pub(open) trait Transport {
   async fn call(Self, Operation, Bytes) -> Response
   /// Whether `call` ends at the call limit of the connection.
   fn enforcement(Self) -> Enforcement
+  /// The wake requests that the plugin makes from its own threads, or `None` when
+  /// it cannot make them. The host takes the flag after each call and each 50 ms
+  /// while no call runs, and then calls `tick`. By default, `None`.
+  fn wake_flag(Self) -> WakeFlag? = _
+}
+
+///|
+impl Transport with fn wake_flag(_self) {
+  None
+}
+
+///|
+/// A flag that a plugin sets from any thread to ask for a tick. Taking it gives
+/// whether it was set, and clears it, so the requests before one look give one tick.
+pub struct WakeFlag {
+  priv take : () -> Bool
+}
+
+///|
+/// A flag that `take` reads and clears.
+pub fn WakeFlag::new(take : () -> Bool) -> WakeFlag {
+  { take, }
+}
+
+///|
+/// Whether the plugin asked for a tick since the last time. The flag is clear after it.
+pub fn WakeFlag::take(self : WakeFlag) -> Bool {
+  (self.take)()
 }
 
 ///|

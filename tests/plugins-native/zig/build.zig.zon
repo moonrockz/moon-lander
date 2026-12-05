@@ -1,0 +1,16 @@
+.{
+    .name = .acme_plugins,
+    .version = "0.1.0",
+    .fingerprint = 0xce16957fd8ef69aa,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        // An application outside this repository names the published module path instead.
+        .moonlander_plugin = .{ .path = "../../../pkgs/plugins/abi" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "heartbeat.zig",
+        "pulse.zig",
+    },
+}

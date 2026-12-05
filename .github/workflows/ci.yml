@@ -345,6 +345,29 @@ jobs:
       - name: Check portability and signals of the Moonrun driver
         run: mise run check:moonrun-host
 
+  # The native plugin ABI: the generated files, the C fixture plugins, and the Zig plugins of the
+  # build helper linked into a host, on each system that runs native plugins.
+  plugins:
+    name: Native plugins (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Install pinned tools
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check the generated files of the native plugin ABI
+        run: mise run check:plugin-abi
+      - name: Run the C and Zig plugins in native hosts
+        run: mise run check:plugins
+
   # The SignalR compatibility suite with real ASP.NET Core hubs, .NET clients and
   # @microsoft/signalr, and the smoke test of the js client in Chromium. The suite sends POSIX
   # signals, so the windows job runs only the native unit tests of the SignalR packages.
@@ -401,6 +424,7 @@ jobs:
       - node-adapter-macos
       - moonrun-host
       - signalr
+      - plugins
       - site
     steps:
       - name: Require every job to succeed

@@ -9,8 +9,9 @@ import {
 ///|
 /// Check that the code of the user guides is the code that the workspace compiles.
 ///
-/// The site build does not compile a page below `docs/`. So each `moonbit notest` and `html` block
-/// of a guide must be a run of lines of one file below the source directory of the guide. Indentation,
+/// The site build does not compile a page below `docs/`. So each `moonbit notest`, `html`, `zig`
+/// and `c` block of a guide must be a run of lines of one file below the source directory of the
+/// guide. Indentation,
 /// empty lines and `///` lines do not count.
 ///
 /// Usage: `mise run validate:guides`, or `moonx scripts/toolchain.mbtx scripts/validate-guides.mbtx`.
@@ -20,10 +21,17 @@ import {
 let guides : Array[(String, String)] = [
   ("docs/guides/signalr", "tests/signalr-guide"),
   ("pkgs/plugins/guest", "tests/plugins-wasm-heartbeat"),
+  ("pkgs/plugins/abi", "tests/plugins-native"),
 ]
 
 ///|
-let checked_fences : Array[String] = ["```moonbit notest", "```html"]
+let checked_fences : Array[String] = [
+  "```moonbit notest", "```html", "```zig", "```c",
+]
+
+///|
+/// The suffixes of the files that a checked block can come from.
+let source_suffixes : Array[String] = [".mbt", ".html", ".zig", ".zon", ".c"]
 
 ///|
 /// The lines that the comparison uses.
@@ -76,8 +84,11 @@ async fn source_files(dir : String) -> Array[Array[String]] {
   for name in @fs.readdir(dir, sort=true) {
     let path = "\{dir}/\{name}"
     if @fs.kind(path) is Directory {
-      files.append(source_files(path))
-    } else if name.has_suffix(".mbt") || name.has_suffix(".html") {
+      // Build output, such as `.zig-cache` and `zig-out`, is no guide source.
+      if !name.has_prefix(".") && name != "zig-out" {
+        files.append(source_files(path))
+      }
+    } else if source_suffixes.iter().any(suffix => name.has_suffix(suffix)) {
       files.push(code_lines(@fs.read_file(path).text()))
     }
   }

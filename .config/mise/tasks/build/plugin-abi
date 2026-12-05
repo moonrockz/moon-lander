@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Write the C header and the MoonBit constants of the native plugin ABI from abi.zig"
+set -euo pipefail
+cd pkgs/plugins/abi
+exec zig build generate "$@"

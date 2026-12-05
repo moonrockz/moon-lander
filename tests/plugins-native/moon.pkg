@@ -1,0 +1,20 @@
+import {
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/abi" @plugins_abi,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+} for "wbtest"
+
+// The native plugin scenarios with the C fixture plugins of `fixtures.c`, which the
+// test program links as an application links its plugins.
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "fixtures.c" ],
+)

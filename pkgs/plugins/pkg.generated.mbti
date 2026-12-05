@@ -398,6 +398,12 @@ pub fn Uptime::not_equal(Self, Self) -> Bool
 pub fn Uptime::to_millis(Self) -> UInt64
 pub fn Uptime::to_repr(Self) -> @debug.Repr
 
+pub struct WakeFlag {
+  // private fields
+}
+pub fn WakeFlag::new(() -> Bool) -> Self
+pub fn WakeFlag::take(Self) -> Bool
+
 // Type aliases
 
 // Traits
@@ -408,4 +414,5 @@ pub(open) trait Plugin {
 pub(open) trait Transport {
   async fn call(Self, Operation, Bytes) -> Response
   fn enforcement(Self) -> Enforcement
+  fn wake_flag(Self) -> WakeFlag? = _
 }

@@ -41,6 +41,7 @@ let version_files : Array[(String, String)] = [
   (
     "pkgs/moonx/launch/version.mbt", "let package_version : PackageVersion = PackageVersion(\"",
   ),
+  ("pkgs/plugins/abi/build.zig.zon", "\n    .version = \""),
 ]
 
 ///|

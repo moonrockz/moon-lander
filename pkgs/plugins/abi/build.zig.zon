@@ -1,0 +1,14 @@
+.{
+    .name = .moonlander_plugin,
+    // The shared version of the Moon-Lander modules; scripts/versions.mbtx keeps it equal.
+    .version = "0.17.0",
+    .fingerprint = 0xc64fa452e6dde8bf,
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "abi.zig",
+        "generate.zig",
+        "moonlander_plugin.h",
+    },
+}

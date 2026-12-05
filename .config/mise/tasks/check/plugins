@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build the Zig plugins with addPlugin, link them into a native host and run it, and check that js, wasm and wasm-gc programs cannot import the native plugin support"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-plugins.mbtx "$@"

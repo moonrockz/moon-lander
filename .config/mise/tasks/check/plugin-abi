@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Fail when the generated C header or MoonBit constants of the native plugin ABI are stale, and run the layout tests of abi.zig"
+set -euo pipefail
+cd pkgs/plugins/abi
+exec zig build check test "$@"

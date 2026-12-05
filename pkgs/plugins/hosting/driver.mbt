@@ -6,6 +6,8 @@ priv struct Driver {
   service : @hosting.ServiceName
   logger : &@logging.Logger
   enforcement : @plugins.Enforcement
+  /// The wake requests of the plugin from its own threads, when it can make them.
+  wake : @plugins.WakeFlag?
   stop_host : () -> Unit
   /// Tells the driver task that the session changed. It has one place, because the
   /// task reads the complete session after each item. `try_put` does nothing when an
@@ -62,9 +64,23 @@ fn Driver::reply(
 }
 
 ///|
+/// How often the driver takes the wake flag while no call runs. A plugin gets its
+/// tick within 100 ms of a request.
+let wake_poll : Int64 = 50
+
+///|
+/// Take the wake flag, and give the session a tick when the plugin asked for one.
+fn Driver::take_wake(self : Driver) -> Unit {
+  if self.wake is Some(flag) && flag.take() {
+    self.session = self.session.wake(now())
+  }
+}
+
+///|
 /// Make the calls of the session until it ends.
 async fn Driver::run(self : Driver, transport : &@plugins.Transport) -> Unit {
   while self.session.end() is None {
+    self.take_wake()
     let (session, call) = self.session.next_call(now())
     self.session = session
     if call is Some(request) {
@@ -75,18 +91,25 @@ async fn Driver::run(self : Driver, transport : &@plugins.Transport) -> Unit {
       self.take(session, actions)
       continue
     }
-    match self.session.next_time() {
+    // The wait ends at the due time, at a change, or at the next look at the wake
+    // flag. The queue only says that something changed, so a lost item has no
+    // effect: the loop reads the session again.
+    let wait = match (self.session.next_time(), self.wake) {
+      (None, None) => None
+      (None, Some(_)) => Some(wake_poll)
+      (Some(due), wake) => {
+        let until_due = due.to_millis() - now().to_millis()
+        Some(if wake is Some(_) { until_due.min(wake_poll) } else { until_due })
+      }
+    }
+    match wait {
       None => self.changed.get()
-      Some(due) => {
-        let wait = due.to_millis() - now().to_millis()
+      Some(wait) =>
         if wait > 0 {
-          // The queue only says that something changed, so a lost item has no
-          // effect: the loop reads the session again.
           ignore(
             @async.with_timeout_opt(wait.to_int(), () => self.changed.get()),
           )
         }
-      }
     }
   }
 }

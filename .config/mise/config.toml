@@ -307,10 +307,6 @@ run = "moonx scripts/toolchain.mbtx scripts/check-logging.mbtx"
 [tasks."check:logging-sinks"]
 description = "Run the logging sink acceptance suite with native, Node.js and Bun children, and check isolated consumers (args: --no-consumer)"
 run = "moonx scripts/toolchain.mbtx scripts/check-logging-sinks.mbtx"
-[tasks."check:formats"]
-description = "Verify linked formats, parser trimming and leak rejection on all four targets"
-run = "moonx scripts/toolchain.mbtx scripts/check-formats.mbtx --verify-failures"
-
 [tasks."check:formats-registry"]
 description = "Verify the packaged candidate through an isolated loopback registry consumer"
 run = "moonx scripts/toolchain.mbtx scripts/check-formats-registry.mbtx"

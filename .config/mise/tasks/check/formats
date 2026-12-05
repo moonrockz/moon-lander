@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify linked formats, parser trimming and leak rejection on all four targets"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-formats.mbtx --verify-failures "$@"

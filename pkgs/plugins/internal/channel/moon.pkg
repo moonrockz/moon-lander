@@ -1,0 +1,9 @@
+import {
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/io",
+}
+
+// The frame streams of the worker and process packages. Only native hosts run workers.
+
+supported_targets = "native"

@@ -1,25 +1,25 @@
 ///|
 /// The number of bytes of a frame header.
-pub const FRAME_HEADER_LENGTH : Int = 16
+pub const FRAME_HEADER_LENGTH : Int32 = 16
 
 ///|
 /// The version of the frame format that this library reads and writes.
-pub const FRAME_VERSION : UInt = 1
+pub const FRAME_VERSION : UInt32 = 1
 
 ///|
 /// The mark at the start of each frame: the bytes "MLWF".
-let frame_mark : UInt = 0x46574C4D
+let frame_mark : UInt32 = 0x46574C4D
 
 ///|
 /// The largest frame limit: 1 GiB.
-let largest_frame_limit : Int = 1073741824
+let largest_frame_limit : Int32 = 1073741824
 
 ///|
 /// The largest body of a frame that a reader accepts. A reader checks the length in the
 /// header against the limit before it reads the body.
 #derive(Eq, Debug)
 pub struct FrameLimit {
-  priv bytes : Int
+  priv bytes : Int32
 }
 
 ///|
@@ -30,22 +30,22 @@ pub extend FrameLimit with @debug.Debug::{to_repr}
 
 ///|
 /// A limit of `count` bytes, from 1 byte to 1 GiB.
-pub fn FrameLimit::bytes(count : Int) -> FrameLimit raise FrameError {
+pub fn FrameLimit::bytes(count : Int32) -> FrameLimit raise FrameError {
   guard count >= 1 && count <= largest_frame_limit else {
     raise InvalidLimit(count)
   }
-  { bytes: count }
+  { bytes: count, }
 }
 
 ///|
 /// The default limit: 16 MiB.
 pub fn FrameLimit::default() -> FrameLimit {
-  { bytes: 16 * 1024 * 1024 }
+  { bytes: 16 * 1024 * 1024, }
 }
 
 ///|
 /// The number of bytes.
-pub fn FrameLimit::to_bytes(self : FrameLimit) -> Int {
+pub fn FrameLimit::to_bytes(self : FrameLimit) -> Int32 {
   self.bytes
 }
 
@@ -74,7 +74,7 @@ pub extend Frame with @debug.Debug::{to_repr}
 ///|
 /// The kind of a frame, as its header gives it.
 #derive(Eq, Debug)
-pub enum FrameKind {
+pub(all) enum FrameKind {
   Call
   Reply
   Log
@@ -88,7 +88,7 @@ pub extend FrameKind with Eq::{equal, not_equal}
 pub extend FrameKind with @debug.Debug::{to_repr}
 
 ///|
-fn FrameKind::code(self : FrameKind) -> UInt {
+fn FrameKind::code(self : FrameKind) -> UInt32 {
   match self {
     Call => 1
     Reply => 2
@@ -98,7 +98,8 @@ fn FrameKind::code(self : FrameKind) -> UInt {
 }
 
 ///|
-fn FrameKind::text(self : FrameKind) -> String {
+/// The name of the kind: `call`, `reply`, `log` or `wake`.
+pub fn FrameKind::name(self : FrameKind) -> String {
   match self {
     Call => "call"
     Reply => "reply"
@@ -108,7 +109,18 @@ fn FrameKind::text(self : FrameKind) -> String {
 }
 
 ///|
-fn operation_code(operation : Operation) -> UInt {
+/// The kind of the frame.
+pub fn Frame::kind(self : Frame) -> FrameKind {
+  match self {
+    Call(_, _) => Call
+    Reply(_, _) => Reply
+    Log(_, _) => Log
+    Wake => Wake
+  }
+}
+
+///|
+fn operation_code(operation : Operation) -> UInt32 {
   match operation {
     Describe => 0
     Start => 1
@@ -119,7 +131,7 @@ fn operation_code(operation : Operation) -> UInt {
 }
 
 ///|
-fn level_code(level : @logging.Level) -> UInt {
+fn level_code(level : @logging.Level) -> UInt32 {
   match level {
     Trace => 0
     Debug => 1
@@ -133,7 +145,8 @@ fn level_code(level : @logging.Level) -> UInt {
 /// The frame as bytes: the header, then the body.
 pub fn Frame::encode(self : Frame) -> Bytes {
   let (kind, code, body) = match self {
-    Call(operation, request) => (FrameKind::Call, operation_code(operation), request)
+    Call(operation, request) =>
+      (FrameKind::Call, operation_code(operation), request)
     Reply(status, response) => (Reply, status.code(), response)
     Log(level, text) => (Log, level_code(level), @utf8.encode(text))
     Wake => (Wake, 0, b"")
@@ -149,12 +162,12 @@ pub fn Frame::encode(self : Frame) -> Bytes {
 }
 
 ///|
-fn read_u16(bytes : BytesView, at : Int) -> UInt {
+fn read_u16(bytes : BytesView, at : Int32) -> UInt32 {
   bytes[at].to_uint() | (bytes[at + 1].to_uint() << 8)
 }
 
 ///|
-fn read_u32_view(bytes : BytesView, at : Int) -> UInt {
+fn read_u32_view(bytes : BytesView, at : Int32) -> UInt32 {
   read_u16(bytes, at) | (read_u16(bytes, at + 2) << 16)
 }
 
@@ -163,8 +176,8 @@ fn read_u32_view(bytes : BytesView, at : Int) -> UInt {
 #derive(Eq, Debug)
 pub struct FrameHeader {
   priv kind : FrameKind
-  priv code : UInt
-  priv length : Int
+  priv code : UInt32
+  priv length : Int32
 }
 
 ///|
@@ -200,7 +213,7 @@ pub fn FrameHeader::decode(
   guard length <= limit.bytes.reinterpret_as_uint() else {
     raise TooLong(length~, limit=limit.bytes)
   }
-  { kind, code: read_u32_view(bytes, 8), length: length.reinterpret_as_int() }
+  { kind, code: read_u32_view(bytes, 8), length: length.reinterpret_as_int(), }
 }
 
 ///|
@@ -211,7 +224,7 @@ pub fn FrameHeader::kind(self : FrameHeader) -> FrameKind {
 
 ///|
 /// The number of bytes of the body.
-pub fn FrameHeader::length(self : FrameHeader) -> Int {
+pub fn FrameHeader::length(self : FrameHeader) -> Int32 {
   self.length
 }
 
@@ -269,21 +282,21 @@ pub fn FrameHeader::decode_body(
 #derive(Eq, Debug)
 pub suberror FrameError {
   /// A frame limit outside 1 byte to 1 GiB.
-  InvalidLimit(Int)
+  InvalidLimit(Int32)
   /// A header that does not have 16 bytes.
-  WrongHeaderLength(Int)
+  WrongHeaderLength(Int32)
   /// The first four bytes are not the mark: for example plain text on standard output.
-  WrongMark(UInt)
+  WrongMark(UInt32)
   /// Another version of the frame format.
-  UnsupportedVersion(found~ : UInt, supported~ : UInt)
+  UnsupportedVersion(found~ : UInt32, supported~ : UInt32)
   /// A kind with no meaning.
-  UnknownKind(UInt)
+  UnknownKind(UInt32)
   /// A body longer than the limit.
-  TooLong(length~ : UInt, limit~ : Int)
+  TooLong(length~ : UInt32, limit~ : Int32)
   /// A code with no meaning for the kind.
-  UnknownCode(FrameKind, UInt)
+  UnknownCode(FrameKind, UInt32)
   /// A body with another length than the header gives, or a wake with a body.
-  WrongBodyLength(expected~ : Int, actual~ : Int)
+  WrongBodyLength(expected~ : Int32, actual~ : Int32)
   /// The text of a log frame is not valid UTF-8.
   InvalidLogText
 }
@@ -310,7 +323,7 @@ pub fn FrameError::message(self : FrameError) -> String {
     TooLong(length~, limit~) =>
       "the frame body of \{length} bytes is longer than the limit of \{limit} bytes"
     UnknownCode(kind, code) =>
-      "the code \{code} of a \{kind.text()} frame is not known"
+      "the code \{code} of a \{kind.name()} frame is not known"
     WrongBodyLength(expected~, actual~) =>
       "the frame body has \{actual} bytes; expected \{expected}"
     InvalidLogText => "the text of a log frame is not valid UTF-8"

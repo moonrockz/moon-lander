@@ -274,6 +274,11 @@ the limit.</li>
   constructors) at the first call, with the deadline and the memory limit. A start-up that passes a limit gives
   <code>LimitReached</code> or <code>MemoryLimitReached</code>, as a call does. A host function that fails, such as an HTTP
   handler that refuses a request, gives <code>Trapped</code>.</li>
+  <li><strong>Extism 0.3.1.</strong> The plugins and the tests import <code>moonrockz/extism@0.3.1</code>. In 0.3.0 the
+  native deadline watchdog thread had a fixed stack of 256 KiB. On Linux, glibc counts the static thread-local storage of the
+  program against that size, and the sanitizer runtime of a debug program from zig adds 256 KiB of it. So the thread did not
+  start, the engine reported the call limit as not enforced, and <code>mise run test:native-zig</code> failed. 0.3.1 starts the
+  thread with the default attributes of the C library.</li>
 </ul>
 
 <h3 id="wasm-2">WASM-2. MoonBit guests use the same service value (Call)</h3>

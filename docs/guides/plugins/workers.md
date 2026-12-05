@@ -113,7 +113,7 @@ moon build --target native
   "$PWD/_build/native/debug/build/worker-host/worker-host.exe"
 ```
 
-On Linux and macOS, the file has no `.exe`.
+The MoonBit native build names the file `.exe` on every system.
 
 ```text
 [INF] heartbeat: one beat each 1s

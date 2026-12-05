@@ -7,11 +7,18 @@ async test "a native host ends a call at the call limit, and the plugin fails" {
   let started = @async.now()
   let outcome = run_host(faults(), log, call_limit=limit, plugin => {
     enforcement.val = Some(plugin.enforcement())
-    sent.val = Some(send_error(plugin, "fault.loop"))
-    @async.sleep(10_000)
+    // Without enforcement nothing ends the loop, so the test fails below instead of hanging.
+    if plugin.enforcement() is Enforced {
+      sent.val = Some(send_error(plugin, "fault.loop"))
+      @async.sleep(10_000)
+    }
   })
   let elapsed = @async.now() - started
-  assert_eq(enforcement.val, Some(Enforced))
+  assert_eq(
+    enforcement.val,
+    Some(Enforced),
+    msg="the engine reports that it cannot end a call at the call limit",
+  )
   assert_true(
     sent.val
     is Some(

@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hosting/logging
+# Host logging
+
+Package: `moonrockz/moon-lander-hosting/logging`
 
 The opt-in bridge between a console host and a logging session, on `native` and
 `js`. `run` starts one session of

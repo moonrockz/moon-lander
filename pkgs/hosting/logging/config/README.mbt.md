@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hosting/logging/config
+# Logging configuration
+
+Package: `moonrockz/moon-lander-hosting/logging/config`
 
 Pure, portable binding from a Moon-Lander `Config` section into typed logging
 `FilterRules` and `SessionSettings`. This package does no I/O and compiles and

@@ -1,0 +1,11 @@
+import {
+  "moonrockz/moon-lander-plugins/guest" @plugins_guest,
+  "moonrockz/moon-lander-tests/plugins-guide/heartbeat",
+}
+
+// The heartbeat plugin of the plugin guides as a wasm module.
+// `docs/guides/plugins/wasm.md` copies this code.
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")

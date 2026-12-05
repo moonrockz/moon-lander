@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-core
+# Core types
+
+Package: `moonrockz/moon-lander-core`
 
 Shared domain types of the Moon-Lander framework: the application name, variable
 prefix, absolute path and time limit. The other framework modules (`moon-lander-config`,

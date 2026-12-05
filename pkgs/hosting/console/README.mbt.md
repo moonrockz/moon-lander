@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hosting/console
+# Console driver
+
+Package: `moonrockz/moon-lander-hosting/console`
 
 The console driver of a Moon-Lander host, on `native` and `js`. `run` runs a host
 with `@hosting.run`, changes console signals into a graceful stop, and ends the

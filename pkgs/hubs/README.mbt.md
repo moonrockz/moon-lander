@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hubs
+# SignalR hubs
+
+Package: `moonrockz/moon-lander-hubs`
 
 Typed SignalR hubs for Moon-Lander: the handlers of a contract, the addressing of
 connections, groups and users, and a hub server inside a host. The clients are

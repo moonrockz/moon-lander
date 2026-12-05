@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hosting
+# Hosting
+
+Package: `moonrockz/moon-lander-hosting`
 
 The host of a Moon-Lander application. A host builder holds the application
 name, the arguments, the hosted services and a services factory. `build` gives a

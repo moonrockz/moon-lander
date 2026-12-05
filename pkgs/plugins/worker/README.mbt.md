@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins/worker
+# Worker programs
+
+Package: `moonrockz/moon-lander-plugins/worker`
 
 The serve loop of a worker program. A worker program serves one plugin of any kind to its
 host on standard input and output, and the host starts it with

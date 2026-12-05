@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins/abi
+# Native plugins
+
+Package: `moonrockz/moon-lander-plugins/abi`
 
 A service plugin in native code that the application links into its program. The plugin
 can come from Zig, C, Rust or another language with a C ABI. The contract, the order and

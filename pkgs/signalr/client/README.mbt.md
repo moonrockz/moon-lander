@@ -1,4 +1,6 @@
-# moonrockz/signalr/client
+# SignalR client
+
+Package: `moonrockz/signalr/client`
 
 A typed SignalR client for native and js. It connects to a Moon-Lander hub or to
 an ASP.NET Core hub. On js the same program runs in a browser, in Node.js and in

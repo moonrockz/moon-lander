@@ -1,0 +1,8 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonbitlang/core/encoding/utf8",
+}
+
+// The heartbeat plugin of the plugin guides (`docs/guides/plugins`). The guides copy its
+// code, and `mise run validate:guides` checks that the copies stay equal.

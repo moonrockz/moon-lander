@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hosting/moonrun
+# Moonrun driver
+
+Package: `moonrockz/moon-lander-hosting/moonrun`
 
 The Moonrun driver of a Moon-Lander host, on `wasm` under Moonrun or `moonx`.
 `run` runs a host with `@hosting.run` on the `moonbitlang/core/async` event loop,

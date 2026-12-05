@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins/wasm
+# Wasm plugins
+
+Package: `moonrockz/moon-lander-plugins/wasm`
 
 A service plugin in a WebAssembly module, on native hosts and on js hosts under
 Node.js. The module can come from any source language that has an Extism PDK. The

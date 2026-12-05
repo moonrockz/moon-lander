@@ -35,7 +35,23 @@
     "pkgs/openrpc",
     "pkgs/signalr"
   ],
+  "chapters": {
+    "hosting": ["console", "moonrun", "argparse", "logging"],
+    "plugins": ["hosting", "wasm", "guest", "abi", "process", "worker"]
+  },
   "nav": [
+    {
+      "group": "Getting started",
+      "items": [
+        "getting-started/"
+      ]
+    },
+    {
+      "group": "What's new",
+      "items": [
+        "whats-new.md"
+      ]
+    },
     {
       "group": "Guides",
       "items": [

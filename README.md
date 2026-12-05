@@ -295,7 +295,8 @@ script. Also update the assessed versions above.
   rules, plugins in MoonBit code, in WebAssembly modules and in linked native
   libraries (Zig, C or another C ABI language, with a generated C header and a Zig
   build package), plugins of each kind in worker processes, a guest package for
-  MoonBit modules, and `plugin_service` for a host.
+  MoonBit modules, and `plugin_service` for a host. The
+  [plugin guides](docs/guides/plugins/index.md) write a plugin and run it in each kind.
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.0`. It owns the Moon-Lander landing page and content adapters.

@@ -1,0 +1,10 @@
+import {
+  "moonrockz/moon-lander" @lander,
+  "moonrockz/moon-lander-config" @config,
+  "moonbitlang/core/env",
+}
+
+// The first application of the getting-started pages (`docs/getting-started`). The pages
+// copy its code, and `mise run validate:guides` checks that the copies stay equal.
+
+pkgtype(kind: "executable")

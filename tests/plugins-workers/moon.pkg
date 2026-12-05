@@ -1,0 +1,25 @@
+import {
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonrockz/moon-lander-plugins/process" @plugins_process,
+  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process" @child,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+} for "wbtest"
+
+// The worker scenarios of the `plugin-workers` specification. `mise run check:plugins`
+// builds `plugins-worker-program` and gives its path in `LANDER_PLUGIN_WORKER`; without
+// it, each test passes at once.
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "signals.c" ],
+)

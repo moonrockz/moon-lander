@@ -1,0 +1,22 @@
+import {
+  "moonrockz/moon-lander-plugins/abi" @plugins_abi,
+  "moonrockz/moon-lander-plugins/wasm" @plugins_wasm,
+  "moonrockz/moon-lander-plugins/worker" @plugins_worker,
+  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+  "moonrockz/moon-lander-tests/plugins-native" @native_fixtures,
+  "moonrockz/moon-lander-tests/plugins-wasm" @wasm_guests,
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+// The worker program of the worker scenarios. `mise run check:plugins` builds it and gives its
+// path to `plugins-workers`. The first argument selects the plugin or the fault.
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "probe.c" ],
+)
+
+pkgtype(kind: "executable")

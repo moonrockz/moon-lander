@@ -175,7 +175,7 @@ pub fn[S] plugin_service(
                       exit_code=@hosting.ExitCode::failure(),
                     )
                   },
-                  changed: @async.Queue(kind=Unbounded),
+                  changed: @async.Queue(kind=Blocking(1)),
                   senders: Map([]),
                   session,
                 }

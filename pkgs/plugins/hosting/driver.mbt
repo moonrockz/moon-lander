@@ -7,7 +7,9 @@ priv struct Driver {
   logger : &@logging.Logger
   enforcement : @plugins.Enforcement
   stop_host : () -> Unit
-  /// Tells the driver task that the session changed.
+  /// Tells the driver task that the session changed. It has one place, because the
+  /// task reads the complete session after each item. `try_put` does nothing when an
+  /// item already waits.
   changed : @async.Queue[Unit]
   /// The senders that wait for a reply.
   senders : Map[

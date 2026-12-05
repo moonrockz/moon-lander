@@ -1,17 +1,21 @@
 ///|
-/// The variable that a Windows process needs to start (moonbitlang/async#743).
+/// Whether the host runs on Windows.
 #cfg(platform="windows")
-fn platform_variables() -> Map[String, String] {
-  match @env.get_env_var("SystemRoot") {
-    Some(root) => { "SystemRoot": root }
-    None => {}
-  }
-}
+let on_windows : Bool = true
 
 ///|
 #cfg(not(platform="windows"))
+let on_windows : Bool = false
+
+///|
+/// The variables that a process of the platform needs to start: `SystemRoot` on Windows
+/// (moonbitlang/async#743), and none on other systems.
 fn platform_variables() -> Map[String, String] {
-  {}
+  if on_windows && @env.get_env_var("SystemRoot") is Some(root) {
+    { "SystemRoot": root }
+  } else {
+    {}
+  }
 }
 
 ///|

@@ -1,7 +1,7 @@
 # Moon-Lander docs site
 
 `moonrockz/moon-lander-site` is a private native consumer of the published
-`moonrockz/telescope@0.7.0` package. Telescope supplies the shell, Smithy palette,
+`moonrockz/telescope@0.7.1` package. Telescope supplies the shell, Smithy palette,
 Markdown planner, API pages, search, browser controls, checks, serving and version
 assembly. The published framework has no site or UI dependency.
 

@@ -7,7 +7,7 @@ private = true
 version = "0.18.0"
 
 import {
-  "moonrockz/telescope@0.7.0",
+  "moonrockz/telescope@0.7.1",
   "moonbitlang/async@0.22.11",
   "bobzhang/beautiful_mermaid@0.2.2",
 }

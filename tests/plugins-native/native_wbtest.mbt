@@ -255,6 +255,9 @@ async test "the host releases 1000 responses of 1 MiB, and its memory does not g
       if index == 99 {
         early = resident_bytes()
       }
+      // A native call blocks the thread, and the async tests of this package share one
+      // event loop. Without a pause, the 1000 calls hold up the waker tests for seconds.
+      @async.pause()
     }
     let late = resident_bytes()
     assert_true(early > 0 && late > 0)

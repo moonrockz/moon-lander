@@ -1,0 +1,16 @@
+// Generated from abi.zig. Do not edit.
+
+///|
+const ABI_VERSION : UInt = 1
+
+///|
+const STATUS_SUCCESS : UInt = 0
+
+///|
+const STATUS_REJECTED : UInt = 1
+
+///|
+const STATUS_FAILURE : UInt = 2
+
+///|
+const SERVICE_SIZE : Int = 64

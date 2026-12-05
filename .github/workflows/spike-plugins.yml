@@ -1,0 +1,134 @@
+# Temporary: group 1 of openspec/changes/add-service-plugins (bead lander-4db.1).
+# Remove this file and .spike/ before the pull request is ready for review.
+name: Spike plugins
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.spike/**', '.github/workflows/spike-plugins.yml']
+
+permissions:
+  contents: read
+
+env:
+  MISE_EXPERIMENTAL: 'true'
+
+jobs:
+  spike:
+    name: Spike (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: Install pinned tools
+        id: setup
+        uses: ./.github/actions/setup
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up the MSVC compiler
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Copy the spike out of the workspace
+        id: copy
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/spike"
+          if [ "$RUNNER_OS" = Windows ]; then work="$(cygpath -m "$work")"; fi
+          cp -R .spike/plugins "$work"
+          echo "WORK=$work" >> "$GITHUB_ENV"
+          echo "ZIG=$(mise which zig | tr '\\' '/')" >> "$GITHUB_ENV"
+      - name: Generate the header and the constants (1.4)
+        id: generate
+        run: |
+          set -euo pipefail
+          cd "$WORK/abi"
+          "$ZIG" build-exe gen.zig -femit-bin=gen.exe
+          ./gen.exe c > moonlander_plugin.h
+          ./gen.exe mbt > layout.mbt.txt
+          tr -d '\r' < expected.h | cmp - moonlander_plugin.h
+          tr -d '\r' < expected.mbt.txt | cmp - layout.mbt.txt
+          cp moonlander_plugin.h ../native/
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 cl /nologo /W4 /c hdr.c
+          else
+            cc -std=c99 -Wall -Wextra -pedantic -c hdr.c -o hdr.o
+          fi
+          sed 's/== 64)/== 60)/' moonlander_plugin.h > bad.h
+          echo '#include "bad.h"' > bad.c
+          if [ "$RUNNER_OS" = Windows ]; then
+            ! MSYS_NO_PATHCONV=1 cl /nologo /c bad.c
+          else
+            ! cc -c bad.c -o bad.o
+          fi
+      - name: Build the Zig libraries (1.2)
+        id: library
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$WORK"
+          mkdir -p lib
+          case "$RUNNER_OS" in
+            Windows) flags='-target x86_64-windows-msvc' ;;
+            macOS) flags='-target aarch64-macos.14.0' ;;
+            *) flags='-fPIC' ;;
+          esac
+          for name in heartbeat second; do
+            "$ZIG" build-lib -static -O ReleaseSafe $flags "abi/$name.zig" "-femit-bin=lib/lib$name.a"
+          done
+          if [ "$RUNNER_OS" = Windows ]; then
+            for name in heartbeat second; do mv "lib/lib$name.a" "lib/$name.lib"; done
+            sed -i \
+              -e "s#lib/libheartbeat.a lib/libsecond.a#lib/heartbeat.lib lib/second.lib ntdll.lib#" \
+              -e "s#lib/libheartbeat.a#lib/heartbeat.lib ntdll.lib#" \
+              nativehost/moon.pkg worker/moon.pkg
+          fi
+          cat nativehost/moon.pkg
+      - name: Link and call the Zig service (1.2)
+        if: ${{ !cancelled() && steps.library.outcome == 'success' }}
+        run: |
+          cd "$WORK"
+          status=0
+          for mode in --debug --release; do
+            echo "== $mode"
+            moon run nativehost --target native $mode || status=1
+          done
+          if [ "$RUNNER_OS" = Windows ]; then
+            echo "== without ntdll.lib (for the record)"
+            sed -i 's# ntdll.lib##' nativehost/moon.pkg
+            moon run nativehost --target native --release 2>&1 | tail -15 || true
+          fi
+          exit "$status"
+      - name: Run the worker (1.3)
+        if: ${{ !cancelled() && steps.library.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          cd "$WORK"
+          moon build worker parent --target native --release || exit 1
+          build=_build/native/release/build
+          status=0
+          if [ "$RUNNER_OS" = Windows ]; then
+            "$build/parent/parent.exe" "$WORK/$build/worker/worker.exe" windows || status=1
+          else
+            "$build/parent/parent.exe" "$WORK/$build/worker/worker.exe" || status=1
+          fi
+          python run_signals.py "$build/worker/worker.exe" || status=1
+          exit "$status"
+      - name: Run the wasm service (1.1)
+        if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          cd "$WORK"
+          moon build guest --target wasm --release
+          python guest_bytes.py
+          for target in js native; do
+            echo "== $target"
+            moon run wasmhost --target "$target" --release 2>&1 | grep -E 'moonlander_|Enforced|rror'
+          done

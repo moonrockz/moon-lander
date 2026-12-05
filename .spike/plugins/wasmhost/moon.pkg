@@ -1,0 +1,10 @@
+import {
+  "moonrockz/extism",
+  "moonrockz/extism/engine",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/debug",
+}
+
+supported_targets = "+native+js"
+
+pkgtype(kind: "executable")

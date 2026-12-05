@@ -1,0 +1,7 @@
+import {
+  "spike/heartbeat/service",
+}
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")

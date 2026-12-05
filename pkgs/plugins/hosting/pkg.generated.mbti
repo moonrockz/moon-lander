@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-plugins/hosting"
+
+import {
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-hosting",
+  "moonrockz/moon-lander-logging",
+  "moonrockz/moon-lander-plugins",
+}
+
+// Values
+pub fn[S] plugin_service(@moon-lander-hosting.HostBuilder[S], PluginScope, &@moon-lander-hosting.IntoServiceName, &@moon-lander-plugins.Plugin, settings? : async (@moon-lander-hosting.Context[S]) -> Bytes, call_limit? : @moon-lander-core.TimeLimit, logger? : &@moon-lander-logging.Logger, started? : (RunningPlugin) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
+pub async fn[X] with_plugins(async (PluginScope) -> X) -> X
+
+// Errors
+pub suberror PluginServiceError {
+  SettingsFailed(service~ : @moon-lander-hosting.ServiceName, error~ : Error)
+  ConnectFailed(service~ : @moon-lander-hosting.ServiceName, error~ : Error)
+  StartFailed(service~ : @moon-lander-hosting.ServiceName, failure~ : @moon-lander-plugins.PluginFailure)
+  RunFailed(service~ : @moon-lander-hosting.ServiceName, failure~ : @moon-lander-plugins.PluginFailure)
+}
+pub fn PluginServiceError::message(Self) -> String
+pub fn PluginServiceError::output(Self, &Logger) -> Unit
+pub fn PluginServiceError::to_string(Self) -> String
+pub impl Show for PluginServiceError
+
+// Types and methods
+pub struct PluginScope {
+  // private fields
+}
+
+pub struct RunningPlugin {
+  // private fields
+}
+pub fn RunningPlugin::description(Self) -> @moon-lander-plugins.Description
+pub fn RunningPlugin::enforcement(Self) -> @moon-lander-plugins.Enforcement
+pub async fn RunningPlugin::send(Self, @moon-lander-plugins.EventName, Bytes) -> Bytes
+
+// Type aliases
+
+// Traits

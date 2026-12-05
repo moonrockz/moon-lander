@@ -1,0 +1,12 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+}
+
+// The host runs a plugin on the event loop, which these targets have.
+
+supported_targets = "wasm+js+native"
+
+pkgtype(kind: "executable")

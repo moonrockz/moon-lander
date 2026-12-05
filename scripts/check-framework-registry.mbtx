@@ -33,6 +33,7 @@ priv enum ReleaseLibrary {
   Sigstore
   Signalr
   Hubs
+  Plugins
 }
 
 ///|
@@ -72,6 +73,7 @@ fn ReleaseLibrary::parse_name(
     "moonrockz/sigstore" => Sigstore
     "moonrockz/signalr" => Signalr
     "moonrockz/moon-lander-hubs" => Hubs
+    "moonrockz/moon-lander-plugins" => Plugins
     _ => raise InvalidReleaseInput(input~, rule=UnknownLibrary)
   }
 }
@@ -93,6 +95,7 @@ fn ReleaseLibrary::fixture_name(self : ReleaseLibrary) -> String {
     Sigstore => "sigstore"
     Signalr => "signalr"
     Hubs => "hubs"
+    Plugins => "plugins"
   }
 }
 
@@ -288,6 +291,7 @@ async fn main {
         Sigstore => sigstore_archive_files
         Signalr => ["client/websocket.generated.js.mbt", "client/README.mbt.md"]
         Hubs => ["runtime/runtime.mbt", "hosting/hosting.mbt"]
+        Plugins => ["hosting/hosting.mbt", "hosting/README.mbt.md"]
         Moonx =>
           [
             "LICENSE", "runtime/LICENSE", "runtime/provenance.json", "runtime/signal/received.mbt",
@@ -449,6 +453,11 @@ async fn main {
         // The consumer hosts one hub, so it names the contract, the server, the host and the
         // application name directly.
         ignore(run(["add", "moonrockz/signalr@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
+      }
+      if candidate.library is Plugins {
+        // The consumer hosts one plugin, so it names the host and the application name directly.
         ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
       }
@@ -615,7 +624,7 @@ async fn main {
         } : Json).stringify(),
     )
     @async.with_timeout(1_800_000, verify)
-    println("All fourteen public registry consumers passed from \{dir}")
+    println("All fifteen public registry consumers passed from \{dir}")
     return
   }
   // The candidate archives are the only new registry entries. Their
@@ -736,7 +745,7 @@ fn fixture_packages(library : ReleaseLibrary) -> Array[String] {
     Actors => ["runtime"]
     Moonx => ["driver"]
     Signalr => ["server", "client"]
-    Hubs => ["host"]
+    Hubs | Plugins => ["host"]
     _ => []
   }
 }
@@ -754,6 +763,7 @@ fn fixture_package_targets(
     (Signalr, "server") => ["wasm", "native"]
     (Signalr, "client") => ["js", "native"]
     (Hubs, "host") => ["wasm", "native"]
+    (Plugins, "host") => ["wasm", "js", "native"]
     _ => []
   }
 }
@@ -773,6 +783,7 @@ fn moonx_graph_leaks(graph : String) -> Array[String] {
     OpenRpc,
     Signalr,
     Hubs,
+    Plugins,
   ].map(library => library.name())
   forbidden.push("moonbitlang/async")
   forbidden.filter(name => {
@@ -797,6 +808,7 @@ fn actor_graph_leaks(graph : String) -> Array[String] {
     Sigstore,
     Signalr,
     Hubs,
+    Plugins,
   ].map(library => library.name())
   forbidden.push_iter(
     ["moonbit-community/toml", "moonbit-community/yaml"].iter(),
@@ -830,6 +842,7 @@ fn signalr_graph_leaks(graph : String) -> Array[String] {
     OpenRpc,
     Sigstore,
     Hubs,
+    Plugins,
   ].map(library => library.name())
   forbidden.push("moonrockz/ion")
   forbidden.push("moonbitlang/async")
@@ -843,6 +856,8 @@ test "the SignalR consumers run on the targets of their packages" {
   assert_eq(fixture_package_targets(Signalr, "client"), ["js", "native"])
   assert_eq(fixture_packages(Hubs), ["host"])
   assert_eq(fixture_package_targets(Hubs, "host"), ["wasm", "native"])
+  assert_eq(fixture_packages(Plugins), ["host"])
+  assert_eq(fixture_package_targets(Plugins, "host"), ["wasm", "js", "native"])
 }
 
 ///|
@@ -1039,6 +1054,7 @@ test "candidate identity parses one fixed library with its matching folder" {
       Sigstore,
       Signalr,
       Hubs,
+      Plugins,
     ] {
     assert_true(
       ReleaseLibrary::parse("\{library.folder()} \{library.name()}") == library,

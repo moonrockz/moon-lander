@@ -1,0 +1,6 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonbitlang/core/encoding/utf8",
+}

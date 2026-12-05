@@ -22,6 +22,8 @@ configuration core, and the sync and async mediators.
 | `embedded-host-program` | The embedder of `mise run check:embedded`: three runs in one instance (help, version, clean), so control must return after each; the check also reads the wasm imports for an exit import | wasm, wasm-gc |
 | `mediator-acceptance` | Send, two separate senders, handler errors, publish order, one and two publish failures in one `PublishFailed`, log middleware, short-circuit, reply change, middleware order and context read; `mise run check:mediator` fails a target that runs zero of them | All four |
 | `mediator-async-acceptance` | One `async test` per `mediator-async` scenario: async send and errors, sequential and concurrent publish, caller cancellation, handler timeouts, the `timeout` middleware, middleware order, `finally_` on cancellation, context read and a wrapped core sender; `mise run check:mediator` fails a target that runs zero of them | wasm, JavaScript, native |
+| `plugins-conformance` | The heartbeat plugin in MoonBit and the suite that each plugin kind and each transport must pass: requests, replies and log entries as data | All four |
+| `plugins-hosting-acceptance` | The `service-plugins` scenarios that need a host: service order, stop reason, settings, failed start, failure after start, waiting and cancelled senders, plugin logs, late calls, shutdown timeout and a cancelled program | wasm, JavaScript, native |
 | `formats-leaky` | Deliberately reachable YAML parser that `mise run check:formats` must reject | All four |
 | `nbformat-acceptance` | Jupyter cells, outputs, attachments, extensions, cursor paths and validation errors | JavaScript, native |
 | `nbformat-laws` | JSON and text round trips, traversal agreement and cursor navigation | All four |

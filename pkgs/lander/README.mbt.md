@@ -55,6 +55,7 @@ It uses only the MoonBit core library, so each module above can take a `&Logger`
 | Hosting | [`moonrockz/moon-lander-hosting`](../hosting/README.mbt.md) (`@hosting`), `console`, `argparse`, `moonrun` | Bare builder, six-hook lifecycle engine, `Lifetime`, cancellation checks, exit codes and reports, shutdown timeout, `moonbitlang/core/argparse` integration with priority-700 overrides, native C signal stub and Node/Bun console drivers, embedded wasm/wasm-gc driver, explicit wasm Moonrun driver, enclosing host controls, and `Program` trait |
 | Umbrella | `moonrockz/moon-lander` (`@lander`) | Batteries-included `@lander.cli` with linked formats, `app_dirs`, standard flags, environment-file discovery, `@lander.command`, `@lander.build`, target-selecting `@lander.run` and `@lander.run_app`, and `pub using` re-exports |
 | Actors & SignalR hubs | [`moonrockz/moon-lander-actors`](../actors/README.mbt.md), [`moonrockz/signalr`](../signalr/README.mbt.md), [`moonrockz/moon-lander-hubs`](../hubs/README.mbt.md) | Typed actors with runtime events, standalone SignalR protocol/client/server, and hosted SignalR hubs |
+| Service plugins | [`moonrockz/moon-lander-plugins`](../plugins/README.mbt.md) | One contract for a hosted service, with a pure session, plugins in MoonBit code and `plugin_service` for a host |
 
 The [Configuration](../config/README.mbt.md), [Hosting](../hosting/README.mbt.md),
 [Mediator](../mediator/README.mbt.md), [Async mediator](../mediator/async/README.mbt.md)

@@ -18,12 +18,12 @@ Bead: lander-4db.1
 
 Bead: lander-4db.2
 
-- [ ] 2.1 Add the module `moonrockz/moon-lander-plugins` in `pkgs/plugins` to `moon.work`, the version script, the package validation and the publication lists, with the dependency rules of the `framework-modules` delta; verify each scenario of that delta with `mise run validate` and `mise run test:scripts`
-- [ ] 2.2 Add the domain types and the message codec in the root package (PLG-2, PLG-3); verify each rule with values on each side of its limit, and the byte layout with fixed vectors, on the four targets
-- [ ] 2.3 Add the pure session (PLG-1, PLG-3, PLG-5); verify the scenarios of "Description before start", "One call at a time", "The plugin asks for its next tick", "Finished plugin", "Events and replies" and "Contract rules without a host" with explicit time on the four targets
-- [ ] 2.4 Add the MoonBit service value, the `Transport` trait and the conformance suite with the heartbeat scenarios (QUAL-1); verify that the MoonBit transport passes the suite on the four targets
-- [ ] 2.5 Add the `hosting` package with `with_plugins`, `plugin_service` and `RunningPlugin` (HOST-1, HOST-2); verify the scenarios of "Plugin as a hosted service", "Settings from configuration", "Failed plugin start", "Plugin failure after start", "Plugin logs", and "Limit that cannot be enforced" of "Call limit", on native, js and wasm
-- [ ] 2.6 Write the module guide with the contract, the order, the failure rules and a compiled MoonBit example; verify `mise run validate:guides` and `mise run build:site`
+- [x] 2.1 Add the module `moonrockz/moon-lander-plugins` in `pkgs/plugins` to `moon.work`, the version script, the package validation and the publication lists, with the dependency rules of the `framework-modules` delta; verify each scenario of that delta with `mise run validate` and `mise run test:scripts`
+- [x] 2.2 Add the domain types and the message codec in the root package (PLG-2, PLG-3); verify each rule with values on each side of its limit, and the byte layout with fixed vectors, on the four targets
+- [x] 2.3 Add the pure session (PLG-1, PLG-3, PLG-5); verify the scenarios of "Description before start", "One call at a time", "The plugin asks for its next tick", "Finished plugin", "Events and replies" and "Contract rules without a host" with explicit time on the four targets
+- [x] 2.4 Add the MoonBit service value, the `Transport` trait and the conformance suite with the heartbeat scenarios (QUAL-1); verify that the MoonBit transport passes the suite on the four targets
+- [x] 2.5 Add the `hosting` package with `with_plugins`, `plugin_service` and `RunningPlugin` (HOST-1, HOST-2); verify the scenarios of "Plugin as a hosted service", "Settings from configuration", "Failed plugin start", "Plugin failure after start", "Plugin logs", and "Limit that cannot be enforced" of "Call limit", on native, js and wasm
+- [x] 2.6 Write the module guide with the contract, the order, the failure rules and a compiled MoonBit example; verify `mise run validate:guides` and `mise run build:site`
 
 ## 3. Wasm plugins
 
@@ -38,7 +38,7 @@ Bead: lander-4db.3
 
 Bead: lander-4db.4
 
-- [ ] 4.1 Add the Zig package with `abi.zig`, `build.zig`, `build.zig.zon`, the generator, the generated header and constants (ABI-1), keep its version equal to the shared version with `scripts/versions.mbtx`, and add the tasks `build:plugin-abi` and `check:plugin-abi` that run its steps; ask the owner before this task if the tasks can call `zig build` directly; add the Zig rule to `AGENTS.md`; verify the scenarios of "Zig is the source of the ABI" on Linux, macOS and Windows
+- [ ] 4.1 Add the Zig package with `abi.zig`, `build.zig`, `build.zig.zon`, the generator, the generated header and constants (ABI-1), keep its version equal to the shared version with `scripts/versions.mbtx`, and add the mise file tasks `build:plugin-abi` and `check:plugin-abi` that call its `zig build` steps directly; add the Zig rule to `AGENTS.md`; verify the scenarios of "Zig is the source of the ABI" on Linux, macOS and Windows
 - [ ] 4.2 Add the C stub and the native transport with the table parse, the allocator, the log buffer and the wake flag (ABI-2, ABI-4); add the stub exception that the owner approved to `AGENTS.md` (ABI-5); verify the scenarios of "Versioned tables", "Memory ownership" and "Wake request from a native thread"
 - [ ] 4.3 Add the build helper `addPlugin` (ABI-3), the heartbeat fixture in Zig, built with that helper, and in C, and fixtures for a wrong version, a small table and a missing function; verify that both heartbeat fixtures pass the conformance suite and that each wrong table is refused before a service function runs; verify the scenarios of "Zig build package" and "No Zig for applications", with the C fixture built on a machine with no Zig
 - [ ] 4.4 Link two native plugins into one host; verify the scenario of "Build-time linking", and a failed build for js in "Native targets"
@@ -52,7 +52,7 @@ Bead: lander-4db.5
 - [ ] 5.2 Add the `worker` package with the serve loop and the signal stub, which `serve` installs first; add the stub exception that the owner approved to `AGENTS.md` (ABI-5); verify the scenarios of "Console signals belong to the host" and "Worker ends with its host"
 - [ ] 5.3 Add the `process` package with the start, the environment (always with `SystemRoot` on Windows, WRK-4), the standard error lines, the call limit and the stop (WRK-1, WRK-3); verify the scenarios of "Worker placement", "Host stays responsive", "Enforced call limit in a worker", "Worker standard error", "Worker environment" and "Worker stop"
 - [ ] 5.4 Run the conformance suite in a worker for the MoonBit, wasm and native kinds, and add the crash fixture; verify the scenarios of "Host survives a worker crash", and both scenarios of "One contract for every plugin kind"
-- [ ] 5.5 Add `mise run check:plugins` with the process scenarios, and its CI job on Linux, macOS and Windows; verify that `ci-ok` depends on it and that a deliberate fixture failure makes it fail
+- [ ] 5.5 Add the mise file task `check:plugins` with the process scenarios, and its CI job on Linux, macOS and Windows; verify that `ci-ok` depends on it and that a deliberate fixture failure makes it fail
 - [ ] 5.6 Document workers: the worker program, a worker mode of the own program, the limits, standard output, processes that a worker starts, and that a worker is not a sandbox; verify that the guide example is the program that `check:plugins` runs
 
 ## 6. Integration

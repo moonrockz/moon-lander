@@ -27,10 +27,18 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
 ## Toolchain and tasks
 
 - Pin tools in `.config/mise/config.toml`. Run `mise trust` and `mise install`.
-- Write automation in `scripts/*.mbtx`, run with `moonx`, and expose it as mise
-  tasks. Pin imports. Do not replace these tasks with shell or PowerShell scripts.
-  Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`.
-  Each task bootstraps with `moonx` from PATH, so the global toolchain must accept the frontmatter import syntax; the wrapper puts the pin first for every nested call.
+- Expose automation as mise tasks. Prefer a file task: an executable file in
+  `.config/mise/tasks/`, where `check/plugin-abi` gives the task `check:plugin-abi` and
+  `#MISE` comments hold the description and the dependencies. A `[tasks]` entry in
+  `.config/mise/config.toml` is the last choice. Do not add one when a file task can do
+  the work. The entries that exist stay until a change moves them.
+- Prefer MoonBit for the logic (`scripts/*.mbtx`, run with `moonx`, with pinned imports),
+  then Python, then shell. A task that only calls one tool, such as `zig build`, calls it
+  directly. `moonx` rejects a shebang line, so a `.mbtx` file cannot be a file task itself:
+  its file task is a short shell file that runs
+  `exec moonx scripts/toolchain.mbtx scripts/<name>.mbtx "$@"`.
+- Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`.
+  Each MoonBit task bootstraps with `moonx` from PATH, so the global toolchain must accept the frontmatter import syntax; the wrapper puts the pin first for every nested call.
 - Library, test and fixture packages use `moonbitlang/core/async`, never the standalone
   `moonbitlang/async` module: its versions after 0.22.5 do not validate on wasm-gc, and
   0.22.5 has its own thread pool that does not link next to the core runtime (bead
@@ -177,18 +185,20 @@ skill. Report these as problems:
 
 ## Publishing
 
-The framework is ten modules: `moonrockz/moon-lander-core`,
+The framework is eleven modules: `moonrockz/moon-lander-core`,
 `moonrockz/moon-lander-logging`, `moonrockz/moon-lander-config`, `moonrockz/moon-lander-mediator`,
 the optional `moonrockz/moon-lander-logging-hosting-async`, the optional
 `moonrockz/moon-lander-actors`, `moonrockz/moon-lander-hosting`, the optional
 parent-only `moonrockz/moon-lander-moonx`, the optional `moonrockz/moon-lander-hubs`,
-and the umbrella `moonrockz/moon-lander`. Each imports only the modules below it
-(`mise run validate` checks this). The logging module imports only the MoonBit core
+the optional `moonrockz/moon-lander-plugins`, and the umbrella `moonrockz/moon-lander`.
+Each imports only the modules below it (`mise run validate` checks this). The logging module imports only the MoonBit core
 library; `logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
 config, mediator or hosting; `actors` imports only core, `moonbitlang/core/async` and
 `moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion; `hubs` imports only
 core, logging, actors, hosting and `moonrockz/signalr`, with hosting only in its `hosting`
-package, and no other framework module imports it. The standalone `moonrockz/signalr`
+package, and no other framework module imports it; `plugins` imports only core, logging,
+hosting and `moonrockz/extism`, with hosting only in its `hosting` package and Extism only in
+its `wasm` package, and no other framework module imports it. The standalone `moonrockz/signalr`
 imports no module except the MoonBit core library.
 Moonx imports no framework module or canonical async, and no other framework
 module imports Moonx. Its `/launch` command is a process adapter, not an

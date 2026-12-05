@@ -1,0 +1,409 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-plugins"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-logging",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror MessageError {
+  InvalidText(MessagePart)
+  InvalidDescription(String)
+  UnsupportedContract(plugin~ : String?, found~ : Int32)
+  InvalidName(NameError)
+  DuplicateEvent(EventName)
+  WrongLength(expected~ : Int32, actual~ : Int32)
+  NameBeyondEnd(UInt32)
+  UnknownCode(MessagePart, UInt32)
+  InvalidWakeTime(UInt32)
+}
+pub fn MessageError::equal(Self, Self) -> Bool
+pub fn MessageError::message(Self) -> String
+pub fn MessageError::not_equal(Self, Self) -> Bool
+pub fn MessageError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror NameError {
+  InvalidPluginName(text~ : String, rule~ : NameRule)
+  InvalidPluginVersion(text~ : String, rule~ : NameRule)
+  InvalidEventName(text~ : String, rule~ : NameRule)
+}
+pub fn NameError::equal(Self, Self) -> Bool
+pub fn NameError::message(Self) -> String
+pub fn NameError::not_equal(Self, Self) -> Bool
+pub fn NameError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror PluginFailure {
+  Reported(operation~ : Operation, message~ : String)
+  BrokenContract(operation~ : Operation, error~ : MessageError)
+  NoResponse(operation~ : Operation?, fault~ : TransportFault)
+}
+pub fn PluginFailure::equal(Self, Self) -> Bool
+pub fn PluginFailure::message(Self) -> String
+pub fn PluginFailure::not_equal(Self, Self) -> Bool
+pub fn PluginFailure::output(Self, &Logger) -> Unit
+pub fn PluginFailure::to_repr(Self) -> @debug.Repr
+pub fn PluginFailure::to_string(Self) -> String
+pub impl Show for PluginFailure
+
+#derive(Eq, @debug.Debug)
+pub suberror SendError {
+  UnknownEvent(EventName)
+  RejectedEvent(event~ : EventName, message~ : String)
+  PluginFinished
+  PluginStopped
+  PluginFailed(PluginFailure)
+}
+pub fn SendError::equal(Self, Self) -> Bool
+pub fn SendError::message(Self) -> String
+pub fn SendError::not_equal(Self, Self) -> Bool
+pub fn SendError::output(Self, &Logger) -> Unit
+pub fn SendError::to_repr(Self) -> @debug.Repr
+pub fn SendError::to_string(Self) -> String
+pub impl Show for SendError
+
+pub(all) suberror ServiceError {
+  EventRejected(String)
+  ServiceFailed(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TransportFault {
+  Trapped(String)
+  LimitReached(@moon-lander-core.TimeLimit)
+  Lost(String)
+}
+pub fn TransportFault::equal(Self, Self) -> Bool
+pub fn TransportFault::message(Self) -> String
+pub fn TransportFault::not_equal(Self, Self) -> Bool
+pub fn TransportFault::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  Answer(Ticket, Bytes)
+  Refuse(Ticket, SendError)
+  Warn(LateCall)
+  Fail(PluginFailure)
+}
+pub fn Action::equal(Self, Self) -> Bool
+pub fn Action::not_equal(Self, Self) -> Bool
+pub fn Action::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CallLimit {
+  limit : @moon-lander-core.TimeLimit
+  enforcement : Enforcement
+}
+pub fn CallLimit::equal(Self, Self) -> Bool
+pub fn CallLimit::not_equal(Self, Self) -> Bool
+pub fn CallLimit::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContractVersion {
+  V1
+}
+pub fn ContractVersion::equal(Self, Self) -> Bool
+pub fn ContractVersion::from_number(Int32) -> Self?
+pub fn ContractVersion::not_equal(Self, Self) -> Bool
+pub fn ContractVersion::number(Self) -> Int32
+pub fn ContractVersion::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Description {
+  // private fields
+}
+pub fn Description::accepts(Self, EventName) -> Bool
+pub fn Description::contract(Self) -> ContractVersion
+pub fn Description::decode(Bytes) -> Self raise MessageError
+pub fn Description::encode(Self) -> Bytes
+pub fn Description::equal(Self, Self) -> Bool
+pub fn Description::events(Self) -> ReadOnlyArray[EventName]
+pub fn Description::name(Self) -> PluginName
+pub fn Description::new(PluginName, PluginVersion, ArrayView[EventName]) -> Self raise MessageError
+pub fn Description::not_equal(Self, Self) -> Bool
+pub fn Description::to_repr(Self) -> @debug.Repr
+pub fn Description::version(Self) -> PluginVersion
+
+#derive(Eq, @debug.Debug)
+pub enum End {
+  Finished
+  Stopped
+  Failed(PluginFailure)
+}
+pub fn End::equal(Self, Self) -> Bool
+pub fn End::not_equal(Self, Self) -> Bool
+pub fn End::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Enforcement {
+  Enforced
+  NotEnforced
+}
+pub fn Enforcement::equal(Self, Self) -> Bool
+pub fn Enforcement::not_equal(Self, Self) -> Bool
+pub fn Enforcement::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct EventName {
+  // private fields
+}
+pub fn EventName::equal(Self, Self) -> Bool
+pub fn EventName::hash(Self) -> Int32
+pub fn EventName::hash_combine(Self, Hasher) -> Unit
+pub fn EventName::not_equal(Self, Self) -> Bool
+pub fn EventName::output(Self, &Logger) -> Unit
+pub fn EventName::parse(String) -> Self raise NameError
+pub fn EventName::to_repr(Self) -> @debug.Repr
+pub fn EventName::to_string(Self) -> String
+pub impl Show for EventName
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct Instant {
+  // private fields
+}
+pub fn Instant::equal(Self, Self) -> Bool
+pub fn Instant::millis(Int64) -> Self
+pub fn Instant::not_equal(Self, Self) -> Bool
+pub fn Instant::to_millis(Self) -> Int64
+pub fn Instant::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LateCall {
+  operation : Operation
+  limit : @moon-lander-core.TimeLimit
+  elapsed : Uptime
+}
+pub fn LateCall::equal(Self, Self) -> Bool
+pub fn LateCall::not_equal(Self, Self) -> Bool
+pub fn LateCall::to_repr(Self) -> @debug.Repr
+
+pub struct Launch {
+  // private fields
+}
+pub fn Launch::answered(Self, Instant, Response) -> LaunchStep
+pub fn Launch::broken(Self, TransportFault) -> PluginFailure
+pub fn Launch::new(Instant, CallLimit, Bytes) -> (Self, Request)
+
+pub enum LaunchStep {
+  Call(Launch, Request, LateCall?)
+  Started(Session, LateCall?)
+  Refused(PluginFailure, LateCall?)
+}
+
+#derive(Eq, @debug.Debug)
+pub enum MessagePart {
+  Description
+  EventName
+  NextStep
+  StopReason
+  Status
+}
+pub fn MessagePart::equal(Self, Self) -> Bool
+pub fn MessagePart::not_equal(Self, Self) -> Bool
+pub fn MessagePart::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum NameRule {
+  Empty
+  TooLong(Int32)
+  FirstNotAsciiLetter
+  CharNotAllowed(Char)
+}
+pub fn NameRule::equal(Self, Self) -> Bool
+pub fn NameRule::not_equal(Self, Self) -> Bool
+pub fn NameRule::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NextStep {
+  Idle
+  Wake(@moon-lander-core.TimeLimit)
+  Finished
+}
+pub fn NextStep::equal(Self, Self) -> Bool
+pub fn NextStep::not_equal(Self, Self) -> Bool
+pub fn NextStep::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Operation {
+  Describe
+  Start
+  Handle
+  Tick
+  Stop
+}
+pub fn Operation::equal(Self, Self) -> Bool
+pub fn Operation::not_equal(Self, Self) -> Bool
+pub fn Operation::output(Self, &Logger) -> Unit
+pub fn Operation::to_repr(Self) -> @debug.Repr
+pub fn Operation::to_string(Self) -> String
+pub impl Show for Operation
+
+pub struct PluginLog {
+  // private fields
+}
+pub fn PluginLog::new((@moon-lander-logging.Level, String) -> Unit) -> Self
+pub fn PluginLog::write(Self, @moon-lander-logging.Level, String) -> Unit
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PluginName {
+  // private fields
+}
+pub fn PluginName::equal(Self, Self) -> Bool
+pub fn PluginName::hash(Self) -> Int32
+pub fn PluginName::hash_combine(Self, Hasher) -> Unit
+pub fn PluginName::not_equal(Self, Self) -> Bool
+pub fn PluginName::output(Self, &Logger) -> Unit
+pub fn PluginName::parse(String) -> Self raise NameError
+pub fn PluginName::to_repr(Self) -> @debug.Repr
+pub fn PluginName::to_string(Self) -> String
+pub impl Show for PluginName
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PluginVersion {
+  // private fields
+}
+pub fn PluginVersion::equal(Self, Self) -> Bool
+pub fn PluginVersion::hash(Self) -> Int32
+pub fn PluginVersion::hash_combine(Self, Hasher) -> Unit
+pub fn PluginVersion::not_equal(Self, Self) -> Bool
+pub fn PluginVersion::output(Self, &Logger) -> Unit
+pub fn PluginVersion::parse(String) -> Self raise NameError
+pub fn PluginVersion::to_repr(Self) -> @debug.Repr
+pub fn PluginVersion::to_string(Self) -> String
+pub impl Show for PluginVersion
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Reply {
+  Described(Description)
+  Next(NextStep)
+  Handled(NextStep, Bytes)
+  Stopped
+  Rejected(String)
+  Failed(String)
+}
+pub fn Reply::decode(Operation, Response) -> Self raise MessageError
+pub fn Reply::encode(Self) -> Response
+pub fn Reply::equal(Self, Self) -> Bool
+pub fn Reply::not_equal(Self, Self) -> Bool
+pub fn Reply::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Request {
+  Describe
+  Start(Bytes)
+  Handle(EventName, Bytes)
+  Tick(Uptime)
+  Stop(StopReason)
+}
+pub fn Request::decode(Operation, Bytes) -> Self raise MessageError
+pub fn Request::encode(Self) -> Bytes
+pub fn Request::equal(Self, Self) -> Bool
+pub fn Request::not_equal(Self, Self) -> Bool
+pub fn Request::operation(Self) -> Operation
+pub fn Request::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Response {
+  status : Status
+  body : Bytes
+}
+pub fn Response::equal(Self, Self) -> Bool
+pub fn Response::not_equal(Self, Self) -> Bool
+pub fn Response::to_repr(Self) -> @debug.Repr
+
+pub struct RunningService {
+  // private fields
+}
+pub fn RunningService::new(NextStep, handle? : (EventName, Bytes) -> (NextStep, Bytes) raise, tick? : (Uptime) -> NextStep raise, stop? : (StopReason) -> Unit raise) -> Self
+
+pub struct Service {
+  // private fields
+}
+pub fn Service::description(Self) -> Description
+pub fn Service::instance(Self, PluginLog) -> ServiceInstance
+pub fn Service::new(Description, (Bytes, PluginLog) -> RunningService raise) -> Self
+pub impl Plugin for Service
+
+pub struct ServiceInstance {
+  // private fields
+}
+pub fn ServiceInstance::respond(Self, Operation, Bytes) -> Response
+
+pub struct Session {
+  // private fields
+}
+pub fn Session::answered(Self, Instant, Response) -> (Self, Array[Action])
+pub fn Session::broken(Self, TransportFault) -> (Self, Array[Action])
+pub fn Session::description(Self) -> Description
+pub fn Session::end(Self) -> End?
+pub fn Session::next_call(Self, Instant) -> (Self, Request?)
+pub fn Session::next_time(Self) -> Instant?
+pub fn Session::released(Self) -> (Self, Array[Action])
+pub fn Session::send(Self, Instant, EventName, Bytes) -> (Self, Ticket) raise SendError
+pub fn Session::stop(Self, StopReason) -> (Self, Array[Action])
+pub fn Session::wake(Self, Instant) -> Self
+pub fn Session::withdraw(Self, Ticket) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Status {
+  Success
+  Rejected
+  Failure
+}
+pub fn Status::code(Self) -> UInt32
+pub fn Status::equal(Self, Self) -> Bool
+pub fn Status::from_code(UInt32) -> Self raise MessageError
+pub fn Status::not_equal(Self, Self) -> Bool
+pub fn Status::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StopReason {
+  Completed
+  Requested
+  Signal
+  Embedder
+  StartFailed
+  Failed
+}
+pub fn StopReason::equal(Self, Self) -> Bool
+pub fn StopReason::not_equal(Self, Self) -> Bool
+pub fn StopReason::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct Ticket {
+  // private fields
+}
+pub fn Ticket::equal(Self, Self) -> Bool
+pub fn Ticket::hash(Self) -> Int32
+pub fn Ticket::hash_combine(Self, Hasher) -> Unit
+pub fn Ticket::not_equal(Self, Self) -> Bool
+pub fn Ticket::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct Uptime {
+  // private fields
+}
+pub fn Uptime::equal(Self, Self) -> Bool
+pub fn Uptime::millis(UInt64) -> Self
+pub fn Uptime::not_equal(Self, Self) -> Bool
+pub fn Uptime::to_millis(Self) -> UInt64
+pub fn Uptime::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits
+pub(open) trait Plugin {
+  async fn connect(Self, PluginLog, async (&Transport) -> Unit) -> Unit
+}
+
+pub(open) trait Transport {
+  async fn call(Self, Operation, Bytes, @moon-lander-core.TimeLimit) -> Response
+  fn enforcement(Self) -> Enforcement
+}

@@ -365,12 +365,12 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Check the generated files of the native plugin ABI
         run: mise run check:plugin-abi
-      # An application with a plugin in C needs no Zig, so this step hides it.
+      # An application with a plugin in C needs no Zig, so this step hides it. The setup
+      # already disables the .NET SDKs, and the step keeps that.
       - name: Test the C fixture plugins with no Zig
         shell: bash
-        env:
-          MISE_DISABLE_TOOLS: zig
         run: |
+          export MISE_DISABLE_TOOLS="${MISE_DISABLE_TOOLS:+$MISE_DISABLE_TOOLS,}zig"
           if mise exec -- zig version >/dev/null 2>&1; then
             echo "::error::Zig is still available"
             exit 1

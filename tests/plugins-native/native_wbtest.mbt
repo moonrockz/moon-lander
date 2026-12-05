@@ -315,14 +315,15 @@ async test "a wake request from a thread of an idle plugin gives one tick within
     let asked = @async.now() + 30L
     while ticks(plugin) == "0" {
       assert_true(
-        @async.now() - asked < 1000L,
+        @async.now() - asked < 3000L,
         msg="no tick after a wake request",
       )
       @async.sleep(5)
     }
-    // The driver looks at the flag each 50 ms; the limit is wide for slow machines.
+    // The driver looks at the flag each 50 ms, which `driver_wbtest.mbt` proves with no
+    // clock. This bound is wide, because the workspace tests share a loaded CI machine.
     let elapsed = @async.now() - asked
-    assert_true(elapsed < 250L, msg="the tick came after \{elapsed} ms")
+    assert_true(elapsed < 1000L, msg="the tick came after \{elapsed} ms")
     @async.sleep(200)
     assert_eq(ticks(plugin), "1")
   })

@@ -1,0 +1,13 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/process" @plugins_process,
+  "moonrockz/moon-lander-plugins/worker" @plugins_worker,
+  "moonbitlang/core/env",
+}
+
+// Worker processes run on native hosts only.
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

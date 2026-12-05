@@ -1,0 +1,11 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/wasm" @plugins_wasm,
+}
+
+// The Extism engine of wasm plugins has native and js backends only.
+
+supported_targets = "js+native"
+
+pkgtype(kind: "executable")

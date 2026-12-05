@@ -1,0 +1,25 @@
+import {
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/console" @hosting_console,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonrockz/moon-lander-plugins/process" @plugins_process,
+  "moonrockz/moon-lander-plugins/wasm" @plugins_wasm,
+  "moonrockz/moon-lander-plugins/worker" @plugins_worker,
+  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+  "moonrockz/moon-lander-tests/plugins-native" @native_fixtures,
+  "moonrockz/moon-lander-tests/plugins-wasm" @wasm_guests,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+
+// One console host with a MoonBit, a wasm, a linked native and a worker plugin (task 6.2).
+// `mise run check:plugins` builds it and gives its path to `plugins-workers`. With the
+// argument `worker`, the program is the worker of its own worker plugin.
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

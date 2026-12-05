@@ -22,6 +22,8 @@ let guides : Array[(String, String)] = [
   ("docs/guides/signalr", "tests/signalr-guide"),
   ("pkgs/plugins/guest", "tests/plugins-wasm-heartbeat"),
   ("pkgs/plugins/abi", "tests/plugins-native"),
+  ("pkgs/plugins/process", "tests/plugins-native/zig"),
+  ("pkgs/plugins/worker", "tests/plugins-worker-program"),
 ]
 
 ///|

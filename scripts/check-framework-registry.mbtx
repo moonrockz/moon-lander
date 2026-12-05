@@ -291,7 +291,12 @@ async fn main {
         Sigstore => sigstore_archive_files
         Signalr => ["client/websocket.generated.js.mbt", "client/README.mbt.md"]
         Hubs => ["runtime/runtime.mbt", "hosting/hosting.mbt"]
-        Plugins => ["hosting/hosting.mbt", "hosting/README.mbt.md"]
+        Plugins =>
+          [
+            "hosting/hosting.mbt", "hosting/README.mbt.md", "abi/moonlander_plugin.h",
+            "abi/abi_stub.c", "abi/abi.zig", "abi/build.zig", "abi/build.zig.zon",
+            "worker/signal_stub.c", "process/worker_plugin.mbt",
+          ]
         Moonx =>
           [
             "LICENSE", "runtime/LICENSE", "runtime/provenance.json", "runtime/signal/received.mbt",
@@ -408,7 +413,7 @@ async fn main {
       }
       for fixture_package in fixture_packages(candidate.library) {
         @fs.mkdir("\{consumer}/\{fixture_package}")
-        for file in ["main.mbt", "moon.pkg"] {
+        for file in fixture_package_files(candidate.library, fixture_package) {
           @fs.write_file(
             "\{consumer}/\{fixture_package}/\{file}",
             @fs.read_file("\{fixture}/\{fixture_package}/\{file}"),
@@ -745,8 +750,22 @@ fn fixture_packages(library : ReleaseLibrary) -> Array[String] {
     Actors => ["runtime"]
     Moonx => ["driver"]
     Signalr => ["server", "client"]
-    Hubs | Plugins => ["host"]
+    Hubs => ["host"]
+    Plugins => ["host", "wasm", "native", "worker"]
     _ => []
+  }
+}
+
+///|
+/// The files of the consumer package `fixture_package` of `library`. The native plugin consumer
+/// has a plugin in C, which its package builds as a native stub.
+fn fixture_package_files(
+  library : ReleaseLibrary,
+  fixture_package : String,
+) -> Array[String] {
+  match (library, fixture_package) {
+    (Plugins, "native") => ["main.mbt", "moon.pkg", "plugin.c"]
+    _ => ["main.mbt", "moon.pkg"]
   }
 }
 
@@ -764,6 +783,8 @@ fn fixture_package_targets(
     (Signalr, "client") => ["js", "native"]
     (Hubs, "host") => ["wasm", "native"]
     (Plugins, "host") => ["wasm", "js", "native"]
+    (Plugins, "wasm") => ["js", "native"]
+    (Plugins, "native") | (Plugins, "worker") => ["native"]
     _ => []
   }
 }
@@ -856,8 +877,15 @@ test "the SignalR consumers run on the targets of their packages" {
   assert_eq(fixture_package_targets(Signalr, "client"), ["js", "native"])
   assert_eq(fixture_packages(Hubs), ["host"])
   assert_eq(fixture_package_targets(Hubs, "host"), ["wasm", "native"])
-  assert_eq(fixture_packages(Plugins), ["host"])
+  assert_eq(fixture_packages(Plugins), ["host", "wasm", "native", "worker"])
   assert_eq(fixture_package_targets(Plugins, "host"), ["wasm", "js", "native"])
+  assert_eq(fixture_package_targets(Plugins, "wasm"), ["js", "native"])
+  assert_eq(fixture_package_targets(Plugins, "native"), ["native"])
+  assert_eq(fixture_package_targets(Plugins, "worker"), ["native"])
+  assert_eq(fixture_package_files(Plugins, "native"), [
+    "main.mbt", "moon.pkg", "plugin.c",
+  ])
+  assert_eq(fixture_package_files(Hubs, "host"), ["main.mbt", "moon.pkg"])
 }
 
 ///|

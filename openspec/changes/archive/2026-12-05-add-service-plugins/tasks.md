@@ -48,20 +48,20 @@ Bead: lander-4db.4
 
 Bead: lander-4db.5
 
-- [ ] 5.1 Add the frame codec with its limits (WRK-2); verify the scenarios of "Worker messages" with fixed vectors and no process
-- [ ] 5.2 Add the `worker` package with the serve loop and the signal stub, which `serve` installs first; add the stub exception that the owner approved to `AGENTS.md` (ABI-5); verify the scenarios of "Console signals belong to the host" and "Worker ends with its host"
-- [ ] 5.3 Add the `process` package with the start, the environment (always with `SystemRoot` on Windows, WRK-4), the standard error lines, the call limit and the stop (WRK-1, WRK-3); verify the scenarios of "Worker placement", "Host stays responsive", "Enforced call limit in a worker", "Worker standard error", "Worker environment" and "Worker stop"
-- [ ] 5.4 Run the conformance suite in a worker for the MoonBit, wasm and native kinds, and add the crash fixture; verify the scenarios of "Host survives a worker crash", and both scenarios of "One contract for every plugin kind"
-- [ ] 5.5 Add the mise file task `check:plugins` with the process scenarios, and its CI job on Linux, macOS and Windows; verify that `ci-ok` depends on it and that a deliberate fixture failure makes it fail
-- [ ] 5.6 Document workers: the worker program, a worker mode of the own program, the limits, standard output, processes that a worker starts, and that a worker is not a sandbox; verify that the guide example is the program that `check:plugins` runs
+- [x] 5.1 Add the frame codec with its limits (WRK-2); verify the scenarios of "Worker messages" with fixed vectors and no process
+- [x] 5.2 Add the `worker` package with the serve loop and the signal stub, which `serve` installs first; add the stub exception that the owner approved to `AGENTS.md` (ABI-5); verify the scenarios of "Console signals belong to the host" and "Worker ends with its host"
+- [x] 5.3 Add the `process` package with the start, the environment (always with `SystemRoot` on Windows, WRK-4), the standard error lines, the call limit and the stop (WRK-1, WRK-3); verify the scenarios of "Worker placement", "Host stays responsive", "Enforced call limit in a worker", "Worker standard error", "Worker environment" and "Worker stop"
+- [x] 5.4 Run the conformance suite in a worker for the MoonBit, wasm and native kinds, and add the crash fixture; verify the scenarios of "Host survives a worker crash", and both scenarios of "One contract for every plugin kind"
+- [x] 5.5 Add the mise file task `check:plugins` with the process scenarios, and its CI job on Linux, macOS and Windows; verify that `ci-ok` depends on it and that a deliberate fixture failure makes it fail
+- [x] 5.6 Document workers: the worker program, a worker mode of the own program, the limits, standard output, processes that a worker starts, and that a worker is not a sandbox; verify that the guide example is the program that `check:plugins` runs
 
 ## 6. Integration
 
 Bead: lander-4db.6
 
-- [ ] 6.1 Add the plugin consumers to the candidate and published registry checks; verify the scenario "Plugins candidate consumer" of the `framework-publication` delta with `mise run check:framework-registry`
-- [ ] 6.2 Run one host with a MoonBit, a wasm, a linked native and a worker plugin at the same time; verify the start order, the stop order and the exit code after a SIGTERM
-- [ ] 6.3 Run `mise run format`, `mise run check`, `mise run check:plugins`, `mise run test:native-zig` and `mise exec -- openspec validate --all --strict`; verify that all pass
+- [x] 6.1 Add the plugin consumers to the candidate and published registry checks; verify the scenario "Plugins candidate consumer" of the `framework-publication` delta with `mise run check:framework-registry`
+- [x] 6.2 Run one host with a MoonBit, a wasm, a linked native and a worker plugin at the same time; verify the start order, the stop order and the exit code after a SIGTERM
+- [x] 6.3 Run `mise run format`, `mise run check`, `mise run check:plugins`, `mise run test:native-zig` and `mise exec -- openspec validate --all --strict`; verify that all pass
 
 ## Workflow follow-up
 

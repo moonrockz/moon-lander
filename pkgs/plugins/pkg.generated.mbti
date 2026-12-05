@@ -8,8 +8,31 @@ import {
 }
 
 // Values
+pub const FRAME_HEADER_LENGTH : Int32 = 16
+
+pub const FRAME_VERSION : UInt32 = 1
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror FrameError {
+  InvalidLimit(Int32)
+  WrongHeaderLength(Int32)
+  WrongMark(UInt32)
+  UnsupportedVersion(found~ : UInt32, supported~ : UInt32)
+  UnknownKind(UInt32)
+  TooLong(length~ : UInt32, limit~ : Int32)
+  UnknownCode(FrameKind, UInt32)
+  WrongBodyLength(expected~ : Int32, actual~ : Int32)
+  InvalidLogText
+}
+pub fn FrameError::equal(Self, Self) -> Bool
+pub fn FrameError::message(Self) -> String
+pub fn FrameError::not_equal(Self, Self) -> Bool
+pub fn FrameError::output(Self, &Logger) -> Unit
+pub fn FrameError::to_repr(Self) -> @debug.Repr
+pub fn FrameError::to_string(Self) -> String
+pub impl Show for FrameError
+
 #derive(Eq, @debug.Debug)
 pub suberror MessageError {
   InvalidText(MessagePart)
@@ -165,6 +188,54 @@ pub fn EventName::parse(String) -> Self raise NameError
 pub fn EventName::to_repr(Self) -> @debug.Repr
 pub fn EventName::to_string(Self) -> String
 pub impl Show for EventName
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Frame {
+  Call(Operation, Bytes)
+  Reply(Status, Bytes)
+  Log(@moon-lander-logging.Level, String)
+  Wake
+}
+pub fn Frame::encode(Self) -> Bytes
+pub fn Frame::equal(Self, Self) -> Bool
+pub fn Frame::kind(Self) -> FrameKind
+pub fn Frame::not_equal(Self, Self) -> Bool
+pub fn Frame::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct FrameHeader {
+  // private fields
+}
+pub fn FrameHeader::decode(BytesView, FrameLimit) -> Self raise FrameError
+pub fn FrameHeader::decode_body(Self, Bytes) -> Frame raise FrameError
+pub fn FrameHeader::equal(Self, Self) -> Bool
+pub fn FrameHeader::kind(Self) -> FrameKind
+pub fn FrameHeader::length(Self) -> Int32
+pub fn FrameHeader::not_equal(Self, Self) -> Bool
+pub fn FrameHeader::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FrameKind {
+  Call
+  Reply
+  Log
+  Wake
+}
+pub fn FrameKind::equal(Self, Self) -> Bool
+pub fn FrameKind::name(Self) -> String
+pub fn FrameKind::not_equal(Self, Self) -> Bool
+pub fn FrameKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct FrameLimit {
+  // private fields
+}
+pub fn FrameLimit::bytes(Int32) -> Self raise FrameError
+pub fn FrameLimit::default() -> Self
+pub fn FrameLimit::equal(Self, Self) -> Bool
+pub fn FrameLimit::not_equal(Self, Self) -> Bool
+pub fn FrameLimit::to_bytes(Self) -> Int32
+pub fn FrameLimit::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, @debug.Debug)
 pub struct Instant {

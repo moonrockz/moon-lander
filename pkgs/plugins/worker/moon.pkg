@@ -1,0 +1,23 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/internal/channel",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/signal",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
+}
+
+// A worker program runs on a native host system only.
+
+supported_targets = "native"
+
+options(
+  // The owner-approved stub of ABI-5: it makes the process ignore the console interrupt and
+  // the termination signal, because core async can select cancellation signals but cannot
+  // ignore a signal. `serve` also clears the cancellation signals of core async, which
+  // otherwise blocks these signals and takes them with `sigwait`.
+  "native-stub": [ "signal_stub.c" ],
+)

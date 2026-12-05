@@ -10,7 +10,7 @@ import {
 
 ///|
 /// Run the native tests with the zig wrapper that `zig-cross exec host` put into
-/// `MOON_CC`, and turn off one sanitizer check for the programs that need it.
+/// `MOON_CC`, and turn off one sanitizer check for the C sources that need it.
 ///
 /// Usage: `mise run test:native-zig`.
 ///
@@ -19,23 +19,29 @@ import {
 /// (`websocket/conn.mbt`, `Conn::handle_close` and `Conn::handle_ping`). x64 and arm64
 /// permit the store, but zig compiles debug C with the undefined behavior sanitizer,
 /// which stops the program. No caller of `Conn::recv` can prevent the store. So the
-/// SignalR and hubs programs compile with no alignment check; all other checks and all
-/// other programs stay as they are. Remove this script, and run `scripts/test.mbtx`
-/// directly, when core writes the mask with no misaligned store
-/// (bead `lander-tgr`).
+/// SignalR and hubs programs compile with no alignment check.
+///
+/// The WAMR fast interpreter that `moonrockz/extism/engine` vendors writes pointers into
+/// its compiled code at any address when the CPU permits unaligned access
+/// (`WASM_CPU_SUPPORTS_UNALIGNED_ADDR_ACCESS`, `wasm_loader_emit_ptr`), as x64 and arm64
+/// do. So the WAMR sources compile with no alignment check too.
+///
+/// All other checks and all other C sources stay as they are. Remove the WebSocket
+/// patterns when core writes the mask with no misaligned store (bead `lander-tgr`).
 
 ///|
-/// The modules whose test programs hold a core WebSocket client. Moon gives the C
-/// file of a test program the path `<target dir>/.../<module>/<package>/<name>.c`.
-let websocket_modules : Array[String] = [
-  "moonrockz/signalr", "moonrockz/moon-lander-hubs",
+/// The C sources that compile with no alignment check. Moon gives the C file of a test
+/// program the path `<target dir>/.../<module>/<package>/<name>.c`, and a native stub
+/// its path in the package of its module.
+let unaligned_sources : Array[String] = [
+  "*/moonrockz/signalr/*.c", "*/moonrockz/moon-lander-hubs/*.c", "*/moonrockz/extism/engine/wamr/*.c",
 ]
 
 ///|
-/// A compiler wrapper that adds the flag only when an argument is a C source of these
-/// modules.
+/// A compiler wrapper that adds the flag only when an argument is one of these C
+/// sources.
 fn wrapper(compiler : String) -> String {
-  let patterns = websocket_modules.map(name => "*/\{name}/*.c").join("|")
+  let patterns = unaligned_sources.join("|")
   "#!/bin/sh\n" +
   "flag=\n" +
   "for a in \"$@\"; do case \"$a\" in \{patterns}) flag=-fno-sanitize=alignment;; esac; done\n" +
@@ -51,7 +57,7 @@ async fn main {
     )
     @env.exit(2)
   }
-  let dir = @fs.realpath("_build") + "/zig-websocket"
+  let dir = @fs.realpath("_build") + "/zig-alignment"
   @fs.mkdir(dir, recursive=true, allow_exist=true)
   let cc = "\{dir}/cc"
   @fs.write_file(cc, wrapper(compiler), permission=0o755)
@@ -66,7 +72,7 @@ async fn main {
 }
 
 ///|
-async test "the flag applies only to the C sources of the WebSocket modules" {
+async test "the flag applies only to the C sources of the WebSocket modules and WAMR" {
   let dir = @fs.tmpdir(prefix="lander-zig")
   defer @fs.rmdir(dir, recursive=true)
   let cc = "\{dir}/cc"
@@ -75,6 +81,9 @@ async test "the flag applies only to the C sources of the WebSocket modules" {
     (source, flagged) in [
       ("b/moonrockz/signalr/server/server.blackbox_test.c", true),
       ("b/moonrockz/moon-lander-hubs/runtime/runtime.blackbox_test.c", true),
+      (".mooncakes/moonrockz/extism/engine/wamr/unit/wamr_wasm_loader.c", true),
+      (".mooncakes/moonrockz/extism/engine/wamr/extism_engine.c", true),
+      (".mooncakes/moonrockz/extism/engine/native.c", false),
       ("b/moonrockz/sigstore/sigstore.blackbox_test.c", false),
       ("b/moonrockz/signalr/server/server.blackbox_test.o", false),
     ] {

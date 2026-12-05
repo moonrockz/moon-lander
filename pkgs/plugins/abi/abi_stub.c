@@ -231,11 +231,25 @@ moonlander_abi_create(const moonlander_service *service)
   return object;
 }
 
-/* The status of create, or UINT32_MAX when the host had no memory for the instance. */
+/* Whether the host had no memory for the instance. Then create did not run. */
+int32_t
+moonlander_abi_out_of_memory(InstanceObject *object)
+{
+  return object->instance == NULL;
+}
+
+/* The status of create. Call it only when the host had memory for the instance. */
 uint32_t
 moonlander_abi_create_status(InstanceObject *object)
 {
-  return object->instance == NULL ? UINT32_MAX : object->instance->create_status;
+  return object->instance == NULL ? 0 : object->instance->create_status;
+}
+
+/* Whether create succeeded and destroy did not run yet. Only then can the host call the plugin. */
+int32_t
+moonlander_abi_live(InstanceObject *object)
+{
+  return object->instance != NULL && object->instance->live;
 }
 
 void
@@ -254,6 +268,10 @@ moonlander_abi_call(InstanceObject *object, int32_t operation, moonbit_bytes_t r
   Instance *instance = object->instance;
   clear_response(instance);
   clear_log(instance);
+  if (!instance->live) {
+    /* MoonBit checks moonlander_abi_live first; the state of a released plugin is gone. */
+    return MOONLANDER_STATUS_FAILURE;
+  }
   moonlander_call call = NULL;
   switch (operation) {
   case MOONLANDER_OPERATION_DESCRIBE:

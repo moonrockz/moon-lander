@@ -365,6 +365,17 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Check the generated files of the native plugin ABI
         run: mise run check:plugin-abi
+      # An application with a plugin in C needs no Zig, so this step hides it.
+      - name: Test the C fixture plugins with no Zig
+        shell: bash
+        env:
+          MISE_DISABLE_TOOLS: zig
+        run: |
+          if mise exec -- zig version >/dev/null 2>&1; then
+            echo "::error::Zig is still available"
+            exit 1
+          fi
+          mise exec -- moon test --target native tests/plugins-native
       - name: Run the C and Zig plugins in native hosts
         run: mise run check:plugins
 

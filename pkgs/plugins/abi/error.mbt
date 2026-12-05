@@ -56,9 +56,10 @@ pub suberror NativePluginError {
   TableTooSmall(size~ : UInt32, minimum~ : UInt32)
   /// The table has no pointer for this function.
   MissingFunction(TableFunction)
-  /// `create` gave this status, which is not 0. The status `4294967295` also means
-  /// that the host had no memory for the instance.
+  /// `create` gave this status, which is not 0.
   CreateFailed(status~ : UInt32)
+  /// The host had no memory for the instance, so `create` did not run.
+  NoMemory
 }
 
 ///|
@@ -80,6 +81,7 @@ pub fn NativePluginError::message(self : NativePluginError) -> String {
       "the service table has no function \{function.name()}"
     CreateFailed(status~) =>
       "the plugin did not create an instance: status \{status}"
+    NoMemory => "the host had no memory for an instance of the plugin"
   }
 }
 

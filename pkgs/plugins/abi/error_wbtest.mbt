@@ -22,10 +22,11 @@ test "each load error names its values" {
     TableTooSmall(size=32, minimum=64),
     MissingFunction(Handle),
     CreateFailed(status=7),
+    NoMemory,
   ]
   assert_eq(errors.map(error => error.message()), [
     "the entry function of the plugin gave no service table", "the service table has ABI version 2, and the host supports version 1",
     "the service table has 32 bytes, and version 1 needs at least 64", "the service table has no function handle",
-    "the plugin did not create an instance: status 7",
+    "the plugin did not create an instance: status 7", "the host had no memory for an instance of the plugin",
   ])
 }

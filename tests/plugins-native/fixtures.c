@@ -293,34 +293,56 @@ acme_audit(void)
   return &audit_service;
 }
 
-/* ---- Wrong tables ---- */
+/* ---- Wrong tables: the heartbeat table with one change ---- */
 
-static moonlander_service wrong_version_service;
-static moonlander_service small_service;
-static moonlander_service missing_handle_service;
+static moonlander_service changed_service;
 
 const moonlander_service *
-fixture_wrong_version(void)
+fixture_with_version(uint32_t version)
 {
-  wrong_version_service = heartbeat_service;
-  wrong_version_service.abi_version = 2;
-  return &wrong_version_service;
+  changed_service = heartbeat_service;
+  changed_service.abi_version = version;
+  return &changed_service;
 }
 
 const moonlander_service *
-fixture_small_table(void)
+fixture_with_size(uint32_t size)
 {
-  small_service = heartbeat_service;
-  small_service.struct_size = 32;
-  return &small_service;
+  changed_service = heartbeat_service;
+  changed_service.struct_size = size;
+  return &changed_service;
 }
 
+/* The heartbeat table with no function at `index`: 0 create, 1 to 5 the operations in the order of
+   the MOONLANDER_OPERATION values, 6 destroy. */
 const moonlander_service *
-fixture_missing_handle(void)
+fixture_without(int32_t index)
 {
-  missing_handle_service = heartbeat_service;
-  missing_handle_service.handle = NULL;
-  return &missing_handle_service;
+  changed_service = heartbeat_service;
+  switch (index) {
+  case 0:
+    changed_service.create = NULL;
+    break;
+  case 1:
+    changed_service.describe = NULL;
+    break;
+  case 2:
+    changed_service.start = NULL;
+    break;
+  case 3:
+    changed_service.handle = NULL;
+    break;
+  case 4:
+    changed_service.tick = NULL;
+    break;
+  case 5:
+    changed_service.stop = NULL;
+    break;
+  default:
+    changed_service.destroy = NULL;
+    break;
+  }
+  return &changed_service;
 }
 
 const moonlander_service *
@@ -346,12 +368,13 @@ fixture_larger_table(void)
   return &larger_service.service;
 }
 
+/* A failed create can log why it failed. */
 static uint32_t
 failing_create(const moonlander_host *host, void **state)
 {
-  (void)host;
   (void)state;
   function_calls += 1;
+  log_text(host, MOONLANDER_LOG_ERROR, "settings file missing");
   return 7;
 }
 
@@ -631,7 +654,21 @@ fixture_bytes(void)
   return &bytes_service;
 }
 
-/* The resident memory of the process in bytes, or -1. */
+/* The size of a memory page in bytes. */
+int64_t
+fixture_page_size(void)
+{
+#ifdef _WIN32
+  SYSTEM_INFO info;
+  GetSystemInfo(&info);
+  return (int64_t)info.dwPageSize;
+#else
+  return (int64_t)sysconf(_SC_PAGESIZE);
+#endif
+}
+
+/* The resident memory of the process in bytes, or -1. On Linux the test reads /proc/self/statm
+   itself, so the fixture does no file work. */
 int64_t
 fixture_resident_bytes(void)
 {
@@ -649,13 +686,6 @@ fixture_resident_bytes(void)
   }
   return (int64_t)info.resident_size;
 #else
-  FILE *file = fopen("/proc/self/statm", "r");
-  if (file == NULL) {
-    return -1;
-  }
-  long size = 0, resident = 0;
-  int read = fscanf(file, "%ld %ld", &size, &resident);
-  fclose(file);
-  return read == 2 ? (int64_t)resident * (int64_t)sysconf(_SC_PAGESIZE) : -1;
+  return -1;
 #endif
 }

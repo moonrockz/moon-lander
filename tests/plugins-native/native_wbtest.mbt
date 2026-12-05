@@ -9,13 +9,15 @@ extern "C" fn acme_heartbeat() -> @plugins_abi.ServiceTable = "acme_heartbeat"
 extern "C" fn acme_audit() -> @plugins_abi.ServiceTable = "acme_audit"
 
 ///|
-extern "C" fn fixture_wrong_version() -> @plugins_abi.ServiceTable = "fixture_wrong_version"
+extern "C" fn fixture_with_version(
+  version : UInt32,
+) -> @plugins_abi.ServiceTable = "fixture_with_version"
 
 ///|
-extern "C" fn fixture_small_table() -> @plugins_abi.ServiceTable = "fixture_small_table"
+extern "C" fn fixture_with_size(size : UInt32) -> @plugins_abi.ServiceTable = "fixture_with_size"
 
 ///|
-extern "C" fn fixture_missing_handle() -> @plugins_abi.ServiceTable = "fixture_missing_handle"
+extern "C" fn fixture_without(index : Int32) -> @plugins_abi.ServiceTable = "fixture_without"
 
 ///|
 extern "C" fn fixture_null_table() -> @plugins_abi.ServiceTable = "fixture_null_table"
@@ -40,6 +42,22 @@ extern "C" fn fixture_failing_destroys() -> Int32 = "fixture_failing_destroys"
 
 ///|
 extern "C" fn fixture_resident_bytes() -> Int64 = "fixture_resident_bytes"
+
+///|
+extern "C" fn fixture_page_size() -> Int64 = "fixture_page_size"
+
+///|
+/// The resident memory of the process in bytes. Linux gives it in `/proc/self/statm` as
+/// the second number, in pages.
+async fn resident_bytes() -> Int64 {
+  if @fs.exists("/proc/self/statm") {
+    let fields = @fs.read_text("/proc/self/statm").split(" ").collect()
+    let pages = @string.parse_int64(fields[1]) catch { _ => -1L }
+    pages * fixture_page_size()
+  } else {
+    fixture_resident_bytes()
+  }
+}
 
 ///|
 fn seconds(count : Int32) -> @lander_core.TimeLimit raise {
@@ -94,13 +112,16 @@ async test "a larger version 1 table runs with the fields that the host knows" {
 }
 
 ///|
-test "a table of ABI version 2 does not load, and no service function runs" {
-  let (error, calls) = load_error(fixture_wrong_version())
-  assert_eq(calls, 0)
-  assert_true(
-    error is UnsupportedVersion(found=2, supported=1),
-    msg=error.message(),
-  )
+test "a table of another ABI version does not load, and no service function runs" {
+  for version in [0U, 2U] {
+    let (error, calls) = load_error(fixture_with_version(version))
+    assert_eq(calls, 0)
+    assert_true(
+      error is UnsupportedVersion(found=v, supported=1) && v == version,
+      msg=error.message(),
+    )
+  }
+  let (error, _) = load_error(fixture_with_version(2))
   assert_eq(
     error.message(),
     "the service table has ABI version 2, and the host supports version 1",
@@ -108,18 +129,29 @@ test "a table of ABI version 2 does not load, and no service function runs" {
 }
 
 ///|
-test "a table that is too small does not load" {
-  let (error, calls) = load_error(fixture_small_table())
-  assert_eq(calls, 0)
-  assert_true(error is TableTooSmall(size=32, minimum=64), msg=error.message())
+test "a table of 63 bytes does not load, and a table of 64 bytes loads" {
+  for size in [0U, 32U, 63U] {
+    let (error, calls) = load_error(fixture_with_size(size))
+    assert_eq(calls, 0)
+    assert_true(
+      error is TableTooSmall(size=s, minimum=64) && s == size,
+      msg=error.message(),
+    )
+  }
+  ignore(@plugins_abi.NativePlugin::load(fixture_with_size(64)))
 }
 
 ///|
-test "a table with no handle function does not load, and the error names handle" {
-  let (error, calls) = load_error(fixture_missing_handle())
-  assert_eq(calls, 0)
-  assert_true(error is MissingFunction(Handle), msg=error.message())
-  assert_eq(error.message(), "the service table has no function handle")
+test "a table with no function does not load, and the error names that function" {
+  let names = [
+    "create", "describe", "start", "handle", "tick", "stop", "destroy",
+  ]
+  for index, name in names {
+    let (error, calls) = load_error(fixture_without(index))
+    assert_eq(calls, 0)
+    assert_true(error is MissingFunction(_), msg=error.message())
+    assert_eq(error.message(), "the service table has no function \{name}")
+  }
 }
 
 ///|
@@ -129,12 +161,17 @@ test "an entry function that gives no table does not load" {
 }
 
 ///|
-async test "a failed create fails the connection, and destroy does not run" {
+async test "a failed create fails the connection with its log entries, and destroy does not run" {
   let plugin = @plugins_abi.NativePlugin::load(fixture_failing_create())
   let destroys = fixture_failing_destroys()
+  let entries : Array[(@logging.Level, String)] = []
   let mut ran = false
   let error = try {
-    with_transport(plugin, _ => ran = true)
+    (plugin : &@plugins.Plugin).connect(
+      @plugins.PluginLog::new((level, text) => entries.push((level, text))),
+      seconds(5),
+      _ => ran = true,
+    )
     fail("the plugin connected")
   } catch {
     error => error
@@ -144,7 +181,26 @@ async test "a failed create fails the connection, and destroy does not run" {
     fail("unexpected error \{error}")
   }
   assert_eq(status, 7)
+  assert_eq(entries, [(Error, "settings file missing")])
   assert_eq(fixture_failing_destroys(), destroys)
+}
+
+///|
+async test "a call after the release fails, and runs no plugin code" {
+  let saved : Ref[&@plugins.Transport?] = Ref(None)
+  with_transport(@plugins_abi.NativePlugin::load(acme_heartbeat()), transport => {
+    saved.val = Some(transport)
+  })
+  let reason = try {
+    ignore(saved.val.unwrap().call(Describe, b""))
+    fail("the released plugin answered")
+  } catch {
+    @plugins.TransportFault::Lost(reason) => reason
+    error => fail("unexpected error \{error}")
+  }
+  assert_eq(
+    reason, "the plugin was released, and the host cannot call it again",
+  )
 }
 
 ///|
@@ -197,10 +253,10 @@ async test "the host releases 1000 responses of 1 MiB, and its memory does not g
         fail("call \{index} gave a wrong response")
       }
       if index == 99 {
-        early = fixture_resident_bytes()
+        early = resident_bytes()
       }
     }
-    let late = fixture_resident_bytes()
+    let late = resident_bytes()
     assert_true(early > 0 && late > 0)
     // 900 kept responses would add about 900 MiB.
     let growth = (late - early) / 1024L / 1024L

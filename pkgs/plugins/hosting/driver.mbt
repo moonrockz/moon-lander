@@ -69,6 +69,19 @@ fn Driver::reply(
 let wake_poll : Int64 = 50
 
 ///|
+/// The time in milliseconds that the driver waits for a change, or `None` for no time
+/// limit. `until_due` is the time to the next call of the session, and `has_wake` tells
+/// whether the transport has a wake flag; then the wait is at most `wake_poll`.
+fn wait_time(until_due : Int64?, has_wake : Bool) -> Int64? {
+  match (until_due, has_wake) {
+    (None, false) => None
+    (None, true) => Some(wake_poll)
+    (Some(until_due), false) => Some(until_due)
+    (Some(until_due), true) => Some(until_due.min(wake_poll))
+  }
+}
+
+///|
 /// Take the wake flag, and give the session a tick when the plugin asked for one.
 fn Driver::take_wake(self : Driver) -> Unit {
   if self.wake is Some(flag) && flag.take() {
@@ -94,15 +107,10 @@ async fn Driver::run(self : Driver, transport : &@plugins.Transport) -> Unit {
     // The wait ends at the due time, at a change, or at the next look at the wake
     // flag. The queue only says that something changed, so a lost item has no
     // effect: the loop reads the session again.
-    let wait = match (self.session.next_time(), self.wake) {
-      (None, None) => None
-      (None, Some(_)) => Some(wake_poll)
-      (Some(due), wake) => {
-        let until_due = due.to_millis() - now().to_millis()
-        Some(if wake is Some(_) { until_due.min(wake_poll) } else { until_due })
-      }
-    }
-    match wait {
+    let until_due = self.session
+      .next_time()
+      .map(due => due.to_millis() - now().to_millis())
+    match wait_time(until_due, self.wake is Some(_)) {
       None => self.changed.get()
       Some(wait) =>
         if wait > 0 {

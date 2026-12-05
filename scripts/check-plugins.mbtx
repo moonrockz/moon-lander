@@ -158,6 +158,12 @@ async fn check_zig_plugins(system : System) -> Array[String] {
   ])
   defer @fs.rmdir(probe, recursive=true)
   let prefix = probe.replace_all(old="\\", new="/") + "/zig-out"
+  // The link flags are one string with spaces between the archives.
+  if prefix.contains(" ") {
+    return [
+      "The temporary directory \{prefix} has a space, so the link flags cannot name it. Set TMPDIR, or TEMP on Windows, to a path with no space.",
+    ]
+  }
   let code = @process.run(
     "zig",
     ["build", "--prefix", prefix, ..zig_target(system)],

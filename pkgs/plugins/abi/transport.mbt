@@ -11,6 +11,14 @@ extern "C" fn instance_create_status(instance : Instance) -> UInt32 = "moonlande
 
 ///|
 #borrow(instance)
+extern "C" fn instance_out_of_memory(instance : Instance) -> Bool = "moonlander_abi_out_of_memory"
+
+///|
+#borrow(instance)
+extern "C" fn instance_live(instance : Instance) -> Bool = "moonlander_abi_live"
+
+///|
+#borrow(instance)
 extern "C" fn instance_destroy(instance : Instance) = "moonlander_abi_destroy"
 
 ///|
@@ -94,17 +102,17 @@ priv struct NativeTransport {
 }
 
 ///|
-/// Write the log entries of the last call, in their order.
-fn NativeTransport::write_log(self : NativeTransport) -> Unit {
-  for index in 0..<log_count(self.instance) {
-    let text = FixedArray::make(log_length(self.instance, index), b'\x00')
-    log_copy(self.instance, index, text)
-    self.log.write(
-      log_level_of(log_level(self.instance, index)),
+/// Write the log entries of `create` or of the last call to `log`, in their order.
+fn write_log(instance : Instance, log : @plugins.PluginLog) -> Unit {
+  for index in 0..<log_count(instance) {
+    let text = FixedArray::make(log_length(instance, index), b'\x00')
+    log_copy(instance, index, text)
+    log.write(
+      log_level_of(log_level(instance, index)),
       @utf8.decode_lossy(Bytes::from_array(text)[:]),
     )
   }
-  log_clear(self.instance)
+  log_clear(instance)
 }
 
 ///|
@@ -114,13 +122,16 @@ fn NativeTransport::respond(
   operation : @plugins.Operation,
   request : Bytes,
 ) -> @plugins.Response raise @plugins.TransportFault {
+  guard instance_live(self.instance) else {
+    raise Lost("the plugin was released, and the host cannot call it again")
+  }
   let code = instance_call(
     self.instance,
     operation_code(operation).reinterpret_as_int(),
     request,
     request.length(),
   )
-  self.write_log()
+  write_log(self.instance, self.log)
   match response_state(self.instance) {
     0 => ()
     1 => {
@@ -171,7 +182,8 @@ impl @plugins.Transport for NativeTransport with fn wake_flag(self) {
 ///|
 /// A native plugin runs in the host process. Nothing can end its calls, a call blocks
 /// the event loop of the host until it returns, and a crash of the plugin ends the
-/// host. The connection calls `create`, and its release calls `destroy`.
+/// host. The connection calls `create` and writes its log entries, and its release calls
+/// `destroy`. A call after the release fails with `TransportFault::Lost`.
 pub impl @plugins.Plugin for NativePlugin with fn connect(
   self,
   log,
@@ -179,6 +191,10 @@ pub impl @plugins.Plugin for NativePlugin with fn connect(
   body,
 ) {
   let instance = instance_create(self.table)
+  if instance_out_of_memory(instance) {
+    raise NoMemory
+  }
+  write_log(instance, log)
   let status = instance_create_status(instance)
   if status != 0 {
     raise CreateFailed(status~)

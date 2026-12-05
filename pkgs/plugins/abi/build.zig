@@ -5,8 +5,14 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-/// The oldest Zig that this package supports. build.zig.zon names the same version.
-pub const minimum_zig_version = "0.17.1";
+/// The oldest Zig that this package supports, from build.zig.zon.
+pub const minimum_zig_version: []const u8 = @as(struct {
+    name: @EnumLiteral(),
+    version: []const u8,
+    fingerprint: u64,
+    minimum_zig_version: []const u8,
+    paths: []const []const u8,
+}, @import("build.zig.zon")).minimum_zig_version;
 
 comptime {
     const minimum = std.SemanticVersion.parse(minimum_zig_version) catch unreachable;

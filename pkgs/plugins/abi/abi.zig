@@ -50,8 +50,8 @@ pub const Buffer = extern struct {
 };
 
 /// The table that the host gives to `Service.create`. It is valid until `Service.destroy`
-/// returns. Use `alloc`, `free` and `log` only during a call, on the thread of that call.
-/// Use `wake` from any thread.
+/// returns, or until a failed `create` returns. Use `alloc`, `free` and `log` only during
+/// `create` or a call, on the thread of that call. Use `wake` from any thread.
 pub const Host = extern struct {
     abi_version: u32,
     struct_size: u32,
@@ -61,8 +61,9 @@ pub const Host = extern struct {
     log: *const fn (?*anyopaque, u32, [*]const u8, u64) callconv(.c) void,
     wake: *const fn (?*anyopaque) callconv(.c) void,
 
-    pub const doc = "The table that the host gives to create. It is valid until destroy returns. " ++
-        "Use alloc, free and log only during a call, on the thread of that call. Use wake from any thread.";
+    pub const doc = "The table that the host gives to create. It is valid until destroy returns, or until a " ++
+        "failed create returns. Use alloc, free and log only during create or a call, on the thread of that call; " ++
+        "the host drops log entries of destroy. Use wake from any thread.";
     pub const field_doc = .{
         .abi_version = "The ABI version of the host.",
         .struct_size = "The size of this table in bytes.",
@@ -98,7 +99,8 @@ pub const Service = extern struct {
         .abi_version = "The ABI version of the plugin: MOONLANDER_ABI_VERSION.",
         .struct_size = "The size of this table in bytes: sizeof(moonlander_service).",
         .create = "Makes the state of one instance and writes it to the second argument. " ++
-            "It returns 0, or another value when it fails; after a failure the host does not call destroy.",
+            "It returns 0, or another value when it fails. A failed create ends each thread that it started, " ++
+            "because the host table is not valid after it returns, and the host does not call destroy.",
         .describe = "The operation describe.",
         .start = "The operation start.",
         .handle = "The operation handle.",

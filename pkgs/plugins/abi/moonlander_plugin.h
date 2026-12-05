@@ -44,7 +44,7 @@ typedef struct moonlander_buffer {
   uint64_t length;
 } moonlander_buffer;
 
-/* The table that the host gives to create. It is valid until destroy returns. Use alloc, free and log only during a call, on the thread of that call. Use wake from any thread. */
+/* The table that the host gives to create. It is valid until destroy returns, or until a failed create returns. Use alloc, free and log only during create or a call, on the thread of that call; the host drops log entries of destroy. Use wake from any thread. */
 typedef struct moonlander_host {
   /* The ABI version of the host. */
   uint32_t abi_version;
@@ -71,7 +71,7 @@ typedef struct moonlander_service {
   uint32_t abi_version;
   /* The size of this table in bytes: sizeof(moonlander_service). */
   uint32_t struct_size;
-  /* Makes the state of one instance and writes it to the second argument. It returns 0, or another value when it fails; after a failure the host does not call destroy. */
+  /* Makes the state of one instance and writes it to the second argument. It returns 0, or another value when it fails. A failed create ends each thread that it started, because the host table is not valid after it returns, and the host does not call destroy. */
   uint32_t (*create)(const moonlander_host *, void **);
   /* The operation describe. */
   moonlander_call describe;

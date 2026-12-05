@@ -36,19 +36,21 @@ for the whole program:
 | `destroy` | Releases the state of `create` |
 
 The host checks the table one time, in `NativePlugin::load`, before it calls a function
-of the plugin:
+of the plugin. Each start of a service then makes an instance with `create`:
 
-| `NativePluginError` | Cause |
-| --- | --- |
-| `NullTable` | The entry function returns no table |
-| `UnsupportedVersion(found~, supported~)` | Another ABI version than 1 |
-| `TableTooSmall(size~, minimum~)` | A size below 64 bytes |
-| `MissingFunction(function)` | A function pointer that is null, such as `handle` |
-| `CreateFailed(status~)` | `create` returns another value than 0; the host does not call `destroy` |
+| `NativePluginError` | When | Cause |
+| --- | --- | --- |
+| `NullTable` | Load | The entry function returns no table |
+| `UnsupportedVersion(found~, supported~)` | Load | Another ABI version than 1 |
+| `TableTooSmall(size~, minimum~)` | Load | A size below 64 bytes |
+| `MissingFunction(function)` | Load | A function pointer that is null, such as `handle` |
+| `CreateFailed(status~)` | Start | `create` returns another value than 0; the host writes its log entries and does not call `destroy` |
+| `NoMemory` | Start | The host has no memory for the instance, so `create` does not run |
 
 A later version adds fields at the end of a table and keeps the meaning of the earlier
 fields. A version 1 table that is larger than 64 bytes runs, and the host uses the fields
-that it knows.
+that it knows. Version 1 is a preview: until a later change adds run-time loading of
+native libraries, a release can still change it, and the release notes say so.
 
 Each operation gets the state of `create`, the request bytes with a `u64` length, and a
 response buffer. It returns the status: 0 success, 1 a rejected event, 2 a failure. The
@@ -61,12 +63,16 @@ The host gives an unknown status to the application as a failure.
 - A response uses memory from `alloc` of the host table. After the call, the response
   belongs to the host, and the host releases it. A response of length 0 can have no data.
   Give memory of `alloc` that is no response back with `free`.
-- The host table is valid from `create` until `destroy` returns. No MoonBit object
-  crosses to the plugin.
-- Call `alloc`, `free` and `log` only during a call, on the thread of that call.
+- The host table is valid from `create` until `destroy` returns, or until a failed
+  `create` returns. No MoonBit object crosses to the plugin.
+- Call `alloc`, `free` and `log` only during `create` or a call, on the thread of that
+  call. The host drops the log entries of `destroy`.
 - Call `wake` from any thread to ask for a tick. When no call runs, the host calls `tick`
   within 100 ms. Requests before that tick give one tick.
-- End each thread of the plugin before `destroy` returns.
+- End each thread of the plugin before `destroy` returns, and before a failed `create`
+  returns.
+- After the release of an instance, a call through its transport fails with
+  `TransportFault::Lost`, and no code of the plugin runs.
 
 ## A plugin in Zig
 

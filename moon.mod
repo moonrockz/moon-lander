@@ -4,7 +4,7 @@ name = "moon-lander-workspace"
 
 private = true
 
-version = "0.17.0"
+version = "0.18.0"
 
 description = "Moon-Lander workspace"
 

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.18.0 - 2026-12-05
+
+All fifteen libraries share this minor version. This release publishes the new optional
+module `moonrockz/moon-lander-plugins` for the first time. With it, an application runs a
+hosted service from MoonBit code, a WebAssembly module or a linked native library, under
+one contract, and a native host can run a plugin of each kind in a worker process.
+Its new dependency is `moonrockz/extism@0.3.1`. The API changes only add to 0.17.0.
+
+### Added
+
+- `moonrockz/moon-lander-plugins`: one contract for each plugin kind. It has the message
+  encoding, a pure session with the call order and the failure rules, `Service` for a plugin
+  in MoonBit code, and the `Plugin` and `Transport` traits, on all four targets (#173).
+- `moonrockz/moon-lander-plugins/hosting`: `with_plugins` and `plugin_service` run a plugin
+  as a hosted service, with a call limit and the plugin log under the service name (#173).
+- `moonrockz/moon-lander-plugins/wasm`: `WasmPlugin` runs a WebAssembly module through
+  Extism on native and js. It has memory, time and output limits, and no authority by
+  default (#175).
+- `moonrockz/moon-lander-plugins/guest`: `Guest` exports a MoonBit `Service` as a wasm
+  plugin (#175).
+- `moonrockz/moon-lander-plugins/abi`: `NativePlugin` runs a plugin in Zig, C or another
+  language with a C ABI, linked into a native program. The package ships a generated C
+  header, a Zig build package with `addPlugin`, and wake requests from plugin threads
+  (#176). A consumer with a plugin in C needs no Zig.
+- `moonrockz/moon-lander-plugins/process` and `moonrockz/moon-lander-plugins/worker`:
+  `WorkerPlugin` runs a plugin of any kind in its own process, with an enforced call limit,
+  only the environment that the application gives, and standard error in the log.
+  `serve` is the serve loop of a worker program, and it ignores the console interrupt and
+  the termination signal (#177).
+
 ## 0.17.0 - 2026-12-04
 
 All fourteen libraries share this minor version. The log runtime now writes log files

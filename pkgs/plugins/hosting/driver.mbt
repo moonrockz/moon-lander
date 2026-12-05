@@ -63,16 +63,12 @@ fn Driver::reply(
 
 ///|
 /// Make the calls of the session until it ends.
-async fn Driver::run(
-  self : Driver,
-  transport : &@plugins.Transport,
-  limit : @lander_core.TimeLimit,
-) -> Unit {
+async fn Driver::run(self : Driver, transport : &@plugins.Transport) -> Unit {
   while self.session.end() is None {
     let (session, call) = self.session.next_call(now())
     self.session = session
     if call is Some(request) {
-      let (session, actions) = match make_call(transport, request, limit) {
+      let (session, actions) = match make_call(transport, request) {
         Answered(response) => self.session.answered(now(), response)
         Broken(fault) => self.session.broken(fault)
       }
@@ -127,12 +123,13 @@ priv enum CallEnd {
 async fn make_call(
   transport : &@plugins.Transport,
   request : @plugins.Request,
-  limit : @lander_core.TimeLimit,
 ) -> CallEnd {
-  Answered(transport.call(request.operation(), request.encode(), limit)) catch {
+  Answered(transport.call(request.operation(), request.encode())) catch {
     error if @async.is_being_cancelled() => raise error
     @plugins.TransportFault::Trapped(text) => Broken(Trapped(text))
     @plugins.TransportFault::LimitReached(limit) => Broken(LimitReached(limit))
+    @plugins.TransportFault::MemoryLimitReached => Broken(MemoryLimitReached)
+    @plugins.TransportFault::Denied(function~) => Broken(Denied(function~))
     @plugins.TransportFault::Lost(reason) => Broken(Lost(reason))
     error => Broken(Lost(error.to_string()))
   }
@@ -167,7 +164,7 @@ async fn launch(
   let mut launch = first
   let mut request = describe
   while true {
-    let response = match make_call(transport, request, limit) {
+    let response = match make_call(transport, request) {
       Answered(response) => response
       Broken(fault) => return Refused(launch.broken(fault))
     }

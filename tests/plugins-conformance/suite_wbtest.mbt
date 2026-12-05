@@ -61,8 +61,10 @@ test "the suite finds a plugin that breaks it" {
 test "the MoonBit transport does not enforce a limit" {
   run_now(() => {
     let plugin : &@plugins.Plugin = heartbeat()
-    plugin.connect(LogRecorder::new().log(), transport => {
-      assert_eq(transport.enforcement(), NotEnforced)
-    })
+    plugin.connect(
+      LogRecorder::new().log(),
+      @lander_core.TimeLimit::seconds(5),
+      transport => assert_eq(transport.enforcement(), NotEnforced),
+    )
   })
 }

@@ -21,7 +21,7 @@ fn FakePlugin::new(
 }
 
 ///|
-impl @plugins.Plugin for FakePlugin with fn connect(self, _log, body) {
+impl @plugins.Plugin for FakePlugin with fn connect(self, _log, _limit, body) {
   self.log.push("connect")
   defer {
     @async.protect_from_cancel(() => (self.cleanup)())
@@ -31,12 +31,7 @@ impl @plugins.Plugin for FakePlugin with fn connect(self, _log, body) {
 }
 
 ///|
-impl @plugins.Transport for FakePlugin with fn call(
-  self,
-  operation,
-  request,
-  _limit,
-) {
+impl @plugins.Transport for FakePlugin with fn call(self, operation, request) {
   let request = @plugins.Request::decode(operation, request)
   self.calls.push(request)
   self.log.push(operation.to_string())
@@ -258,7 +253,12 @@ async test "a transport fault in describe fails the start" {
 struct MissingPlugin {}
 
 ///|
-impl @plugins.Plugin for MissingPlugin with fn connect(_self, _log, _body) {
+impl @plugins.Plugin for MissingPlugin with fn connect(
+  _self,
+  _log,
+  _limit,
+  _body,
+) {
   raise @plugins.ServiceFailed("no module")
 }
 
@@ -581,10 +581,10 @@ struct ClosingPlugin {
 }
 
 ///|
-impl @plugins.Plugin for ClosingPlugin with fn connect(self, log, body) {
+impl @plugins.Plugin for ClosingPlugin with fn connect(self, log, limit, body) {
   @async.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
-      (self.plugin : &@plugins.Plugin).connect(log, body)
+      (self.plugin : &@plugins.Plugin).connect(log, limit, body)
     })
     self.close.get()
   })

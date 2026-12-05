@@ -22,6 +22,10 @@ pub(all) suberror TransportFault {
   Trapped(String)
   /// The transport ended the call at this limit.
   LimitReached(@lander_core.TimeLimit)
+  /// The plugin needed more memory than its limit.
+  MemoryLimitReached
+  /// The plugin called a host function that the application does not permit.
+  Denied(function~ : String)
   /// The connection to the plugin is lost, for this reason.
   Lost(String)
 }
@@ -38,6 +42,9 @@ pub fn TransportFault::message(self : TransportFault) -> String {
   match self {
     Trapped(text) => "the plugin trapped: \{text}"
     LimitReached(limit) => "the call did not end in \{limit}"
+    MemoryLimitReached => "the plugin needed more memory than its limit"
+    Denied(function~) =>
+      "the plugin called the host function \{function}, which the application does not permit"
     Lost(reason) => "the connection to the plugin is lost: \{reason}"
   }
 }
@@ -49,8 +56,8 @@ pub fn TransportFault::message(self : TransportFault) -> String {
 pub(open) trait Transport {
   /// Make one call. The host makes one call at a time. It raises a
   /// `TransportFault` when there is no response.
-  async fn call(Self, Operation, Bytes, @lander_core.TimeLimit) -> Response
-  /// Whether `call` ends at the limit.
+  async fn call(Self, Operation, Bytes) -> Response
+  /// Whether `call` ends at the call limit of the connection.
   fn enforcement(Self) -> Enforcement
 }
 
@@ -58,11 +65,18 @@ pub(open) trait Transport {
 /// A plugin that a host can connect to: a MoonBit `Service`, or a value of one of
 /// the other packages of this module.
 pub(open) trait Plugin {
-  /// Make a new instance, and run the body with its transport. The instance is
-  /// released when the body ends, also after an error or a cancellation. The host
-  /// waits for the release, so it must not wait without a limit. The plugin writes its entries to the log, and an entry of a call arrives before
-  /// the response of that call.
-  async fn connect(Self, PluginLog, async (&Transport) -> Unit) -> Unit
+  /// Make a new instance, and run the body with its transport. Each call of the
+  /// transport has the time limit `limit`; the transport ends a call at that limit
+  /// when its enforcement is `Enforced`. The instance is released when the body
+  /// ends, also after an error or a cancellation. The host waits for the release,
+  /// so it must not wait without a limit. The plugin writes its entries to the log,
+  /// and an entry of a call arrives before the response of that call.
+  async fn connect(
+    Self,
+    PluginLog,
+    @lander_core.TimeLimit,
+    async (&Transport) -> Unit,
+  ) -> Unit
 }
 
 ///|
@@ -71,7 +85,7 @@ priv struct LocalTransport {
 }
 
 ///|
-impl Transport for LocalTransport with fn call(self, operation, request, _limit) {
+impl Transport for LocalTransport with fn call(self, operation, request) {
   self.instance.respond(operation, request)
 }
 
@@ -83,6 +97,6 @@ impl Transport for LocalTransport with fn enforcement(_self) {
 ///|
 /// A MoonBit service runs in the host process. Nothing can end its calls, and a
 /// call blocks the event loop of the host until it returns.
-pub impl Plugin for Service with fn connect(self, log, body) {
+pub impl Plugin for Service with fn connect(self, log, _limit, body) {
   body({ instance: self.instance(log), })
 }

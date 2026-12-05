@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate portable OpenRPC regex identifier tables from frozen Unicode data"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/generate-openrpc-unicode.mbtx "$@"

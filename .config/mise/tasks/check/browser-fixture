@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check that the generated browser spike adapter is current"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-browser-fixture.mbtx --check "$@"

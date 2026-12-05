@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify frozen launcher source, patches, provenance and license"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/moonx-runtime.mbtx --check "$@"

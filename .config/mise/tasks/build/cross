@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run doctor, then cross-build the Linux arm64 programs with the full runtime (args: full or linux-arm64)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/cross-build.mbtx "$@"

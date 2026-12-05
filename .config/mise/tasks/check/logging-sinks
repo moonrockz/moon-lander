@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the logging sink acceptance suite with native, Node.js and Bun children, and check isolated consumers (args: --no-consumer)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-logging-sinks.mbtx "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Package and audit all fifteen release libraries and record approved checksums"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-framework-registry.mbtx --package "$@"

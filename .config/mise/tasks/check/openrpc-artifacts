@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Reject stale OpenRPC artifact metaschemas and license without rewriting"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/generate-openrpc-artifacts.mbtx --check "$@"

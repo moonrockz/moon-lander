@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Install git hooks with lefthook"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/hooks-install.mbtx "$@"

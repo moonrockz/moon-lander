@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run all lint tasks (YAML, MoonBit format and check)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/lint.mbtx "$@"

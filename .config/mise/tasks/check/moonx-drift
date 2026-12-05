@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify modified, missing and added frozen source failures"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/moonx-runtime.mbtx --test-drift "$@"

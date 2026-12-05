@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Test the console drivers with native, Node.js and Bun children, and a consumer outside the workspace (args: --no-consumer)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-console.mbtx "$@"

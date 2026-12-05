@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the embedded driver on wasm and wasm-gc with --help and --version, and fail on an exit import in the built modules"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-embedded.mbtx "$@"

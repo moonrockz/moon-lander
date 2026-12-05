@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Release gate: verify the published OpenRPC module outside the workspace (args: --checksum SHA-256)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-openrpc-registry.mbtx --published "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Set up the shared OpenSpec workflow"
+set -euo pipefail
+exec mission-control-tools openspec setup "$@"

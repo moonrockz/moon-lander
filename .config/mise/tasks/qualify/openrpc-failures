@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Prove that wrong expectations, broken references, altered assets and missing files fail qualification"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/qualify-openrpc.mbtx --verify-failures "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Format MoonBit code"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/format.mbtx "$@"

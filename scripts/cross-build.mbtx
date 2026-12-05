@@ -33,8 +33,8 @@ import {
 /// name `linux-arm64` select the one target. With no argument, the plan builds it.
 
 ///|
-/// The zig-cross release. Change it here, in `.config/mise/config.toml` and in `README.md`; a
-/// test of this script fails when they differ.
+/// The zig-cross release. Change it here, in the `test:native-zig` and `doctor:zig-cross` task
+/// files in `.config/mise/tasks/` and in `README.md`; a test of this script fails when they differ.
 let zig_cross : String = "moonrockz/zig-cross@0.5.0"
 
 ///|
@@ -435,8 +435,12 @@ test "zig_cross_pins reads each reference" {
 }
 
 ///|
-async test "the mise tasks and the README use the zig-cross pin of this script" {
-  for file in ["../.config/mise/config.toml", "../README.md"] {
+async test "the mise task files and the README use the zig-cross pin of this script" {
+  for
+    file in [
+      "../.config/mise/tasks/test/native-zig", "../.config/mise/tasks/doctor/zig-cross",
+      "../README.md",
+    ] {
     let pins = zig_cross_pins(@fs.read_file(file).text())
     assert_true(pins.length() > 0, msg=file)
     for pin in pins {

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check production browser adapter freshness without rewriting"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-browser-adapter.mbtx --check "$@"

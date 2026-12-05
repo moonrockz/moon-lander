@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Release gate: verify all fifteen public archives against release:package checksums"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-framework-registry.mbtx --published "$@"

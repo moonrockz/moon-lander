@@ -66,8 +66,8 @@ Changes to behavior start as OpenSpec changes and are tracked in beads. See
 
 ## Tasks
 
-Most tasks are MoonBit scripts under `scripts/`, run through `moonx` by mise. New tasks
-are file tasks in `.config/mise/tasks/`; `AGENTS.md` has the rules.
+Most tasks are MoonBit scripts under `scripts/`, run through `moonx` by mise. Each task
+is a file in `.config/mise/tasks/`; `AGENTS.md` has the rules.
 Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`.
 
 | Command | Purpose |
@@ -295,7 +295,7 @@ script. Also update the assessed versions above.
   suites and property laws. See [the test guide](tests/README.md) for focused runs.
 - `openspec/` holds the requirements (`specs/`) and the changes in progress
   (`changes/`). The hosting and configuration framework is proposed there.
-- `.config/mise/config.toml` pins the tools and declares tasks.
+- `.config/mise/config.toml` pins the tools; `.config/mise/tasks/` holds the tasks.
 - `.github/workflows/ci.yml` checks lint, validation, builds, tests, task scripts,
   zig builds and cross-builds. The `ci-ok` job is the aggregate check for branch
   protection.

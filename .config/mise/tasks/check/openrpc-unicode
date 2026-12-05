@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Reject stale OpenRPC Unicode tables and license without rewriting"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/generate-openrpc-unicode.mbtx --check "$@"

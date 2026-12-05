@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate the pinned OpenRPC artifact metaschemas from frozen assets"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/generate-openrpc-artifacts.mbtx "$@"

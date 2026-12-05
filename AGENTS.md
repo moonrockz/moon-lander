@@ -31,7 +31,7 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   `.config/mise/tasks/`, where `check/plugin-abi` gives the task `check:plugin-abi` and
   `#MISE` comments hold the description and the dependencies. A `[tasks]` entry in
   `.config/mise/config.toml` is the last choice. Do not add one when a file task can do
-  the work. The entries that exist stay until a change moves them.
+  the work.
 - Prefer MoonBit for the logic (`scripts/*.mbtx`, run with `moonx`, with pinned imports),
   then Python, then shell. A task that only calls one tool, such as `zig build`, calls it
   directly. `moonx` rejects a shebang line, so a `.mbtx` file cannot be a file task itself:

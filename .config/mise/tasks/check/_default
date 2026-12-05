@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run lint, validate, tests, task script tests and builds"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check.mbtx "$@"

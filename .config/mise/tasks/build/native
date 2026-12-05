@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build all workspace members for native in release mode"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build.mbtx native --release "$@"

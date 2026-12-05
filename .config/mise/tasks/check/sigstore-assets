@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Reject stale Sigstore assets or changed test data without rewriting"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/generate-sigstore-assets.mbtx --check "$@"

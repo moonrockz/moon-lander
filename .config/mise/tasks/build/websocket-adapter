@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Bundle the WebSocket adapter of the js SignalR client into pkgs/signalr/client/websocket.generated.js.mbt"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-websocket-adapter.mbtx "$@"

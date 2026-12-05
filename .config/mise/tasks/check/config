@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Compare core/profile observations on all four targets; require profile and native/js file coverage"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-config.mbtx "$@"

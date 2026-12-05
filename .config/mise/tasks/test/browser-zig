@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Test the browser fixture with zig as the C compiler of the native parity reference (args: --verify-failures, --engines chromium,firefox,webkit)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx scripts/browser.mbtx test "$@"

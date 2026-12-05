@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify all fifteen candidate archives with isolated registry consumers on supported targets"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-framework-registry.mbtx "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify the packaged candidate through an isolated loopback registry consumer"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-formats-registry.mbtx "$@"

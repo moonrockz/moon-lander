@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Create the GitHub release vX.Y.Z unless it exists (args: X.Y.Z NOTES_FILE; CI only)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/release.mbtx github "$@"

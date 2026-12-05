@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the local actor receive benchmark in release mode (args: targets; default: wasm js native)"
+# Manual local tool: never add it to check, CI or the release workflow.
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/bench-actors.mbtx "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the stock @microsoft/signalr client in Node.js against the native and wasm SignalR hub servers, and the js client in Node.js, Bun and Chromium"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-signalr-smoke.mbtx "$@"

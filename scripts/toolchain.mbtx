@@ -192,13 +192,15 @@ async test "nested MoonBit commands ignore an earlier PATH toolchain" {
 }
 
 ///|
-fn unwrapped_tasks(config : String) -> Array[String] {
-  config
+/// The command lines of a mise file task that run `moonx` without the toolchain wrapper.
+fn unwrapped_tasks(task : String) -> Array[String] {
+  task
   .split("\n")
   .filter_map(line => {
     let line = line.trim()
-    if line.has_prefix("run = \"moonx ") &&
-      !line.has_prefix("run = \"moonx scripts/toolchain.mbtx ") {
+    let command = if line.has_prefix("exec ") { line[5:] } else { line }
+    if command.has_prefix("moonx ") &&
+      !command.has_prefix("moonx scripts/toolchain.mbtx ") {
       Some(line.to_owned())
     } else {
       None
@@ -208,12 +210,43 @@ fn unwrapped_tasks(config : String) -> Array[String] {
 }
 
 ///|
+/// The paths of the files under `dir`, in sorted order.
+async fn files_under(dir : String) -> Array[String] {
+  let files = []
+  for name in @fs.readdir(dir, include_hidden=true, sort=true) {
+    let path = "\{dir}/\{name}"
+    if @fs.kind(path) is Directory {
+      files.push_iter(files_under(path).iter())
+    } else {
+      files.push(path)
+    }
+  }
+  files
+}
+
+///|
 async test "every MoonBit mise task uses the toolchain wrapper" {
-  let config = @fs.read_file("../.config/mise/config.toml").text()
-  assert_eq(unwrapped_tasks(config), [])
-  assert_eq(unwrapped_tasks("run = \"moonx scripts/bypass.mbtx\""), [
-    "run = \"moonx scripts/bypass.mbtx\"",
+  let tasks = files_under("../.config/mise/tasks")
+  assert_true(tasks.length() > 0)
+  for task in tasks {
+    assert_eq(unwrapped_tasks(@fs.read_file(task).text()), [], msg=task)
+  }
+  assert_eq(unwrapped_tasks("exec moonx scripts/bypass.mbtx \"$@\""), [
+    "exec moonx scripts/bypass.mbtx \"$@\"",
   ])
+  assert_eq(unwrapped_tasks("moonx scripts/bypass.mbtx"), [
+    "moonx scripts/bypass.mbtx",
+  ])
+  assert_eq(
+    unwrapped_tasks("exec moonx scripts/toolchain.mbtx scripts/build.mbtx"),
+    [],
+  )
+}
+
+///|
+async test "the mise configuration declares no tasks" {
+  let config = @fs.read_file("../.config/mise/config.toml").text()
+  assert_false(config.split("\n").any(line => line.trim().has_prefix("[tasks")))
 }
 
 ///|

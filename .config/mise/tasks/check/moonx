@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Complete and qualify the stock consumer of the primary pin"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/qualify-moonx-stock.mbtx 1.0.0-rc1+3c0520448 "$@"

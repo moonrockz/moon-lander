@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check the built docs site in _site/, tree by tree when it is assembled (args: --tree next|<minor>)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/site.mbtx check "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify approved public archive and cold default-registry consumers on both stocks"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-moonx-release.mbtx "$@"

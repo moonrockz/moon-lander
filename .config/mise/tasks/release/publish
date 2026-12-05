@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Publish the public modules to mooncakes.io; already published versions count as done (CI only)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/publish.mbtx "$@"

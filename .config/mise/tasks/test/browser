@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build once and test the fixture in Chromium, Firefox and WebKit (args: --engines chromium,firefox,webkit)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/browser.mbtx test "$@"

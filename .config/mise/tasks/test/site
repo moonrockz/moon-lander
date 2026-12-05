@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Test the docs site packages and the highlight step, and run the browser smoke test on _site/ (args: --tree next|<minor>)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/site.mbtx test "$@"

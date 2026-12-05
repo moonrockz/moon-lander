@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate the pinned Sigstore public-good root and the test fixtures from pkgs/sigstore/testdata"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/generate-sigstore-assets.mbtx "$@"

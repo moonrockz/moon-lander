@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Enforce the fifteen-library allowlist and private tooling manifests"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/publish.mbtx --check "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Release gate: verify the public registry candidate outside the workspace"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-formats-registry.mbtx --published "$@"

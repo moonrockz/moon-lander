@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run retained upstream native and Wasm runtime tests sequentially"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/moonx-runtime.mbtx --test-all "$@"

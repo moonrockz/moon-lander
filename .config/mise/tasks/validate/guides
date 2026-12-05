@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check that the code blocks of the user guides are code that the workspace compiles"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/validate-guides.mbtx "$@"

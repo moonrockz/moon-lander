@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fail when the generated WebSocket adapter of the js SignalR client is stale"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-websocket-adapter.mbtx --check "$@"

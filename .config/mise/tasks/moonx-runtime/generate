@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Regenerate the isolated launcher runtime from frozen licensed inputs"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/moonx-runtime.mbtx --write "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Test the task scripts"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/test-scripts.mbtx "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Install the locked browser harness and three engines (args: --with-deps on Linux)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/browser.mbtx install "$@"

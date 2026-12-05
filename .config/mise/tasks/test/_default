@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run tests for all workspace members (args: targets; default: wasm wasm-gc js native)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/test.mbtx "$@"

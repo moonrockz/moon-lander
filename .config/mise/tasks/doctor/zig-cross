@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Diagnose zig-cross targets without building (args: targets, --json)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 doctor "$@"

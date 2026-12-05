@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Lint YAML files with yamllint"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/lint-yaml.mbtx "$@"

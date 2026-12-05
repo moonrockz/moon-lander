@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Test the js config and hosting adapters on Node and Bun (args: node|bun)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/test-node-adapter.mbtx "$@"

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify the workspace package structure against moon.work"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/validate-packages.mbtx "$@"

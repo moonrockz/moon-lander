@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check the Moonrun driver: a portable embedded wasm module in Wasmtime, no wasm-gc build, and SIGINT and SIGTERM scenarios under Moonrun with the documented policy (Linux and macOS)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-moonrun-host.mbtx "$@"

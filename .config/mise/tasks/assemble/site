@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Add the release trees to the next build in _site/ and write the versioned site (needs gh; CI deploy)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/site.mbtx assemble "$@"

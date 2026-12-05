@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Prove browser assertion and missing-engine failures propagate"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/browser.mbtx test --verify-failures "$@"

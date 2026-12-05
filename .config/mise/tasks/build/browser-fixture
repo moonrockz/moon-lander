@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate the spike FFI and build the browser fixture"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-browser-fixture.mbtx "$@"

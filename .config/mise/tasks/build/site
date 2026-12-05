@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build the docs site into _site/ (args: --main, --tree next|<minor>)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/site.mbtx build "$@"

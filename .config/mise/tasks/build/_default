@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Build all workspace members (args: targets, --release; default: wasm wasm-gc js native)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build.mbtx "$@"

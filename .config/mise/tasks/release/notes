@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Print the CHANGELOG.md section of a version (args: X.Y.Z)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/release.mbtx notes "$@"

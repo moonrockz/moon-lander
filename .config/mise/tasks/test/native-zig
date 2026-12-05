@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Run native tests with zig as the C compiler"
+# zig-cross runs on Linux and macOS only. Run doctor:zig-cross before you change the zig-cross pin, a
+# runtime mode (ZIG_CROSS_RUNTIME) or a cross-build CI step; the pin is checked by scripts/cross-build.mbtx.
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.0 exec host -- moonx scripts/test-native-zig.mbtx "$@"

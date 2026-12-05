@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fail when a target leg of the sigstore tests runs zero tests (args: targets; default: all four)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-sigstore.mbtx "$@"

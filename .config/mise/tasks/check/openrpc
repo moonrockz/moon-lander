@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify OpenRPC focused tests and an isolated source consumer on all four targets"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-openrpc.mbtx "$@"

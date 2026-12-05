@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Generate the production browser Web API adapter"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-browser-adapter.mbtx "$@"

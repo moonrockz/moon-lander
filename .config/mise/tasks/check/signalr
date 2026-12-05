@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the SignalR compatibility suite: the Moon-Lander server and client with ASP.NET Core, the .NET client and @microsoft/signalr (args: --pair <text>, --scenario <id>)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-signalr.mbtx "$@"

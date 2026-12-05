@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Qualify OpenRPC against the frozen corpus with independent Ajv and four targets"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/qualify-openrpc.mbtx "$@"

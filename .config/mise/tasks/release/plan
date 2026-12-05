@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Decide whether a Release workflow run releases (CI)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/release.mbtx plan "$@"

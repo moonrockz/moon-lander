@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Bundle the TypeScript js host adapter with Bun"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-node-adapter.mbtx "$@"

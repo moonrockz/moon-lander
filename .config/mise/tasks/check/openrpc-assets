@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify frozen OpenRPC source digests and deliberate failure status"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-openrpc-assets.mbtx --verify-failures "$@"

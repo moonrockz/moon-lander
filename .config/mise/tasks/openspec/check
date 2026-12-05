@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check the shared OpenSpec workflow"
+set -euo pipefail
+exec mission-control-tools openspec check --bundle "$@"

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="Run all validation checks"
+#MISE depends=["validate:packages", "validate:versions", "validate:publication", "validate:guides"]

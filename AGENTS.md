@@ -91,6 +91,13 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   the service table, holds the host table with the allocator, the log buffer and the atomic wake
   flag, and copies bytes. No MoonBit object crosses to the plugin, and it does no process or file
   work.
+- A worker program of `moonrockz/moon-lander-plugins/worker` uses a C stub
+  (`pkgs/plugins/worker/signal_stub.c`, a `native-stub`) that makes the process ignore SIGINT and
+  SIGTERM, and on Windows the console events Ctrl-C and Ctrl-Break, because core async can select
+  its cancellation signals but cannot ignore a signal. The owner approved it (design ABI-5, WRK-4).
+  `serve` installs it first and then clears the cancellation signals of core async. The stub does
+  no other work. The host side, `moonrockz/moon-lander-plugins/process`, starts and ends workers
+  with core `@process` only.
 - The optional parent-only `moonrockz/moon-lander-moonx` driver uses the frozen,
   namespaced async 0.22.5 subset in `pkgs/moonx/runtime/`. This owner-approved
   compatibility boundary supplies original-signal observation on stock Moonx;

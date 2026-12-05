@@ -1,0 +1,17 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/abi" @plugins_abi,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+}
+
+// A linked plugin in C: the consumer needs the C compiler of MoonBit and no Zig.
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "plugin.c" ],
+)
+
+pkgtype(kind: "executable")

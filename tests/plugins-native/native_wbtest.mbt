@@ -379,7 +379,7 @@ async test "two linked native plugins run in one host as separate services" {
       )
     })
   })
-  assert_success(outcome)
+  assert_eq(outcome.exit_code(), @hosting.ExitCode::success())
   assert_eq(running["heartbeat"].description().name().to_string(), "heartbeat")
   assert_eq(running["audit"].description().name().to_string(), "audit")
 }

@@ -30,8 +30,14 @@ async fn kill(signal : String, pid : Int) -> Unit {
 async fn main {
   let exe = @env.args()[1]
   let posix = @env.args().length() < 3
+  // Core writes no terminator for an empty block on Windows, so give one variable.
+  let extra_env : Map[String, String] = if posix {
+    {}
+  } else {
+    { "SystemRoot": @env.get_env_var("SystemRoot").unwrap_or("") }
+  }
   @async.with_task_group(group => {
-    let worker = () => @process.spawn(group, exe, [], inherit_env=false, stdin=FeedFromParent, stdout=Collect, stderr=Inherit, cancel_handler=@process.hard_cancel(), accepted_exit_code=_ => true)
+    let worker = () => @process.spawn(group, exe, [], extra_env~, inherit_env=false, stdin=FeedFromParent, stdout=Collect, stderr=Inherit, cancel_handler=@process.hard_cancel(), accepted_exit_code=_ => true)
     println("1. calls, signals, closed input")
     let a = worker()
     call(a, 0, b"")

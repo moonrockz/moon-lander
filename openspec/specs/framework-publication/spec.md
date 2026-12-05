@@ -10,7 +10,7 @@ before a release is promoted.
 
 ### Requirement: Publish every framework library
 
-The release SHALL publish the ten framework modules, moonrockz/notebooks,
+The release SHALL publish the eleven framework modules, moonrockz/notebooks,
 moonrockz/openrpc, moonrockz/sigstore and moonrockz/signalr at one shared version.
 Dependencies MUST publish first. Sibling imports MUST use that version without
 local paths.
@@ -18,7 +18,7 @@ local paths.
 #### Scenario: Prepare a release
 
 - **WHEN** GitHub Actions publishes an approved version change
-- **THEN** all fourteen library modules publish in dependency order with exact sibling versions
+- **THEN** all fifteen library modules publish in dependency order with exact sibling versions
 
 #### Scenario: Actors candidate consumer
 
@@ -44,6 +44,11 @@ local paths.
 
 - **WHEN** the candidate archive gate checks `moonrockz/moon-lander-hubs` outside the checkout with isolated caches
 - **THEN** a consumer that hosts one hub builds on native and wasm, and its resolved dependencies hold no Moonx module
+
+#### Scenario: Plugins candidate consumer
+
+- **WHEN** the candidate archive gate checks `moonrockz/moon-lander-plugins` outside the checkout with isolated caches
+- **THEN** its contract consumer builds on wasm, wasm-gc, js and native, its wasm plugin consumer builds on native and js, and its native plugin consumer builds on native with no Zig, without workspace overrides
 
 ### Requirement: Exclude tooling and test modules
 

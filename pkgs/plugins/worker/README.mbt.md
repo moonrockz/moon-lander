@@ -25,6 +25,6 @@ because the host enforces its own limit.
   to standard error, which the host logs.
 - `frame_limit` must be the same as the limit that the host gives to `WorkerPlugin::new`.
 
-The frames are in [the design of the change](https://github.com/moonrockz/moon-lander/blob/main/openspec/changes/add-service-plugins/design.html)
+The frames are in [the design of the change](https://github.com/moonrockz/moon-lander/blob/main/openspec/changes/archive/2026-12-05-add-service-plugins/design.html)
 (WRK-2), and their constants are also in `abi.zig`, so a worker in another language can use
 them.

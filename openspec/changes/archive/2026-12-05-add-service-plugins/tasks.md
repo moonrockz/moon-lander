@@ -59,9 +59,9 @@ Bead: lander-4db.5
 
 Bead: lander-4db.6
 
-- [ ] 6.1 Add the plugin consumers to the candidate and published registry checks; verify the scenario "Plugins candidate consumer" of the `framework-publication` delta with `mise run check:framework-registry`
-- [ ] 6.2 Run one host with a MoonBit, a wasm, a linked native and a worker plugin at the same time; verify the start order, the stop order and the exit code after a SIGTERM
-- [ ] 6.3 Run `mise run format`, `mise run check`, `mise run check:plugins`, `mise run test:native-zig` and `mise exec -- openspec validate --all --strict`; verify that all pass
+- [x] 6.1 Add the plugin consumers to the candidate and published registry checks; verify the scenario "Plugins candidate consumer" of the `framework-publication` delta with `mise run check:framework-registry`
+- [x] 6.2 Run one host with a MoonBit, a wasm, a linked native and a worker plugin at the same time; verify the start order, the stop order and the exit code after a SIGTERM
+- [x] 6.3 Run `mise run format`, `mise run check`, `mise run check:plugins`, `mise run test:native-zig` and `mise exec -- openspec validate --all --strict`; verify that all pass
 
 ## Workflow follow-up
 

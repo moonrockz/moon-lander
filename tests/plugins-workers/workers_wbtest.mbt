@@ -433,3 +433,77 @@ fn builder() -> @hosting.HostBuilder[Unit] raise {
   |> @hosting.files(@config.FileTree::new())
   |> @hosting.error_report((_, _) => ())
 }
+
+///|
+/// The variable with the path of the built mixed host of `plugins-mixed-host`.
+let mixed_host_var : String = "LANDER_PLUGIN_MIXED_HOST"
+
+///|
+extern "C" fn terminate(pid : Int32) -> Int32 = "lander_test_terminate"
+
+///|
+/// The index of the first line at or after `from` that has each of `parts`.
+fn line_index(
+  lines : Array[String],
+  parts : Array[String],
+  from~ : Int32,
+) -> Int32 raise {
+  for index in from..<lines.length() {
+    if parts.all(part => lines[index].contains(part)) {
+      return index
+    }
+  }
+  fail(
+    "no line with \{parts.join(" and ")} after line \{from}:\n\{lines.join("\n")}",
+  )
+}
+
+///|
+async test "one host runs four plugin kinds, stops them in reverse order after SIGTERM and exits with 143" {
+  guard @env.get_env_var(mixed_host_var) is Some(path) else { return }
+  let lines : Array[String] = []
+  let code : Ref[Int32?] = Ref(None)
+  @async.with_timeout(30000, () => {
+    @async.with_task_group(group => {
+      let (reader, writer) = @child.read_from_process()
+      let process = @child.spawn(
+        group,
+        path,
+        [path],
+        stdout=Shared(writer),
+        no_console_window=true,
+        cancel_handler=@child.hard_cancel(),
+        accepted_exit_code=_ => true,
+      )
+      writer.close()
+      while reader.text.read_until("\n") is Some(line) {
+        let line = line.trim_end(chars="\r").to_owned()
+        lines.push(line)
+        if line == "ready" {
+          break
+        }
+      }
+      match terminate(process.pid) {
+        0 => {
+          while reader.text.read_until("\n") is Some(line) {
+            lines.push(line.trim_end(chars="\r").to_owned())
+          }
+          code.val = Some(process.wait())
+        }
+        // Windows has no SIGTERM: the start order is checked, and the group ends the host.
+        1 => process.cancel()
+        sent => fail("sending SIGTERM failed: \{sent}")
+      }
+    })
+  })
+  let mut at = 0
+  for service in ["moonbit", "wasm", "native", "worker"] {
+    at = line_index(lines, [service, "runs the plugin heartbeat"], from=at) + 1
+  }
+  at = line_index(lines, ["ready"], from=at) + 1
+  guard code.val is Some(exit_code) else { return }
+  for service in ["worker", "native", "moonbit"] {
+    at = line_index(lines, [service, "stopped after 0 beats"], from=at) + 1
+  }
+  assert_eq(exit_code, 143, msg=lines.join("\n"))
+}

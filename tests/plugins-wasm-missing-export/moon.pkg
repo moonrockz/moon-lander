@@ -1,0 +1,6 @@
+// A wasm module with no `moonlander_tick` export. The host must refuse it before
+// guest code runs.
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")

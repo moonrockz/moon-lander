@@ -256,11 +256,46 @@ module does not validate. Both engines support it. A return code of 1 or 2 with 
 at its 300 ms deadline with <code>Engine(Interrupted)</code>, and each later call gave <code>Engine(Unusable)</code>. On js, the engine
 reports that it does not enforce the deadline or the budget. The plan does not change.</p>
 
+<p><strong>Implementation (task 3.1, 2026-12-05).</strong> Three details changed during the work:</p>
+<ul>
+  <li><strong>The call limit moves to the connection.</strong> An Extism plugin takes its deadline from the manifest at load,
+  and it has no deadline for one call. So <code>Plugin::connect</code> now gets the call limit, and
+  <code>Transport::call</code> no longer does. The host gives one limit to every call of a plugin, so nothing else changes.
+  The module was not yet published, so no released API changes.</li>
+  <li><strong>Two new transport faults.</strong> <code>TransportFault</code> gets <code>MemoryLimitReached</code> and
+  <code>Denied(function~)</code>, so a memory limit error and a denied host function are typed values that name the cause, as the
+  requirements "Wasm limits" and "No authority by default" ask.</li>
+  <li><strong>The load order.</strong> The transport compiles the module and checks the five exports first. Then
+  <code>Plugin::load</code> links the imports and refuses an unknown import before it instantiates the module. So no guest code runs
+  before a missing export or an unknown import. The instantiation then runs the start function of the module. The memory
+limit, 64 MiB by default, applies to the plugin memory and again to the kernel memory, so a plugin can use at most twice
+the limit.</li>
+  <li><strong>Faults of the first call.</strong> Extism starts the guest runtime (<code>_initialize</code> or the
+  constructors) at the first call, with the deadline and the memory limit. A start-up that passes a limit gives
+  <code>LimitReached</code> or <code>MemoryLimitReached</code>, as a call does. A host function that fails, such as an HTTP
+  handler that refuses a request, gives <code>Trapped</code>.</li>
+</ul>
+
 <h3 id="wasm-2">WASM-2. MoonBit guests use the same service value (Call)</h3>
 <p>A MoonBit plugin is one value with functions for the operations. The <code>guest</code> package reads the Extism input,
 calls that value and writes the output. The author writes five exported wrappers, because only the functions of the
 executable or library package itself can be exports. The package declares the few Extism kernel imports that it
 needs. It does not import <code>moonbitlang/core/async</code>, so the module has no Moonrun import.</p>
+<p><strong>Implementation (tasks 3.2 to 3.4, 2026-12-05).</strong> The pinned moon marks <code>link.wasm.exports</code> as deprecated.
+A guest package is a foreign library (<code>pkgtype(kind: "foreign_library")</code>) and names each export with
+<code>#export_name</code>. The heartbeat module has 49,310 bytes, because it holds the full conformance service with its
+description and log entries. It imports the six kernel functions of the spike and the five Extism log functions, and no WASI or
+Moonrun function. The guest fixtures in <code>tests/</code> build with <code>mise run build:plugin-guests</code>, which embeds
+their release modules as hex text in <code>tests/plugins-wasm/guests.generated.mbt</code>. So the native and js tests read
+no file. The script removes the custom sections first: the name section holds the package path with the module version,
+and the producers section the compiler version, so a release does not make the file stale. <code>mise run
+check:plugin-guests</code> rejects a stale file. It also builds a program that imports the <code>wasm</code> package in a
+temporary workspace outside the repository, and fails unless the native build succeeds and the wasm and wasm-gc builds
+fail and name their backend. The fixtures for a missing export and an unknown import have start code that traps, so a
+load order that runs guest code first fails their tests. <code>mise run validate:guides</code> checks that the example of
+the guest guide is the code of the heartbeat fixture. <code>moon info</code>
+writes interfaces only from the canonical backend of the module (wasm), so the <code>wasm</code> package has no
+<code>pkg.generated.mbti</code>, as other packages that do not support wasm.</p>
 
 <h3 id="abi-1">ABI-1. Zig is the source of the native ABI (Owner, 2026-12-04; details Call)</h3>
 <pre><code class="language-text">pkgs/plugins/abi/               a Zig package, "moonlander_plugin"

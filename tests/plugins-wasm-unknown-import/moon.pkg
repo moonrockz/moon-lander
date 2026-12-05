@@ -1,0 +1,6 @@
+// A wasm module that imports `acme.launch`, a function that no host supplies. The
+// host must refuse it before guest code runs.
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")

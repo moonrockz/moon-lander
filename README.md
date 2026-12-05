@@ -89,6 +89,8 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:signalr-smoke` | Run the stock `@microsoft/signalr` 11.x client in Node.js against the native SignalR hub server and the wasm server under a bind-only Moonrun policy, and the js client in Node.js, Bun and Chromium |
 | `mise run build:websocket-adapter` | Bundle the WebSocket adapter of the js SignalR client into `pkgs/signalr/client/` |
 | `mise run check:websocket-adapter` | Reject a stale WebSocket adapter bundle without rewriting it |
+| `mise run build:plugin-guests` | Build the wasm guest fixtures of the plugin tests and embed their modules in `tests/plugins-wasm/` |
+| `mise run check:plugin-guests` | Reject stale embedded guest modules, and fail when a wasm or wasm-gc program can import the wasm plugin support |
 | `mise run check:sigstore` | Fail when the sigstore root package or one of its internal packages runs zero tests on a target |
 | `mise run bench:sigstore` | Time one Sigstore bundle verification in release mode on all four targets. A manual tool: `check`, CI and the release workflow never run it |
 | `mise run check:logging` | Fail when a portable logging package (root, formatting, rolling, sink settings) or the acceptance suite runs zero tests on a target |
@@ -287,7 +289,8 @@ script. Also update the assessed versions above.
 - `pkgs/plugins/` contains [`moonrockz/moon-lander-plugins`](pkgs/plugins/README.mbt.md),
   the optional framework module for service plugins: one contract for a hosted
   service, its message encoding, a pure session with the call order and the failure
-  rules, plugins in MoonBit code, and `plugin_service` for a host.
+  rules, plugins in MoonBit code and in WebAssembly modules, a guest package for
+  MoonBit modules, and `plugin_service` for a host.
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.0`. It owns the Moon-Lander landing page and content adapters.

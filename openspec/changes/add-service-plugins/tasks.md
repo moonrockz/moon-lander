@@ -29,10 +29,10 @@ Bead: lander-4db.2
 
 Bead: lander-4db.3
 
-- [ ] 3.1 Add the `wasm` package with the Extism transport, the export and import checks, the memory limit, the policies and the WASI sandbox (WASM-1); verify the scenarios of "Wasm plugin module", "No authority by default" and "Wasm limits" on native and js, and "Enforced limit" of "Call limit" on native
-- [ ] 3.2 Add the `guest` package for MoonBit guests (WASM-2); verify the scenario of "Wasm guests written in MoonBit" with a check that reads the import section of the module
-- [ ] 3.3 Run the conformance suite with the MoonBit guest on native and js; verify the scenarios of "Supported hosts", with a failed build for wasm-gc
-- [ ] 3.4 Document wasm plugins: the exports, the default authority, the limits for each host and the MoonBit guest steps; verify that the guide example compiles and that its module passes the conformance suite
+- [x] 3.1 Add the `wasm` package with the Extism transport, the export and import checks, the memory limit, the policies and the WASI sandbox (WASM-1); verify the scenarios of "Wasm plugin module", "No authority by default" and "Wasm limits" on native and js, and "Enforced limit" of "Call limit" on native
+- [x] 3.2 Add the `guest` package for MoonBit guests (WASM-2); verify the scenario of "Wasm guests written in MoonBit" with a check that reads the import section of the module
+- [x] 3.3 Run the conformance suite with the MoonBit guest on native and js; verify the scenarios of "Supported hosts", with a failed build for wasm-gc
+- [x] 3.4 Document wasm plugins: the exports, the default authority, the limits for each host and the MoonBit guest steps; verify that the guide example compiles and that its module passes the conformance suite
 
 ## 4. Native plugin ABI
 

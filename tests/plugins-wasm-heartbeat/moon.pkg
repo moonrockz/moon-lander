@@ -1,0 +1,12 @@
+import {
+  "moonrockz/moon-lander-plugins/guest" @plugins_guest,
+  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+}
+
+// The MoonBit heartbeat of the conformance suite as a wasm plugin (WASM-2).
+// `scripts/build-plugin-guests.mbtx` builds it and embeds the module in
+// `tests/plugins-wasm`.
+
+supported_targets = "wasm"
+
+pkgtype(kind: "foreign_library")

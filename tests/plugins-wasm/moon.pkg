@@ -1,0 +1,24 @@
+import {
+  "moonrockz/moon-lander-config" @config,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonrockz/moon-lander-plugins/wasm" @plugins_wasm,
+  "moonrockz/moon-lander-tests/plugins-conformance" @conformance,
+  "moonrockz/extism",
+  "moonrockz/extism/engine",
+  "moonbitlang/core/async",
+} for "wbtest"
+
+// The wasm plugin scenarios with the guest modules of `guests.generated.mbt`. The
+// Extism engine has native and js backends only.
+
+supported_targets = "native+js"
+
+options(
+  targets: {
+    "limit_native_wbtest.mbt": [ "native" ],
+    "limit_js_wbtest.mbt": [ "js" ],
+  },
+)

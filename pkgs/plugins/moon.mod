@@ -6,6 +6,7 @@ import {
   "moonrockz/moon-lander-core@0.17.0",
   "moonrockz/moon-lander-logging@0.17.0",
   "moonrockz/moon-lander-hosting@0.17.0",
+  "moonrockz/extism@0.3.0",
 }
 
 description = "Hosted services from plugins for the Moon-Lander framework: one contract for each plugin kind"

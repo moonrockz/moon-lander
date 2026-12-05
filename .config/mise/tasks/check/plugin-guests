@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fail when the embedded wasm guest modules of the plugin tests are stale, or when a wasm or wasm-gc program can import the wasm plugin support"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-plugin-guests.mbtx --check "$@"

@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins/hosting
+# Plugins in a host
+
+Package: `moonrockz/moon-lander-plugins/hosting`
 
 A plugin as a service of a Moon-Lander host, on native, js and wasm under Moonrun.
 The contract, the order and the failures are in [the module guide](../README.mbt.md).

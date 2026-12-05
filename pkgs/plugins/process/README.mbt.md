@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins/process
+# Worker plugins
+
+Package: `moonrockz/moon-lander-plugins/process`
 
 A service plugin in its own worker process. The plugin can be of any kind: MoonBit code, a
 wasm module or a linked native library. A crash of the plugin ends only the worker, and the

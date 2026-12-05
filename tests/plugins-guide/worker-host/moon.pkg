@@ -1,0 +1,20 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/console" @hosting_console,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonrockz/moon-lander-plugins/process" @plugins_process,
+  "moonrockz/moon-lander-plugins/worker" @plugins_worker,
+  "moonrockz/moon-lander-tests/plugins-guide/heartbeat",
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+// The worker host of the plugin guides: the heartbeat plugin in a worker process of the
+// same program. `docs/guides/plugins/workers.md` copies this code.
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")

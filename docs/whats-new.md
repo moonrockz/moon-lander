@@ -1,0 +1,58 @@
+---
+title: What's new
+summary: The main changes of each recent Moon-Lander release, with links to their guides.
+order: 1
+---
+# What's new
+
+This page gives the main changes of each recent release. The
+[changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
+number.
+
+## 0.18.0
+
+**Service plugins.** The new module `moonrockz/moon-lander-plugins` runs a hosted service
+from a plugin. The application uses one contract, so it does not depend on how the plugin
+is made.
+
+| Plugin kind | Package | Runs on |
+| --- | --- | --- |
+| MoonBit code in the program | `moonrockz/moon-lander-plugins` | `native`, `js`, and `wasm` under Moonrun |
+| A WebAssembly module, through Extism | `moonrockz/moon-lander-plugins/wasm` | `native` and `js` hosts |
+| A native library in Zig, C or another language with a C ABI, linked into the program | `moonrockz/moon-lander-plugins/abi` | `native` |
+| A plugin of each kind in its own worker process | `moonrockz/moon-lander-plugins/process` | `native` |
+
+A wasm plugin has no file, network or environment access by default. A worker process
+lets the host end a call that does not return, and a crash ends only the worker.
+
+Start with the [plugin guides](guides/plugins/index.md).
+
+## 0.17.0
+
+- The log runtime writes log files on wasm, so a program that `moonrun` or `moonx` runs
+  can write to the console and to log files.
+- On native and wasm, a log file stays usable after a crash or Ctrl+C: the writer takes a
+  lock of the operating system, and the system releases it when the process ends.
+- `moonrockz/moon-lander-actors` adds timers, schedules and a test clock, so a test of a
+  time limit needs no real wait.
+
+See [the actor runtime guide](../pkgs/actors/runtime/README.mbt.md) and
+[Rolling log files](../pkgs/logging/rolling/README.mbt.md).
+
+## 0.16.0
+
+- The `@lander` entry points are complete: `cli`, `Program`, `run_app` and the standard
+  flags. See [Moon-Lander](../pkgs/lander/README.mbt.md).
+- `moonrockz/moon-lander-hosting` uses the upstream `moonbitlang/core/argparse` again.
+- Logging adds category routing, level switches that change at run time, context
+  enrichment and configuration binding. See [Logging](../pkgs/logging/README.mbt.md).
+
+## 0.13.0 to 0.15.0
+
+- SignalR hubs that the stock ASP.NET Core SignalR clients can use, in the libraries
+  `moonrockz/signalr` and `moonrockz/moon-lander-hubs`, and a host driver for wasm under
+  Moonrun (0.13.0).
+- One program can serve a web page and its hub from one origin, with no proxy (0.14.0).
+- JSON frames have a nesting limit of 64 levels by default (0.15.0).
+
+See the [SignalR guides](guides/signalr/index.md).

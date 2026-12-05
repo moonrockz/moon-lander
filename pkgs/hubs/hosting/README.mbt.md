@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-hubs/hosting
+# Hubs in a host
+
+Package: `moonrockz/moon-lander-hubs/hosting`
 
 A SignalR hub server as a service of a Moon-Lander host, on native and on wasm
 under Moonrun. The handlers and the addressing are in

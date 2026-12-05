@@ -1,0 +1,22 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/console" @hosting_console,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins" @plugins,
+  "moonrockz/moon-lander-plugins/abi" @plugins_abi,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+}
+
+// The native host of the plugin guides: the C heartbeat of `heartbeat.c`, linked into the
+// program. `docs/guides/plugins/native.md` copies this code.
+
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+options(
+  "native-stub": [ "heartbeat.c" ],
+)

@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins
+# Plugins
+
+Package: `moonrockz/moon-lander-plugins`
 
 Service plugins for Moon-Lander. A plugin is a hosted service with one fixed
 contract, so the application does not depend on how the plugin is made. This

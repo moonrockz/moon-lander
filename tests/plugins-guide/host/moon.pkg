@@ -1,0 +1,17 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-hosting/console" @hosting_console,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-plugins/hosting" @plugins_hosting,
+  "moonrockz/moon-lander-tests/plugins-guide/heartbeat",
+  "moonbitlang/core/async",
+  "moonbitlang/core/encoding/utf8",
+}
+
+// The quickstart host of the plugin guides: the heartbeat plugin as a service of a console
+// host. `docs/guides/plugins/quickstart.md` copies this code.
+
+supported_targets = "native+js"
+
+pkgtype(kind: "executable")

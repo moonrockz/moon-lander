@@ -74,16 +74,35 @@ The `nav` key of `site/site.json` sets the sidebar groups. Each group has a labe
 and a list of items. An item is a top-level file or directory below `docs/`, for
 example `design/` or `WRITING_FOR_THE_SITE.md`, or a glob such as `guides/*`.
 
+The groups come in this order: Getting started, What's new, Guides, Design, Packages
+and Contribute.
+
 ```json
 "nav": [
-  { "group": "Design", "items": ["design/"] },
-  { "group": "Contribute", "items": ["WRITING_FOR_THE_SITE.md"] }
+  { "group": "Getting started", "items": ["getting-started/"] },
+  { "group": "What's new", "items": ["whats-new.md"] },
+  { "group": "Guides", "items": ["guides/"] }
 ]
 ```
 
 The build fails when an item matches no page, or when a top-level page or directory
 is not in `nav`. When you add a new top-level page, add it to `nav` in the same
 pull request.
+
+`docs/README.md` is the page at `/docs/`. It is not in `nav`. Keep it a short
+overview that links to the first pages to read.
+
+The `chapters` key sets the order of the sub-package pages of a package. A
+sub-package that `chapters` does not list comes after the listed ones, by title.
+
+```json
+"chapters": {
+  "plugins": ["hosting", "wasm", "guest", "abi", "process", "worker"]
+}
+```
+
+When a release adds a feature, add it to `docs/whats-new.md` in the release pull
+request.
 
 ## Links
 

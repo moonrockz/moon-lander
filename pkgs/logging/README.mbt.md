@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-logging
+# Logging
+
+Package: `moonrockz/moon-lander-logging`
 
 Structured logging for the Moon-Lander framework, in the style of .NET
 `Microsoft.Extensions.Logging` and Serilog. Library code writes events through one

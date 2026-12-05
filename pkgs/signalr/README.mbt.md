@@ -1,4 +1,6 @@
-# moonrockz/signalr
+# SignalR
+
+Package: `moonrockz/signalr`
 
 Wire compatibility with the ASP.NET Core SignalR hub protocol for MoonBit. A
 MoonBit program can talk to SignalR clients and servers in .NET, browsers, Node.js

@@ -1,4 +1,6 @@
-# moonrockz/moon-lander-plugins/guest
+# Wasm guests
+
+Package: `moonrockz/moon-lander-plugins/guest`
 
 A MoonBit `Service` as a wasm plugin. The same service value runs as a MoonBit plugin in
 a host, and as a module in [the wasm package](../wasm/README.mbt.md) of another host.

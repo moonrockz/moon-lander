@@ -1,6 +1,6 @@
 name = "moonrockz/moon-lander-moonx"
 
-version = "0.18.0"
+version = "0.19.0"
 
 description = "Optional isolated Moonx process launcher and private Node payload lifetime"
 

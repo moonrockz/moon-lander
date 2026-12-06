@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.19.0 - 2026-12-06
+
+All sixteen libraries share this minor version. This release publishes the new module
+`moonrockz/moon-lander-runtime` for the first time. It gives one async contract on four
+targets: `moonbitlang/core/async` stays the engine on native, js and wasm, and a new
+scheduler kernel in MoonBit is the engine on wasm-gc. The async mediator and the actor
+runtime use it, so both now wait and run concurrent work on wasm-gc. The API changes only
+add to 0.18.0.
+
+### Added
+
+- `moonrockz/moon-lander-runtime`: the async contract of the framework. It has task groups
+  and tasks, `pause`, `sleep`, `now`, time limits, cancellation, `Mutex`, `Cond`,
+  `Semaphore` and `Queue`. On native, js and wasm these are the types and functions of
+  `moonbitlang/core/async` (#181).
+- `moonrockz/moon-lander-runtime/kernel`: a scheduler with a ready queue, timers and
+  wake-ups. The driver gives the time, and a step has a checked budget. It runs on all four
+  targets without an event loop (#181).
+- `moonrockz/moon-lander-runtime/driver`: three drivers for wasm-gc. A virtual-time driver
+  for tests, a blocking driver for a program, and a host pump for a host that owns the
+  loop, such as a browser page (#181).
+- `moonrockz/moon-lander-mediator/async`: `timeout`, `topic`, `Topic::publish` and
+  `Topic::publish_concurrent` build on wasm-gc. Under a driver, handlers overlap and the
+  timeout middleware ends a slow step (#181).
+- `moonrockz/moon-lander-actors/runtime`: builds and tests on wasm-gc under a driver of the
+  runtime module (#181).
+
+### Changed
+
+- `moonrockz/moon-lander-mediator` and `moonrockz/moon-lander-actors` import
+  `moonrockz/moon-lander-runtime`. On native, js and wasm their public types do not
+  change (#181).
+- On wasm-gc with no driver, as in `hosting.run_embedded`, work that does not wait ends,
+  and a wait is the typed suspension failure of the embedded host. The program no longer
+  stops (#181).
+
 ## 0.18.0 - 2026-12-05
 
 All fifteen libraries share this minor version. This release publishes the new optional

@@ -1,9 +1,25 @@
 ///|
-/// One timer of the heap: its due time, its start order and its wake-up.
+/// One timer of the heap: its due time, its start order, its wake-up and
+/// whether a cancellation made it dead.
 priv struct TimerEntry {
   due : Int64
   seq : Int32
   wake : () -> Unit
+  mut dead : Bool
+}
+
+///|
+/// The handle of a timer. `cancel` makes the kernel drop the wake-up: the
+/// timer does not wake its task and does not hold a run open.
+struct Timer {
+  entry : TimerEntry
+}
+
+///|
+/// Drop the wake-up of this timer. After the call, the timer cannot make a
+/// task ready and does not appear in the report of a run step.
+pub fn Timer::cancel(self : Timer) -> Unit {
+  self.entry.dead = true
 }
 
 ///|
@@ -53,7 +69,8 @@ pub fn Scheduler::reset(self : Scheduler) -> Unit {
 
 ///|
 /// Add `work` as a task. It starts in a later run step, after the tasks that
-/// are ready before it.
+/// are ready before it. `work` must capture the cancellation signal itself
+/// when an engine can send one to the task.
 pub fn Scheduler::spawn(
   self : Scheduler,
   work : async () -> Unit noraise,
@@ -74,17 +91,30 @@ pub async fn Scheduler::pause(self : Scheduler) -> Unit noraise {
 }
 
 ///|
+/// Add a timer that calls `wake` when the supplied time of a run step is at
+/// or after the due time, `millis` after the current time of the kernel. The
+/// result is a handle: `cancel` drops the wake-up.
+pub fn Scheduler::wake_after(
+  self : Scheduler,
+  millis : Int64,
+  wake : () -> Unit,
+) -> Timer {
+  self.seq += 1
+  let entry : TimerEntry = {
+    due: self.now + millis,
+    seq: self.seq,
+    wake,
+    dead: false,
+  }
+  self.push_timer(entry)
+  { entry, }
+}
+
+///|
 /// Wait until the supplied time of a run step is at or after the due time,
 /// `millis` after the current time of the kernel.
 pub async fn Scheduler::sleep(self : Scheduler, millis : Int64) -> Unit noraise {
-  suspend_with(wake_up => {
-    self.seq += 1
-    self.push_timer({
-      due: self.now + millis,
-      seq: self.seq,
-      wake: () => wake_up(()),
-    })
-  })
+  suspend_with(wake_up => ignore(self.wake_after(millis, () => wake_up(()))))
 }
 
 ///|
@@ -123,6 +153,15 @@ pub fn Scheduler::live(self : Scheduler) -> Int32 {
 /// whether a wait starts inside or outside a task.
 pub fn Scheduler::is_running(self : Scheduler) -> Bool {
   self.running
+}
+
+///|
+/// Remove dead timers from the top of the heap, so the report of a run step
+/// never names a cancelled timer.
+fn Scheduler::prune_timers(self : Scheduler) -> Unit {
+  while self.timers.length() > 0 && self.timers[0].dead {
+    ignore(self.pop_timer())
+  }
 }
 
 ///|
@@ -192,7 +231,10 @@ pub fn Scheduler::step(
     self.now = now.to_millis()
   }
   while self.timers.length() > 0 && self.timers[0].due <= self.now {
-    self.ready.push_back(self.pop_timer().wake)
+    let entry = self.pop_timer()
+    if !entry.dead {
+      self.ready.push_back(entry.wake)
+    }
   }
   let mut continued = 0
   while continued < budget.to_int() {
@@ -202,6 +244,7 @@ pub fn Scheduler::step(
     self.running = false
     continued += 1
   }
+  self.prune_timers()
   if !self.ready.is_empty() {
     Ready
   } else if self.timers.length() > 0 {

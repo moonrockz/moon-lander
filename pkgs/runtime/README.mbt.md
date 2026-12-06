@@ -33,19 +33,23 @@ On each target the record is `a1`, `b1`, `a2`, `b2`.
 | `moonrockz/moon-lander-runtime/kernel` | wasm, wasm-gc, js, native | The scheduler kernel |
 | `moonrockz/moon-lander-runtime/driver` | wasm-gc | The drivers |
 
-## The operations that exist
-
-The contract gives these operations now:
+## The contract
 
 | Area | Names |
 | --- | --- |
-| Tasks | `with_task_group`; `TaskGroup` with `spawn_bg` |
+| Task groups | `with_task_group`; `TaskGroup` with `spawn`, `spawn_bg`, the no-wait and allow-failure options, `add_defer` and `return_immediately` |
+| Tasks | `Task` with `wait`, `try_wait` and `cancel`; `WaitedTaskAlreadyCancelled` |
 | Yield and time | `pause`, `sleep`, `now` |
+| Cancellation | `is_being_cancelled`, `protect_from_cancel`, `handle_cancellation` |
+| Time limits | `with_timeout`, `with_timeout_opt`, `TimeoutError` |
+| Coordination | `Mutex`, `Cond`, `Semaphore`; `Queue` with its `Kind` and `QueueAlreadyClosed` |
 
-The other operations of the contract (`spawn`, `Task`, cancellation, time
-limits, `Mutex`, `Cond`, `Semaphore` and `Queue`) arrive with the later task
-groups of the OpenSpec change `add-runtime-scheduler`. Do not release the
-module before the contract is complete.
+The core engine is the reference. When the two engines differ, the behavior
+of `moonbitlang/core/async` is the correct one: a conformance scenario in
+`tests/runtime-conformance` must pass on the core harness first, and the
+kernel engine changes to match. The remaining drivers arrive with the later
+task groups of the OpenSpec change `add-runtime-scheduler`. Do not release
+the module before the change is complete.
 
 ## Engines and drivers
 

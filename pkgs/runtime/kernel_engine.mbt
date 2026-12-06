@@ -8,68 +8,117 @@
 let scheduler : @kernel.Scheduler = @kernel.Scheduler::new()
 
 ///|
-/// A group of tasks. `with_task_group` makes one and ends after its tasks.
-struct TaskGroup {
-  mut pending : Int32
-  mut waiter : (() -> Unit)?
-  mut failure : Error?
+/// The cancellation state of one task of the engine.
+priv struct TaskState {
+  mut cancelled : Bool
+  mut protection : Int32
+  mut cancel_wait : (() -> Unit)?
 }
 
 ///|
-/// Start `work` as a background task of the group.
-pub fn TaskGroup::spawn_bg(
-  self : TaskGroup,
-  work : async () -> Unit,
-  no_wait~ : Bool = false,
-  allow_failure~ : Bool = false,
-) -> Unit {
-  // The no-wait option gets its behavior with the full contract (task group
-  // 3 of add-runtime-scheduler). Until then the group waits for the task.
-  ignore(no_wait)
-  self.pending += 1
-  scheduler.spawn(() => {
-    work() catch {
-      error =>
-        if !allow_failure && self.failure is None {
-          self.failure = Some(error)
+fn TaskState::new() -> TaskState {
+  { cancelled: false, protection: 0, cancel_wait: None, }
+}
+
+///|
+/// The task that a run step runs at this moment. Each wait of the engine
+/// restores it when the task continues.
+let current_task : Ref[TaskState?] = Ref(None)
+
+///|
+/// The state of the task that runs now, or `None` outside a task.
+fn active_task() -> TaskState? {
+  if scheduler.is_running() {
+    current_task.val
+  } else {
+    None
+  }
+}
+
+///|
+/// Deliver a cancellation to `task`: set its mark and, when the task waits
+/// without protection, end that wait.
+fn TaskState::deliver_cancel(self : TaskState) -> Unit {
+  self.cancelled = true
+  if self.protection == 0 && self.cancel_wait is Some(fire) {
+    self.cancel_wait = None
+    fire()
+  }
+}
+
+///|
+/// How one wait of the engine ends.
+priv enum WaitOutcome[T] {
+  Got(T)
+  CancelledWait
+}
+
+///|
+/// The one wait function of the engine (design add-runtime-scheduler, ENG-2).
+/// `poll` tries to end the wait at once. `register` stores the wake-up and
+/// gives back an abandon step that detaches the wait. The function delivers a
+/// cancellation to the task at the wait, honors a protection step, and applies
+/// EMB-1 to a wait that starts outside a task.
+async fn[T] engine_wait(
+  poll : () -> T?,
+  register : ((T) -> Unit) -> () -> Unit,
+) -> T {
+  if poll() is Some(value) {
+    return value
+  }
+  let task = active_task()
+  match task {
+    Some(state) =>
+      if state.cancelled && state.protection == 0 {
+        @kernel.cancel_signal()
+      }
+    None =>
+      // EMB-1: outside a task, first run the ready tasks with no clock
+      // change. When the wait can then end, it ends.
+      if !scheduler.is_running() {
+        scheduler.drain()
+        if poll() is Some(value) {
+          return value
         }
+      }
+  }
+  let outcome : WaitOutcome[T] = scheduler.suspend(wake => {
+    let abandon = register(value => wake(Got(value)))
+    if task is Some(state) && state.protection == 0 {
+      state.cancel_wait = Some(() => {
+        abandon()
+        wake(CancelledWait)
+      })
     }
-    self.pending -= 1
-    if self.pending == 0 && self.waiter is Some(wake) {
-      self.waiter = None
-      wake()
-    }
+  })
+  current_task.val = task
+  if task is Some(state) {
+    state.cancel_wait = None
+  }
+  match outcome {
+    Got(value) => value
+    CancelledWait => @kernel.cancel_signal()
+  }
+}
+
+///|
+/// Yield: the task continues after each task that is ready now. A
+/// cancellation arrives at this wait.
+pub async fn pause() -> Unit {
+  engine_wait(() => None, wake => {
+    wake(())
+    () => ()
   })
 }
 
 ///|
-/// Run `body` with a new task group and end after each task of the group.
-pub async fn with_task_group(body : async (TaskGroup) -> Unit) -> Unit {
-  let group : TaskGroup = { pending: 0, waiter: None, failure: None, }
-  body(group)
-  // A wait that starts outside a task first runs the ready tasks, with no
-  // clock change: work that does not wait needs no driver (EMB-1).
-  if group.pending > 0 && !scheduler.is_running() {
-    scheduler.drain()
-  }
-  if group.pending > 0 {
-    scheduler.suspend(wake => group.waiter = Some(() => wake(())))
-  }
-  if group.failure is Some(error) {
-    raise error
-  }
-}
-
-///|
-/// Yield: the task continues after each task that is ready now.
-pub async fn pause() -> Unit noraise {
-  scheduler.pause()
-}
-
-///|
-/// Wait `millis` milliseconds on the clock of the engine.
-pub async fn sleep(millis : Int32) -> Unit noraise {
-  scheduler.sleep(millis.to_int64())
+/// Wait `millis` milliseconds on the clock of the engine. A cancellation
+/// arrives at this wait and drops the timer.
+pub async fn sleep(millis : Int32) -> Unit {
+  engine_wait(() => None, wake => {
+    let timer = scheduler.wake_after(millis.to_int64(), () => wake(()))
+    () => timer.cancel()
+  })
 }
 
 ///|
@@ -80,10 +129,45 @@ pub fn now() -> Int64 {
 }
 
 ///|
+/// Whether the current task got a cancellation. Outside a task the result is
+/// false.
+pub fn is_being_cancelled() -> Bool {
+  active_task() is Some(state) && state.cancelled
+}
+
+///|
+/// Run `step` to its end: a cancellation does not interrupt its waits. The
+/// cancellation continues at the next wait after the step.
+pub async fn[X] protect_from_cancel(step : async () -> X) -> X nocancel {
+  // The protection mark stops every delivery of the signal inside the step,
+  // so the handler of this capture never runs.
+  @kernel.capture_cancel(handler=() => panic(), () => {
+    match active_task() {
+      None => step()
+      Some(state) => {
+        state.protection += 1
+        defer {
+          state.protection -= 1
+        }
+        step()
+      }
+    }
+  })
+}
+
+///|
+/// Run `step` and give its value, or `None` when a cancellation ends the
+/// step. The cancellation mark of the task stays set.
+pub async fn[X] handle_cancellation(step : async () -> X) -> X? {
+  @kernel.capture_cancel(() => Some(step()), handler=() => None)
+}
+
+///|
 /// Remove every task and timer of the engine. A driver calls it at the start
 /// of a run, so tasks that a failed run left cannot change the run.
 pub fn engine_reset() -> Unit {
   scheduler.reset()
+  current_task.val = None
 }
 
 ///|

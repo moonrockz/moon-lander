@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-tests/runtime-probe"
+
+// Values
+pub async fn cancellation_probe() -> Array[String]
+
+pub async fn coordination_probe() -> Array[String]
+
+pub async fn end_probe() -> Unit
+
+pub async fn tasks_probe() -> Array[String]
+
+pub async fn time_probe() -> Array[String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

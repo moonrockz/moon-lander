@@ -3,23 +3,56 @@ package "moonrockz/moon-lander-runtime"
 
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/async/cond_var",
+  "moonbitlang/core/async/semaphore",
 }
 
 // Values
+pub async fn[X] handle_cancellation(async () -> X) -> X?
+
+pub fn is_being_cancelled() -> Bool
+
 pub fn now() -> Int64
 
 pub async fn pause() -> Unit noraise
+
+pub async fn[X] protect_from_cancel(async () -> X) -> X nocancel
 
 pub async fn sleep(Int32) -> Unit noraise
 
 #callsite(autofill(loc))
 pub async fn with_task_group(async (@async.TaskGroup) -> Unit, loc~ : SourceLoc) -> Unit
 
+#callsite(autofill(loc))
+pub async fn[X] with_timeout(Int32, async () -> X, error? : Error, loc~ : SourceLoc) -> X
+
+#callsite(autofill(loc))
+pub async fn[X] with_timeout_opt(Int32, async () -> X, loc~ : SourceLoc) -> X?
+
 // Errors
 
 // Types and methods
 
 // Type aliases
+pub using @cond_var {type Cond}
+
+pub using @aqueue {type Kind}
+
+pub using @async {type Mutex}
+
+pub using @aqueue {type Queue}
+
+pub using @aqueue {type QueueAlreadyClosed}
+
+pub using @semaphore {type Semaphore}
+
+pub using @async {type Task}
+
 pub using @async {type TaskGroup}
+
+pub using @async {type TimeoutError}
+
+pub using @async {type WaitedTaskAlreadyCancelled}
 
 // Traits

@@ -6,6 +6,9 @@ import {
 }
 
 // Values
+pub async fn[X] cancel_signal() -> X noraise
+
+pub async fn[X] capture_cancel(async () -> X, handler~ : async () -> X nocancel) -> X nocancel
 
 // Errors
 #derive(@debug.Debug)
@@ -39,6 +42,7 @@ pub async fn Scheduler::sleep(Self, Int64) -> Unit noraise
 pub fn Scheduler::spawn(Self, async () -> Unit noraise) -> Unit
 pub fn Scheduler::step(Self, Instant, StepBudget) -> Next
 pub async fn[T] Scheduler::suspend(Self, ((T) -> Unit) -> Unit) -> T noraise
+pub fn Scheduler::wake_after(Self, Int64, () -> Unit) -> Timer
 
 type StepBudget
 pub fn StepBudget::from_int(Int32) -> Self raise StepBudgetError
@@ -49,6 +53,9 @@ pub fn StepBudget::to_int(Self) -> Int32
 pub(all) enum StepBudgetRule {
   Positive
 }
+
+type Timer
+pub fn Timer::cancel(Self) -> Unit
 
 // Type aliases
 

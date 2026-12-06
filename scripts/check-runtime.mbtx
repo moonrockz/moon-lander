@@ -36,12 +36,24 @@ let paths : Array[(String, Array[String])] = [
 ]
 
 ///|
-/// The `(path, target)` legs to run for `targets`, target by target, in path order. A path runs
-/// only on the targets in its list.
-fn legs(targets : Array[String]) -> Array[(String, String)] {
+/// The probe packages that `moon check --deny-warn` must accept, each with the targets that it
+/// supports (task add-runtime-scheduler 3.5). The first uses each contract name with no target
+/// condition; the second gives a core async queue to a function that takes the contract queue.
+let probe_paths : Array[(String, Array[String])] = [
+  ("tests/runtime-probe", all_targets),
+  ("tests/runtime-probe/native", ["native"]),
+]
+
+///|
+/// The `(path, target)` pairs of `table` for `targets`, target by target, in path order. A path
+/// runs only on the targets in its list.
+fn pairs(
+  table : Array[(String, Array[String])],
+  targets : Array[String],
+) -> Array[(String, String)] {
   let result = []
   for target in targets {
-    for entry in paths {
+    for entry in table {
       let (path, supported) = entry
       if supported.contains(target) {
         result.push((path, target))
@@ -49,6 +61,19 @@ fn legs(targets : Array[String]) -> Array[(String, String)] {
     }
   }
   result
+}
+
+///|
+/// The `(path, target)` test legs to run for `targets`.
+fn legs(targets : Array[String]) -> Array[(String, String)] {
+  pairs(paths, targets)
+}
+
+///|
+/// Whether a `moon build --dry-run` plan names a package of core async. The bundle path
+/// `/bundle/async/` appears in each import of `moonbitlang/core/async` and its subpackages.
+fn names_core_async(plan : String) -> Bool {
+  plan.contains("/bundle/async/")
 }
 
 ///|
@@ -104,6 +129,55 @@ async fn main {
       }
     }
   }
+  for probe in pairs(probe_paths, targets) {
+    let (path, target) = probe
+    let (code, out, err) = @process.collect_output("moon", [
+      "check", "--deny-warn", "--target", target, path,
+    ])
+    guard code == 0 else {
+      println(out.text() + err.text())
+      println("❌ The contract probe failed: \{path} on \{target}")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    println("✅ \{path} on \{target}: the contract names compile")
+  }
+  if targets.contains("wasm-gc") {
+    // The wasm-gc build of the root package must hold no package of core
+    // async; the native plan must name one, or the probe reads nothing.
+    let mut gc_plan = ""
+    let mut native_plan = ""
+    for pair in [("wasm-gc", false), ("native", true)] {
+      let (target, _) = pair
+      let (code, out, err) = @process.collect_output("moon", [
+        "build", "pkgs/runtime", "--dry-run", "--target", target,
+      ])
+      guard code == 0 else {
+        println(out.text() + err.text())
+        println("❌ The build plan of pkgs/runtime on \{target} failed")
+        @env.exit(if code > 0 { code } else { 1 })
+      }
+      if target == "wasm-gc" {
+        gc_plan = out.text() + err.text()
+      } else {
+        native_plan = out.text() + err.text()
+      }
+    }
+    guard names_core_async(native_plan) else {
+      println(
+        "❌ The native build plan does not name core async: the probe reads nothing",
+      )
+      @env.exit(1)
+    }
+    guard !names_core_async(gc_plan) else {
+      println(
+        "❌ The wasm-gc build of pkgs/runtime holds a package of core async",
+      )
+      @env.exit(1)
+    }
+    println(
+      "✅ pkgs/runtime on wasm-gc: the build holds no core async package",
+    )
+  }
 }
 
 ///|
@@ -117,6 +191,33 @@ test "legs give the kernel and conformance paths on four targets" {
     ("pkgs/runtime/kernel", "wasm-gc"),
     ("tests/runtime-conformance", "wasm-gc"),
   ])
+}
+
+///|
+test "pairs give the probe paths only on their targets" {
+  let all = pairs(probe_paths, all_targets)
+  for target in all_targets {
+    assert_true(all.contains(("tests/runtime-probe", target)))
+  }
+  assert_true(all.contains(("tests/runtime-probe/native", "native")))
+  assert_eq(pairs(probe_paths, ["wasm-gc"]), [
+    ("tests/runtime-probe", "wasm-gc"),
+  ])
+}
+
+///|
+test "names_core_async finds the bundle path of core async" {
+  assert_true(
+    names_core_async(
+      "-i '$MOON_TOOLCHAIN_ROOT/lib/core/_build/native/release/bundle/async/async.mi:aio'",
+    ),
+  )
+  assert_true(names_core_async("-i '.../bundle/async/aqueue/aqueue.mi:aqueue'"))
+  assert_false(
+    names_core_async(
+      "-i '$MOON_TOOLCHAIN_ROOT/lib/core/_build/wasm-gc/release/bundle/deque/deque.mi:deque'",
+    ),
+  )
 }
 
 ///|
@@ -151,6 +252,7 @@ async test "a leg that runs zero tests fails the check" {
   for
     path in [
       "pkgs", "pkgs/runtime", "pkgs/runtime/kernel", "tests", "tests/runtime-conformance",
+      "tests/runtime-probe",
     ] {
     @fs.mkdir("\{dir}/\{path}")
   }
@@ -160,6 +262,11 @@ async test "a leg that runs zero tests fails the check" {
     "///|\ntest \"one\" {\n  assert_eq(1, 1)\n}\n",
   )
   @fs.write_file("\{dir}/tests/runtime-conformance/moon.pkg", "")
+  @fs.write_file("\{dir}/tests/runtime-probe/moon.pkg", "")
+  @fs.write_file(
+    "\{dir}/tests/runtime-probe/probe.mbt",
+    "///|\npub fn probe() -> Int32 {\n  1\n}\n",
+  )
   let (code, out, err) = @process.collect_output(
     "moonx",
     [script, "wasm"],

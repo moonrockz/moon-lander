@@ -246,3 +246,32 @@ test "a long wait takes no real time" {
   let end = s.run_virtual()
   assert_eq(end.to_millis(), 3_600_000L)
 }
+
+///|
+test "a cancelled timer does not wake" {
+  let s = @kernel.Scheduler::new()
+  let log : Array[String] = []
+  let timer = s.wake_after(10L, () => log.push("woke"))
+  timer.cancel()
+  guard s.step(at(0), budget(100)) is Idle(waiting=0) else {
+    fail("expected idle")
+  }
+  assert_eq(log, [])
+}
+
+///|
+test "a cancelled timer leaves the report to the next timer" {
+  let s = @kernel.Scheduler::new()
+  let log : Array[String] = []
+  let first = s.wake_after(10L, () => log.push("first"))
+  ignore(s.wake_after(20L, () => log.push("second")))
+  first.cancel()
+  guard s.step(at(0), budget(100)) is WaitUntil(due) else {
+    fail("expected a wait")
+  }
+  assert_eq(due.to_millis(), 20L)
+  guard s.step(due, budget(100)) is Idle(waiting=0) else {
+    fail("expected idle")
+  }
+  assert_eq(log, ["second"])
+}

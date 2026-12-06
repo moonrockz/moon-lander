@@ -32,12 +32,12 @@ Bead: lander-lx3.2 (epic lander-lx3).
 
 Bead: lander-lx3.3 (epic lander-lx3).
 
-- [ ] 3.1 Add the conformance scenarios of "A task group ends after its tasks", and make them pass on the core harness first. Then add `spawn`, `Task`, the no-wait and allow-failure options, `add_defer` and `return_immediately` to the kernel engine. Verify that the scenarios pass on the four legs.
-- [ ] 3.2 Add the scenarios of "Cancellation arrives at a wait", and then the single wait function of the engine with cancellation, `is_being_cancelled`, `protect_from_cancel`, `handle_cancellation` and `WaitedTaskAlreadyCancelled`. Verify that the scenarios pass on the four legs.
-- [ ] 3.3 Add the scenarios of "Time limits follow the clock of the engine", and then `with_timeout` and `with_timeout_opt`. Verify that the scenarios pass on the four legs.
-- [ ] 3.4 Add the scenarios of "Coordination values wake waiters in order", and then `Mutex`, `Cond`, `Semaphore`, and `Queue` with its `Kind` and `QueueAlreadyClosed`. Verify that the scenarios pass on the four legs.
-- [ ] 3.5 Add three probes to `scripts/check-runtime.mbtx`: a scratch package that uses each contract name with no target condition and passes `moon check --deny-warn` on each target; a native package that gives a core queue to a function that takes the contract queue; and a check that the wasm-gc build of the root package holds no package of `moonbitlang/core/async`. Verify with `mise run test:scripts` and `mise run check:runtime`.
-- [ ] 3.6 Put the contract table in the README, with the rule that the core engine is the reference. Verify with `mise run lint` that the interface files are committed, and with `mise run check`.
+- [x] 3.1 Add the conformance scenarios of "A task group ends after its tasks", and make them pass on the core harness first. Then add `spawn`, `Task`, the no-wait and allow-failure options, `add_defer` and `return_immediately` to the kernel engine. Verify that the scenarios pass on the four legs.
+- [x] 3.2 Add the scenarios of "Cancellation arrives at a wait", and then the single wait function of the engine with cancellation, `is_being_cancelled`, `protect_from_cancel`, `handle_cancellation` and `WaitedTaskAlreadyCancelled`. Verify that the scenarios pass on the four legs.
+- [x] 3.3 Add the scenarios of "Time limits follow the clock of the engine", and then `with_timeout` and `with_timeout_opt`. Verify that the scenarios pass on the four legs.
+- [x] 3.4 Add the scenarios of "Coordination values wake waiters in order", and then `Mutex`, `Cond`, `Semaphore`, and `Queue` with its `Kind` and `QueueAlreadyClosed`. Verify that the scenarios pass on the four legs.
+- [x] 3.5 Add three probes to `scripts/check-runtime.mbtx`: a scratch package that uses each contract name with no target condition and passes `moon check --deny-warn` on each target; a native package that gives a core queue to a function that takes the contract queue; and a check that the wasm-gc build of the root package holds no package of `moonbitlang/core/async`. Verify with `mise run test:scripts` and `mise run check:runtime`.
+- [x] 3.6 Put the contract table in the README, with the rule that the core engine is the reference. Verify with `mise run lint` that the interface files are committed, and with `mise run check`.
 
 ## 4. The drivers and the run with no driver on wasm-gc
 

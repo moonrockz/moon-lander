@@ -7,6 +7,7 @@
 #cfg(any(target="native", target="js", target="wasm"))
 import {
   "moonbitlang/core/async" @aio,
+  "moonbitlang/core/async/aqueue",
 }
 
 #cfg(target="wasm-gc")
@@ -18,5 +19,8 @@ options(
   targets: {
     "core_engine.mbt": [ "native", "js", "wasm" ],
     "kernel_engine.mbt": [ "wasm-gc" ],
+    "group_engine.mbt": [ "wasm-gc" ],
+    "time_engine.mbt": [ "wasm-gc" ],
+    "sync_engine.mbt": [ "wasm-gc" ],
   },
 )

@@ -19,10 +19,10 @@ pulse/
 ```shell
 moon new pulse --user acme
 cd pulse
-moon add moonrockz/moon-lander-core@0.18.0
-moon add moonrockz/moon-lander-hosting@0.18.0
-moon add moonrockz/moon-lander-logging@0.18.0
-moon add moonrockz/moon-lander-plugins@0.18.0
+moon add moonrockz/moon-lander-core@0.19.0
+moon add moonrockz/moon-lander-hosting@0.19.0
+moon add moonrockz/moon-lander-logging@0.19.0
+moon add moonrockz/moon-lander-plugins@0.19.0
 mkdir heartbeat host
 ```
 

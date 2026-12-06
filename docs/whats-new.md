@@ -9,6 +9,25 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.19.0
+
+**One async runtime on four targets.** The new module `moonrockz/moon-lander-runtime`
+gives the task, time, cancellation and coordination operations of the framework with one
+set of names. On `native`, `js` and `wasm` they are `moonbitlang/core/async`. On `wasm-gc`
+a scheduler kernel in MoonBit runs them.
+
+| Driver on wasm-gc | Use |
+| --- | --- |
+| Virtual time | A sync test. A long wait takes no real time |
+| Blocking | A program under Moonrun or a command-line tool |
+| Host pump | A browser page or another host that owns the loop |
+
+The async mediator and the actor runtime use the runtime, so topics, time limits and
+actors now wait on `wasm-gc`. With no driver, as in `hosting.run_embedded`, a wait is the
+typed suspension failure of the embedded host.
+
+Start with the [runtime guide](guides/runtime/index.md).
+
 ## 0.18.0
 
 **Service plugins.** The new module `moonrockz/moon-lander-plugins` runs a hosted service

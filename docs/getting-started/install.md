@@ -33,8 +33,8 @@ The umbrella module `moonrockz/moon-lander` has the host, configuration and logg
 with good defaults. Most programs start with it:
 
 ```shell
-moon add moonrockz/moon-lander@0.18.0
-moon add moonrockz/moon-lander-config@0.18.0
+moon add moonrockz/moon-lander@0.19.0
+moon add moonrockz/moon-lander-config@0.19.0
 ```
 
 Add `moonrockz/moon-lander-config` too when your code reads configuration values, as
@@ -54,7 +54,7 @@ Add the optional modules when you need them:
 For example:
 
 ```shell
-moon add moonrockz/moon-lander-plugins@0.18.0
+moon add moonrockz/moon-lander-plugins@0.19.0
 ```
 
 ## Import the packages

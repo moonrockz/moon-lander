@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock rounding: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Allow 1 ms of rounding for a sleep on a real host clock: design</h1>
+<p class="meta">OpenSpec change fix-runtime-clock-rounding | 2026-12-06 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> and <a href="specs/async-runtime/spec.md">the requirement</a>. The Release run of 0.19.0 failed in <code>check:runtime</code>: on js, the core harness measured less than 20 ms after <code>sleep(20)</code>. The two engines use these clocks:</p>
+<table>
+<thead><tr><th>Engine</th><th>Timer</th><th>Clock of <code>now</code></th></tr></thead>
+<tbody>
+<tr><td>Core on js</td><td><code>setTimeout</code></td><td>The host clock in whole milliseconds</td></tr>
+<tr><td>Core on native and wasm</td><td>The event loop of core</td><td>The same clock as the timer</td></tr>
+<tr><td>Kernel on wasm-gc</td><td>The timers of the kernel</td><td>The clock of the driver: virtual, or real for the blocking driver and the host pump</td></tr>
+</tbody>
+</table>
+<p>Node.js keeps its timers on a separate loop clock. Measured on the host clock, a timer can run up to 1 ms early.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> a spec that the engines meet, and a conformance test that does not fail by chance.</p>
+<p><strong>Non-goals:</strong> a change of the timers of core, or a sleep wrapper in the contract.</p>
+
+<h2 id="decisions">Decisions</h2>
+<h3>CLK-1: Allow 1 ms on a real host clock (call)</h3>
+<p>The requirement allows a sleep on a real host clock to end at most 1 ms early. A virtual clock stays exact, because the kernel moves it to the time of the next timer.</p>
+<p>Alternative: wrap <code>sleep</code> on js and sleep again for the rest. It changes a re-export into a new function, and time limits would still use the timers of core. Rejected.</p>
+<h3>CLK-2: The scenario takes the rounding (call)</h3>
+<p><code>clock_sleep</code> takes the allowed rounding in milliseconds. The core harness gives 1. The kernel harness runs under the virtual driver and gives 0, so the exact rule stays tested.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<ul>
+<li>A caller that needs a full 20 ms on js must not depend on a single sleep. This was already true of core.</li>
+</ul>
+
+<h2 id="migration">Migration plan</h2>
+<p>None. No public API changes.</p>
+</main>
+</body>
+</html>

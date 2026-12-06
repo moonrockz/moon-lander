@@ -82,7 +82,10 @@ test "time limits follow the clock of the engine" {
 
 ///|
 test "the clock moves with a sleep" {
-  assert_eq(@driver.run_virtual(() => clock_sleep()), clock_sleep_expected())
+  assert_eq(
+    @driver.run_virtual(() => clock_sleep(rounding=0L)),
+    clock_sleep_expected(),
+  )
 }
 
 ///|

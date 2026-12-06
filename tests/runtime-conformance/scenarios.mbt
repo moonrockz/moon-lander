@@ -302,12 +302,14 @@ pub fn time_limits_expected() -> Array[String] {
 
 ///|
 /// Scenario "The clock moves with a sleep": after a sleep of 20
-/// milliseconds, the clock shows at least 20 milliseconds more.
-pub async fn clock_sleep() -> Array[String] {
+/// milliseconds, the clock shows at least 20 milliseconds more, less the
+/// allowed `rounding`. A real host clock counts whole milliseconds, and a timer
+/// can end up to 1 ms early on it. A virtual clock allows no rounding.
+pub async fn clock_sleep(rounding~ : Int64) -> Array[String] {
   let start = @runtime.now()
   @runtime.sleep(20)
   let elapsed = @runtime.now() - start
-  [if elapsed >= 20L { "moved" } else { "did not move" }]
+  [if elapsed >= 20L - rounding { "moved" } else { "did not move" }]
 }
 
 ///|

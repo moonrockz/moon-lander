@@ -59,10 +59,28 @@ On native, js and wasm, a program starts with `async fn main`, as with
 
 - `run_virtual(main)` runs `main` to its end with a virtual clock, from sync
   code. A test uses it: a long wait takes no real time.
+- `run_blocking(main)` runs `main` to its end with the real clock of the
+  host, from sync code. A program under Moonrun uses it. The host gives a
+  wasm-gc program no timer, so when no task is ready the driver reads the
+  clock in a loop until the earliest timer is due: it uses a processor core
+  during that wait.
+- `Pump` serves a host that owns the loop, such as a page: `Pump::start`
+  starts the main task, `step` takes the time of the host and reports the
+  next action, and `result` gives the value of the main task. An event from
+  the host enters through a sync operation of a contract value, such as
+  `Queue::try_put`, and the host then calls the step.
+
+When the main task of `run_virtual` or `run_blocking` waits, no task is
+ready and no timer exists, the run raises the typed failure `StallError`.
+The pump does not: its host can still bring an event.
 
 With no driver on wasm-gc, work that does not wait still ends: an operation
 that must wait first runs the ready tasks, and then leaves its caller
-suspended. The program does not stop.
+suspended. The program does not stop. Do not call `hosting.run_embedded`
+inside a driver task: the embedded host runs its command with no driver, so
+run it from sync host code only. See
+[the runtime guide](../../docs/guides/runtime/index.md) for the drivers in
+use.
 
 The kernel is a scheduler value with a ready queue, a timer heap and
 wake-ups. It reads no clock: a driver gives each run step the time as an

@@ -43,11 +43,11 @@ Bead: lander-lx3.3 (epic lander-lx3).
 
 Bead: lander-lx3.4 (epic lander-lx3).
 
-- [ ] 4.1 Complete the virtual-time driver: the result or the failure of the main task, an empty scheduler at the start of each run, and the typed stall failure. Verify with the scenarios of "Virtual-time driver on wasm-gc" and "A stalled run is a typed failure".
-- [ ] 4.2 Add the blocking driver with the clock of the host and the typed stall failure. Add a program in `tests/` that sleeps 20 ms and prints a line. Verify that `scripts/check-runtime.mbtx` runs it for wasm-gc and that the line shows 20 ms or more after the start.
-- [ ] 4.3 Add the host pump: start a main task, run a step with the time of the host, read the result. Add a program in `tests/` that exports the start and the step, and a JavaScript host file for Node.js that uses `setTimeout` and puts one event into a queue. Verify that `scripts/check-runtime.mbtx` runs it and that the three scenarios of "Host pump on wasm-gc" pass.
-- [ ] 4.4 Apply the rule for a wait outside a task in the single wait function. Add wasm-gc tests with `hosting.run_embedded` to `tests/runtime-conformance`. Verify with the three scenarios of "Work that does not wait needs no driver on wasm-gc".
-- [ ] 4.5 Describe the three drivers, the processor use of the blocking driver, and the rule against `run_embedded` inside a driver task in the README and in a guide page of the docs site. Verify with `mise run check:site` and `mise run check`.
+- [x] 4.1 Complete the virtual-time driver: the result or the failure of the main task, an empty scheduler at the start of each run, and the typed stall failure. Verify with the scenarios of "Virtual-time driver on wasm-gc" and "A stalled run is a typed failure".
+- [x] 4.2 Add the blocking driver with the clock of the host and the typed stall failure. Add a program in `tests/` that sleeps 20 ms and prints a line. Verify that `scripts/check-runtime.mbtx` runs it for wasm-gc and that the line shows 20 ms or more after the start.
+- [x] 4.3 Add the host pump: start a main task, run a step with the time of the host, read the result. Add a program in `tests/` that exports the start and the step, and a JavaScript host file for Node.js that uses `setTimeout` and puts one event into a queue. Verify that `scripts/check-runtime.mbtx` runs it and that the three scenarios of "Host pump on wasm-gc" pass.
+- [x] 4.4 Apply the rule for a wait outside a task in the single wait function. Add wasm-gc tests with `hosting.run_embedded` to `tests/runtime-conformance`. Verify with the three scenarios of "Work that does not wait needs no driver on wasm-gc".
+- [x] 4.5 Describe the three drivers, the processor use of the blocking driver, and the rule against `run_embedded` inside a driver task in the README and in a guide page of the docs site. Verify with `mise run check:site` and `mise run check`.
 
 ## 5. The async mediator on the contract
 

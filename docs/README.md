@@ -18,6 +18,7 @@ host that runs commands and services with clear exit codes. It has no user inter
 | Write and run a first program in five minutes | [Your first application](getting-started/first-app.md) |
 | See what the latest release added | [What's new](whats-new.md) |
 | Run code from Wasm, C, Zig or other programs as services | [Plugin guides](guides/plugins/index.md) |
+| Run one async contract on wasm, wasm-gc, js and native | [Runtime guide](guides/runtime/index.md) |
 | Let browsers and programs call my server while they are connected | [SignalR guides](guides/signalr/index.md) |
 | Understand how a run works from start to end | [Design overview](design/overview.md) |
 

@@ -1,0 +1,13 @@
+// A wasm-gc program under Moonrun: the blocking driver runs a main task that
+// sleeps 20 ms (task add-runtime-scheduler 4.2). `scripts/check-runtime.mbtx`
+// runs it and requires its line and exit code 0.
+
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/driver",
+  "moonbitlang/core/bench",
+}
+
+supported_targets = "wasm-gc"
+
+pkgtype(kind: "executable")

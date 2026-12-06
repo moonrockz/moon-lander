@@ -177,6 +177,42 @@ async fn main {
     println(
       "✅ pkgs/runtime on wasm-gc: the build holds no core async package",
     )
+
+    // The blocking-driver program sleeps 20 ms under Moonrun and checks the
+    // elapsed host time itself (task 4.2).
+    let (code, out, err) = @process.collect_output("moon", [
+      "run", "--target", "wasm-gc", "tests/runtime-drivers/blocking",
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 && output.contains("blocking driver slept") else {
+      println(output)
+      println("❌ The blocking-driver program failed")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    println(
+      "✅ tests/runtime-drivers/blocking on wasm-gc: the program slept 20 ms",
+    )
+
+    // The Node.js host drives the host-pump fixture: a timer through
+    // `setTimeout` and one event through the queue (task 4.3).
+    let (code, out, err) = @process.collect_output("moon", [
+      "build", "--target", "wasm-gc", "tests/runtime-drivers/pump",
+    ])
+    guard code == 0 else {
+      println(out.text() + err.text())
+      println("❌ The host-pump fixture does not build")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    let (code, out, err) = @process.collect_output("node", [
+      "tests/runtime-drivers/pump/host.mjs", "_build/wasm-gc/debug/build/moonrockz/moon-lander-tests/runtime-drivers/pump/pump.wasm",
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 && output.contains("host pump drove") else {
+      println(output)
+      println("❌ The host-pump run failed")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    println("✅ tests/runtime-drivers/pump on wasm-gc: the host drove the run")
   }
 }
 

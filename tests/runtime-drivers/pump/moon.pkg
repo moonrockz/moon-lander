@@ -1,0 +1,13 @@
+// The host-pump fixture for wasm-gc: a linked library that exports the start,
+// the step, one sync queue event and the result (task add-runtime-scheduler
+// 4.3). The Node.js host file `host.mjs` drives it; `scripts/check-runtime.mbtx`
+// runs the host.
+
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+supported_targets = "wasm-gc"
+
+pkgtype(kind: "foreign_library")

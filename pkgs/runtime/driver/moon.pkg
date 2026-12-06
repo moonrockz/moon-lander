@@ -4,6 +4,7 @@
 
 import {
   "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/kernel",
 }
 
 supported_targets = "wasm-gc"

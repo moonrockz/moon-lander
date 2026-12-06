@@ -1,0 +1,6 @@
+import {
+  "moonrockz/moon-lander-runtime/kernel",
+  "moonbitlang/core/bench",
+}
+
+pkgtype(kind: "executable")

@@ -20,13 +20,13 @@ Bead: lander-lx3.1 (epic lander-lx3).
 
 Bead: lander-lx3.2 (epic lander-lx3).
 
-- [ ] 2.1 Add the kernel domain types: the time value, the step budget with a smart constructor and a typed error, and the report of a step with its three states. Verify with tests for zero, negative one, one and the largest Int, and for each scenario of "A run step reports the next action".
-- [ ] 2.2 Apply the step budget in the run step. Verify with the scenario "The budget ends a step" on four targets.
-- [ ] 2.3 Add the wait for a wake-up from code outside a task, with one effect for each wait. Verify with the three scenarios of "Code outside a task wakes a waiting task".
-- [ ] 2.4 Complete the time rules: equal due times in start order, a timer that is not due, and a supplied time that goes back. Verify with the scenarios of "The driver supplies the time" and "A run with a virtual clock is deterministic".
-- [ ] 2.5 Add the validation rule for compiler async intrinsics: outside test files, only the kernel package, `pkgs/hosting/run.embedded.mbt` and the frozen Moonx runtime bind one. Verify with a script test for each scenario of "Compiler async intrinsics stay in named files" and with `mise run validate`.
-- [ ] 2.6 Add a manual benchmark task `bench:runtime` for task switches and timers on each target. Keep it out of `mise run check`, CI and the release workflow. Verify that it runs and that `mise run check` does not start it.
-- [ ] 2.7 Describe the kernel and a small driver loop in the README, with the example as a test. Verify with `mise run check:runtime` that each of the four kernel legs runs more than zero tests.
+- [x] 2.1 Add the kernel domain types: the time value, the step budget with a smart constructor and a typed error, and the report of a step with its three states. Verify with tests for zero, negative one, one and the largest Int, and for each scenario of "A run step reports the next action".
+- [x] 2.2 Apply the step budget in the run step. Verify with the scenario "The budget ends a step" on four targets.
+- [x] 2.3 Add the wait for a wake-up from code outside a task, with one effect for each wait. Verify with the three scenarios of "Code outside a task wakes a waiting task".
+- [x] 2.4 Complete the time rules: equal due times in start order, a timer that is not due, and a supplied time that goes back. Verify with the scenarios of "The driver supplies the time" and "A run with a virtual clock is deterministic".
+- [x] 2.5 Add the validation rule for compiler async intrinsics: outside test files, only the kernel package, `pkgs/hosting/run.embedded.mbt` and the frozen Moonx runtime bind one. Verify with a script test for each scenario of "Compiler async intrinsics stay in named files" and with `mise run validate`.
+- [x] 2.6 Add a manual benchmark task `bench:runtime` for task switches and timers on each target. Keep it out of `mise run check`, CI and the release workflow. Verify that it runs and that `mise run check` does not start it.
+- [x] 2.7 Describe the kernel and a small driver loop in the README, with the example as a test. Verify with `mise run check:runtime` that each of the four kernel legs runs more than zero tests.
 
 ## 3. The full contract on the kernel engine
 

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run the local scheduler kernel benchmark in release mode (args: targets; default: all four)"
+# Manual local tool: never add it to check, CI or the release workflow.
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/bench-runtime.mbtx "$@"

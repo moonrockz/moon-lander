@@ -14,6 +14,6 @@ fn main raise {
   })
   let end = s.run_virtual()
   assert_eq(log, ["fast", "slow"])
-  assert_eq(end, 30L)
+  assert_eq(end.to_millis(), 30L)
   println("ok")
 }

@@ -489,6 +489,67 @@ fn runtime_root_async_errors(path : String, manifest : String) -> Array[String] 
 }
 
 ///|
+/// The text that binds a function to a compiler intrinsic.
+let intrinsic_marker : String = "= \"%async."
+
+///|
+/// Whether `path` may bind a compiler async intrinsic outside a test file:
+/// the kernel package of the runtime module, the embedded run of hosting and
+/// the frozen Moonx runtime (openspec add-runtime-scheduler, KRN-3).
+fn intrinsic_permitted(path : String) -> Bool {
+  path.has_prefix("pkgs/runtime/kernel/") ||
+  path.has_prefix("pkgs/moonx/runtime/") ||
+  path == "pkgs/hosting/run.embedded.mbt"
+}
+
+///|
+/// Whether `path` is a test file. A test file may bind an intrinsic, for
+/// example to run an async scenario from a sync test.
+fn intrinsic_test_file(path : String) -> Bool {
+  path.has_suffix("_test.mbt") || path.has_suffix("_wbtest.mbt")
+}
+
+///|
+/// One error for each compiler async intrinsic that the source `source` of
+/// the file `path` binds, when the file is not a test file and not one of the
+/// permitted files.
+fn intrinsic_errors(path : String, source : String) -> Array[String] {
+  guard !intrinsic_test_file(path) && !intrinsic_permitted(path) else {
+    return []
+  }
+  let errors = []
+  for line in source.split("\n") {
+    let line = line.to_owned()
+    guard line.find(intrinsic_marker) is Some(start) else { continue }
+    let from = start + intrinsic_marker.length() - 7
+    let name = match line[from:].find("\"") {
+      Some(end) => line[from:from + end].to_owned()
+      None => "%async."
+    }
+    errors.push(
+      "\{path} binds \{name}; compiler async intrinsics stay in pkgs/runtime/kernel, pkgs/hosting/run.embedded.mbt and the frozen Moonx runtime",
+    )
+  }
+  errors
+}
+
+///|
+/// Check every `.mbt` file at or below `dir` for a compiler async intrinsic.
+async fn intrinsic_tree_errors(dir : String) -> Array[String] {
+  let errors = []
+  for entry in @fs.readdir(dir, sort=true) {
+    guard entry != "_build" && entry != ".mooncakes" else { continue }
+    let child = "\{dir}/\{entry}"
+    if @fs.kind(child) is Directory {
+      errors.append(intrinsic_tree_errors(child))
+    } else if entry.has_suffix(".mbt") {
+      errors.append(intrinsic_errors(child, @fs.read_file(child).text()))
+    }
+  }
+  errors
+}
+
+///|
 /// The manifest of the Moonrun driver package.
 let moonrun_driver_manifest : String = "pkgs/hosting/moonrun/moon.pkg"
 
@@ -646,6 +707,9 @@ async fn main {
       if !active.contains(dir) {
         error("\{dir} has moon.mod but is not an active member in moon.work")
       }
+    }
+    for message in intrinsic_tree_errors(root) {
+      error(message)
     }
   }
   if errors == 0 {
@@ -1595,5 +1659,62 @@ test "the Moonrun driver package builds only for wasm" {
       "pkgs/hosting/console/moon.pkg", "supported_targets = \"native+js\"\n",
     ),
     [],
+  )
+}
+
+///|
+test "compiler async intrinsics stay in the named files" {
+  let suspend = "async fn[T] suspend_with(register : ((T) -> Unit) -> Unit) -> T noraise + nocancel = \"%async.suspend\"\n"
+  let run = "fn run_async(work : async () -> Unit noraise) -> Unit = \"%async.run\"\n"
+  for
+    path in [
+      "pkgs/runtime/kernel/intrinsics.mbt", "pkgs/hosting/run.embedded.mbt", "pkgs/moonx/runtime/internal/coroutine/async_primitive.mbt",
+    ] {
+    assert_eq(intrinsic_errors(path, suspend + run), [], msg=path)
+  }
+  // A test file may bind one.
+  assert_eq(intrinsic_errors("pkgs/actors/runtime/loop_wbtest.mbt", run), [])
+  assert_eq(intrinsic_errors("tests/runtime-conformance/gc_test.mbt", run), [])
+  // Library code outside the named files may not.
+  assert_eq(intrinsic_errors("pkgs/actors/runtime/receive.mbt", suspend), [
+    "pkgs/actors/runtime/receive.mbt binds %async.suspend; compiler async intrinsics stay in pkgs/runtime/kernel, pkgs/hosting/run.embedded.mbt and the frozen Moonx runtime",
+  ])
+  assert_eq(intrinsic_errors("pkgs/hosting/run.mbt", run), [
+    "pkgs/hosting/run.mbt binds %async.run; compiler async intrinsics stay in pkgs/runtime/kernel, pkgs/hosting/run.embedded.mbt and the frozen Moonx runtime",
+  ])
+  // A mention in a comment without a binding does not count.
+  assert_eq(
+    intrinsic_errors("pkgs/actors/runtime/receive.mbt", "// %async.run\n"),
+    [],
+  )
+}
+
+///|
+async test "validation walks the trees for a forbidden intrinsic binding" {
+  let script = @fs.realpath("validate-packages.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-intrinsics")
+  defer @fs.rmdir(dir, recursive=true)
+  let work = StringBuilder()
+  work.write_string("members = [\n")
+  for (folder, name, _) in framework {
+    @fs.mkdir("\{dir}/\{folder}", recursive=true, allow_exist=true)
+    @fs.write_file("\{dir}/\{folder}/moon.mod", "name = \"\{name}\"\n")
+    @fs.write_file("\{dir}/\{folder}/moon.pkg", "")
+    work.write_string("  \"\{folder}\",\n")
+  }
+  work.write_string("]\n")
+  @fs.write_file("\{dir}/moon.work", work.to_string())
+  let binding = "fn run_async(work : async () -> Unit noraise) -> Unit = \"%async.run\"\n"
+  @fs.write_file("\{dir}/pkgs/hosting/run.embedded.mbt", binding)
+  let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
+  assert_eq(code, 0, msg=out.text() + err.text())
+  @fs.mkdir("\{dir}/pkgs/actors/runtime", recursive=true)
+  @fs.write_file("\{dir}/pkgs/actors/runtime/receive.mbt", binding)
+  let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
+  let output = out.text() + err.text()
+  assert_true(code != 0, msg=output)
+  assert_true(
+    output.contains("pkgs/actors/runtime/receive.mbt binds %async.run"),
+    msg=output,
   )
 }

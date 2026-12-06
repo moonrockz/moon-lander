@@ -30,10 +30,10 @@ pub fn[X] run_virtual(main : async () -> X) -> X raise {
     }
     outcome.val = Some(Finished(value))
   })
-  let mut time : Int64 = 0
-  let mut stalled = 0
+  let mut time = @kernel.Instant::zero()
+  let mut stalled : Int32 = 0
   for ;; {
-    match @runtime.engine_step(time) {
+    match @runtime.engine_step(time, @kernel.StepBudget::largest()) {
       Ready => ()
       WaitUntil(due) => time = due
       Idle(waiting~) => {

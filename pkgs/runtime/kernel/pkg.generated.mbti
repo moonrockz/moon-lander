@@ -1,14 +1,28 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/moon-lander-runtime/kernel"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
 
 // Errors
+#derive(@debug.Debug)
+pub suberror StepBudgetError {
+  InvalidStepBudget(input~ : Int32, rule~ : StepBudgetRule)
+}
 
 // Types and methods
+#derive(Compare, Eq, @debug.Debug)
+type Instant
+pub fn Instant::from_millis(Int64) -> Self
+pub fn Instant::to_millis(Self) -> Int64
+pub fn Instant::zero() -> Self
+
 pub(all) enum Next {
   Ready
-  WaitUntil(Int64)
+  WaitUntil(Instant)
   Idle(waiting~ : Int32)
 }
 
@@ -17,14 +31,24 @@ pub fn Scheduler::drain(Self) -> Unit
 pub fn Scheduler::is_running(Self) -> Bool
 pub fn Scheduler::live(Self) -> Int32
 pub fn Scheduler::new() -> Self
-pub fn Scheduler::now(Self) -> Int64
+pub fn Scheduler::now(Self) -> Instant
 pub async fn Scheduler::pause(Self) -> Unit noraise
 pub fn Scheduler::reset(Self) -> Unit
-pub fn Scheduler::run_virtual(Self) -> Int64
+pub fn Scheduler::run_virtual(Self) -> Instant
 pub async fn Scheduler::sleep(Self, Int64) -> Unit noraise
 pub fn Scheduler::spawn(Self, async () -> Unit noraise) -> Unit
+pub fn Scheduler::step(Self, Instant, StepBudget) -> Next
 pub async fn[T] Scheduler::suspend(Self, ((T) -> Unit) -> Unit) -> T noraise
-pub fn Scheduler::tick(Self, Int64) -> Next
+
+type StepBudget
+pub fn StepBudget::from_int(Int32) -> Self raise StepBudgetError
+pub fn StepBudget::largest() -> Self
+pub fn StepBudget::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StepBudgetRule {
+  Positive
+}
 
 // Type aliases
 

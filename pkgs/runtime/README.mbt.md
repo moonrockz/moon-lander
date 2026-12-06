@@ -61,5 +61,8 @@ that must wait first runs the ready tasks, and then leaves its caller
 suspended. The program does not stop.
 
 The kernel is a scheduler value with a ready queue, a timer heap and
-wake-ups. It reads no clock: a driver gives each run step the time and gets
-the next action (`Ready`, `WaitUntil(due)` or `Idle(waiting~)`).
+wake-ups. It reads no clock: a driver gives each run step the time as an
+`Instant` and a `StepBudget`, and gets the next action (`Ready`,
+`WaitUntil(due)` or `Idle(waiting~)`). See
+[the kernel README](kernel/README.mbt.md) for the step contract and a small
+driver loop.

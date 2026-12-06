@@ -26,7 +26,7 @@ pub(all) enum Next {
   /// Tasks are ready: run a step again.
   Ready
   /// No task is ready: the due time of the earliest timer.
-  WaitUntil(Int64)
+  WaitUntil(Instant)
   /// No task is ready and no timer exists. `waiting` tasks still wait for a
   /// wake-up.
   Idle(waiting~ : Int32)
@@ -108,8 +108,8 @@ pub async fn[T] Scheduler::suspend(
 
 ///|
 /// The current time of the kernel: the largest time that a run step supplied.
-pub fn Scheduler::now(self : Scheduler) -> Int64 {
-  self.now
+pub fn Scheduler::now(self : Scheduler) -> Instant {
+  Instant::from_millis(self.now)
 }
 
 ///|
@@ -180,27 +180,32 @@ fn Scheduler::pop_timer(self : Scheduler) -> TimerEntry {
 
 ///|
 /// One run step: take the time from the driver, make the due timers ready,
-/// run the tasks that are ready at the start of the step, and report the next
-/// action. A supplied time before the last one does not move the time of the
-/// kernel back.
-pub fn Scheduler::tick(self : Scheduler, now : Int64) -> Next {
-  if now > self.now {
-    self.now = now
+/// and continue ready tasks until the budget is spent or none is ready. Then
+/// report the next action. A supplied time before the last one does not move
+/// the time of the kernel back.
+pub fn Scheduler::step(
+  self : Scheduler,
+  now : Instant,
+  budget : StepBudget,
+) -> Next {
+  if now.to_millis() > self.now {
+    self.now = now.to_millis()
   }
   while self.timers.length() > 0 && self.timers[0].due <= self.now {
     self.ready.push_back(self.pop_timer().wake)
   }
-  let batch = self.ready.length()
-  for _ in 0..<batch {
+  let mut continued = 0
+  while continued < budget.to_int() {
     guard self.ready.pop_front() is Some(task) else { break }
     self.running = true
     task()
     self.running = false
+    continued += 1
   }
   if !self.ready.is_empty() {
     Ready
   } else if self.timers.length() > 0 {
-    WaitUntil(self.timers[0].due)
+    WaitUntil(Instant::from_millis(self.timers[0].due))
   } else {
     Idle(waiting=self.live)
   }
@@ -209,11 +214,12 @@ pub fn Scheduler::tick(self : Scheduler, now : Int64) -> Next {
 ///|
 /// Run steps with a virtual clock until no task is ready and no timer exists.
 /// When no task is ready, the clock moves to the due time of the earliest
-/// timer. The result is the end time of the run.
-pub fn Scheduler::run_virtual(self : Scheduler) -> Int64 {
-  let mut now = self.now
+/// timer. The result is the end time of the run. Two runs of the same tasks
+/// give the same order of events and the same end time.
+pub fn Scheduler::run_virtual(self : Scheduler) -> Instant {
+  let mut now = Instant::from_millis(self.now)
   for ;; {
-    match self.tick(now) {
+    match self.step(now, StepBudget::largest()) {
       Idle(waiting=_) => return now
       Ready => ()
       WaitUntil(due) => now = due
@@ -227,6 +233,6 @@ pub fn Scheduler::run_virtual(self : Scheduler) -> Int64 {
 /// wait ends with no driver (design add-runtime-scheduler, EMB-1).
 pub fn Scheduler::drain(self : Scheduler) -> Unit {
   while !self.ready.is_empty() {
-    ignore(self.tick(self.now))
+    ignore(self.step(Instant::from_millis(self.now), StepBudget::largest()))
   }
 }

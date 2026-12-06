@@ -76,7 +76,7 @@ pub async fn sleep(millis : Int32) -> Unit noraise {
 /// The current time of the engine in milliseconds. A driver supplies it; with
 /// no driver it stays at zero.
 pub fn now() -> Int64 {
-  scheduler.now()
+  scheduler.now().to_millis()
 }
 
 ///|
@@ -94,8 +94,11 @@ pub fn engine_start(work : async () -> Unit noraise) -> Unit {
 }
 
 ///|
-/// Run one step of the engine at `time` and report the next action. Drivers
-/// call it in their loop.
-pub fn engine_step(time : Int64) -> @kernel.Next {
-  scheduler.tick(time)
+/// Run one step of the engine at `time` with `budget` and report the next
+/// action. Drivers call it in their loop.
+pub fn engine_step(
+  time : @kernel.Instant,
+  budget : @kernel.StepBudget,
+) -> @kernel.Next {
+  scheduler.step(time, budget)
 }

@@ -399,7 +399,10 @@ async fn main {
       )
       let fixture = "\{root}/tests/registry-consumers/\{candidate.library.fixture_name()}"
       let fixture_files = if candidate.library is Mediator {
-        ["main.mbt", "moon.pkg", "main.embedded.mbt", "main.runtime.mbt"]
+        [
+          "main.mbt", "moon.pkg", "main.embedded.mbt", "main.wasm.mbt", "main.gc.mbt",
+          "main.runtime.mbt",
+        ]
       } else if candidate.library is Runtime {
         // The contract entry for native, js and wasm is an async main; the
         // wasm-gc entry runs the same source under the virtual-time driver.
@@ -450,6 +453,9 @@ async fn main {
         // embedded host or a real native/JS runtime, outside this workspace.
         ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
+        // The wasm-gc entry runs a waiting publish under the virtual-time
+        // driver of the runtime module.
+        ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
       }
       if candidate.library is Hosting {
         // The public stop probe consumer runs embedded or runtime hosts.

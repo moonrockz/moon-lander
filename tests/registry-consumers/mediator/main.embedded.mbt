@@ -1,6 +1,7 @@
 ///|
-fn main raise {
-  check_sync()
+/// Run the public composition in the embedded host. The handler does not
+/// wait, so the run needs no driver.
+fn embedded_composition() -> Unit raise {
   let log = []
   let sender = composed(
     (_, request) => {
@@ -18,5 +19,4 @@ fn main raise {
   assert_eq(outcome.exit_code().to_int(), 0)
   assert_eq(reply.val, Some(42))
   assert_eq(log, ["before", "handler", "after", "finally"])
-  println("ok")
 }

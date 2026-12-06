@@ -1,15 +1,11 @@
+// Timeouts, cancellation checks and task groups run on the runtime
+// contract: `moonbitlang/core/async` on native, js and wasm, and the
+// scheduler kernel on wasm-gc.
+
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-mediator" @mediator,
-}
-
-// Timeouts, cancellation checks and task groups run on the
-// `moonbitlang/core/async` event loop. wasm-gc has no event loop, so the
-// package uses no `moonbitlang/core/async` there.
-
-#cfg(any(target="native", target="js", target="wasm"))
-import {
-  "moonbitlang/core/async" @aio,
+  "moonrockz/moon-lander-runtime" @runtime,
 }
 
 // Each operation builds on all four targets. The tests are async tests, and
@@ -19,6 +15,13 @@ import {
 #cfg(any(target="native", target="js", target="wasm"))
 import {
   "moonrockz/moon-lander-mediator/async" @mediator_async,
+} for "test"
+
+// The async tests run on the event loop of core async and name it as @aio.
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async" @aio,
 } for "test"
 
 options(

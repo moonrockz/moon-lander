@@ -26,7 +26,7 @@ and native. A handler that waits MUST stay the typed suspension failure of
 
 #### Scenario: A handler waits on wasm-gc
 - **WHEN** the first of two handlers waits during a concurrent publish in an embedded command on wasm-gc
-- **THEN** the second handler does not start, the run ends with the typed suspension failure, and a later resume of the first handler does not change that result
+- **THEN** the second handler runs to its end, the run ends with the typed suspension failure, and a later resume of the first handler does not change that result
 
 ## MODIFIED Requirements
 

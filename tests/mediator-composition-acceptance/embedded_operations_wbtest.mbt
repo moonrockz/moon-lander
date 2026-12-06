@@ -256,9 +256,9 @@ test "a handler that waits in an embedded concurrent publish stays a typed failu
   })
   assert_eq(outcome.exit_code().to_int(), 1)
   assert_true(outcome.failures() is [@hosting.CommandSuspended])
-  // No event loop exists, so the publish cannot start the second handler
-  // while the first one waits.
-  assert_eq(log, ["one start"])
+  // The publish runs the ready tasks before its caller suspends, so the
+  // second handler runs to its end while the first one waits.
+  assert_eq(log, ["one start", "two start", "two end"])
   assert_eq(held.length(), 1)
   held[0]()
   assert_eq(outcome.exit_code().to_int(), 1)

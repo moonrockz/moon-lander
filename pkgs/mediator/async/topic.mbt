@@ -108,9 +108,9 @@ pub async fn[C, Ev] Topic::publish(
 /// handlers raise, the publish raises one `@mediator.PublishFailed` with the
 /// failures in add order, whatever order the handlers end in. A caller
 /// cancellation cancels every handler and passes out.
-/// wasm-gc has no event loop, so a handler cannot wait there. The publish runs
-/// each handler to its end in add order, which is also the order on the other
-/// targets when no handler waits.
+/// On wasm-gc the handlers run on the runtime contract: a handler that waits
+/// needs a driver, and the embedded host runs only handlers that do not
+/// wait.
 pub async fn[C, Ev] Topic::publish_concurrent(
   self : Topic[C, Ev],
   ctx : C,
@@ -137,14 +137,13 @@ pub async fn[C, Ev] Topic::publish_concurrent(
 ///|
 /// Start every handler in one task group, wait for all of them, and put the
 /// error of a failing handler in its slot.
-#cfg(any(target="native", target="js", target="wasm"))
 async fn[C, Ev] run_all(
   handlers : Array[async (C, Ev) -> Unit],
   ctx : C,
   ev : Ev,
   slots : Array[Error?],
 ) -> Unit {
-  @aio.with_task_group(group => {
+  @runtime.with_task_group(group => {
     for index, handle in handlers {
       group.spawn_bg(() => {
         handle(ctx, ev) catch {
@@ -156,42 +155,15 @@ async fn[C, Ev] run_all(
 }
 
 ///|
-/// Run every handler to its end in add order, and put the error of a failing
-/// handler in its slot. wasm-gc has no event loop and no task group. A task
-/// group also runs handlers that do not wait in this order.
-#cfg(target="wasm-gc")
-async fn[C, Ev] run_all(
-  handlers : Array[async (C, Ev) -> Unit],
-  ctx : C,
-  ev : Ev,
-  slots : Array[Error?],
-) -> Unit {
-  for index, handle in handlers {
-    handle(ctx, ev) catch {
-      error => slots[index] = Some(error)
-    }
-  }
-}
-
-///|
 /// End the current task when the caller cancels it. A handler can raise an
 /// ordinary error after a cancellation, for example from a protected cleanup,
 /// and the `catch` of the loop takes that error, so the loop checks for the
 /// cancellation itself: no later handler starts and no `PublishFailed` hides
 /// the cancellation.
-#cfg(any(target="native", target="js", target="wasm"))
 async fn stop_if_cancelled() -> Unit {
-  if @aio.is_being_cancelled() {
-    @aio.pause()
+  if @runtime.is_being_cancelled() {
+    @runtime.pause()
   }
-}
-
-///|
-/// Do nothing. wasm-gc has no event loop, so no task exists that a caller can
-/// cancel.
-#cfg(target="wasm-gc")
-fn stop_if_cancelled() -> Unit {
-
 }
 
 ///|

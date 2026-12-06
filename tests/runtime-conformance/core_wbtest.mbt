@@ -58,7 +58,7 @@ async test "time limits follow the clock of the engine" {
 
 ///|
 async test "the clock moves with a sleep" {
-  assert_eq(clock_sleep(rounding=1L), clock_sleep_expected())
+  assert_eq(clock_sleep(clock=RealHost), clock_sleep_expected())
 }
 
 ///|

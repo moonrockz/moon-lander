@@ -301,15 +301,33 @@ pub fn time_limits_expected() -> Array[String] {
 }
 
 ///|
+/// The clock that a harness runs a scenario on.
+pub(all) enum Clock {
+  /// The virtual clock of a driver. A sleep never ends early on it.
+  Virtual
+  /// A real host clock in whole milliseconds. A timer can end up to 1 ms
+  /// early on it.
+  RealHost
+}
+
+///|
+/// The milliseconds that a sleep can end early on the clock.
+fn Clock::rounding(self : Clock) -> Int64 {
+  match self {
+    Virtual => 0L
+    RealHost => 1L
+  }
+}
+
+///|
 /// Scenario "The clock moves with a sleep": after a sleep of 20
 /// milliseconds, the clock shows at least 20 milliseconds more, less the
-/// allowed `rounding`. A real host clock counts whole milliseconds, and a timer
-/// can end up to 1 ms early on it. A virtual clock allows no rounding.
-pub async fn clock_sleep(rounding~ : Int64) -> Array[String] {
+/// rounding of the clock.
+pub async fn clock_sleep(clock~ : Clock) -> Array[String] {
   let start = @runtime.now()
   @runtime.sleep(20)
   let elapsed = @runtime.now() - start
-  [if elapsed >= 20L - rounding { "moved" } else { "did not move" }]
+  [if elapsed >= 20L - clock.rounding() { "moved" } else { "did not move" }]
 }
 
 ///|

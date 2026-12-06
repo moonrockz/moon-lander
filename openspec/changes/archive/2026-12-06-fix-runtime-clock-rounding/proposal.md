@@ -16,8 +16,9 @@ to the spec, but the spec asks for more than the engine gives.
 - The requirement "Time limits follow the clock of the engine" allows a sleep on a
   real host clock to end at most 1 ms before its time. On a virtual clock, a sleep
   still ends at or after its time.
-- The conformance scenario `clock_sleep` takes the allowed rounding. The core harness
-  gives 1 ms. The kernel harness gives none, so the virtual clock stays exact.
+- The conformance scenario `clock_sleep` takes the clock as an enum, `Virtual` or
+  `RealHost`, and derives the rounding from it. The core harness gives `RealHost`
+  (1 ms). The kernel harness gives `Virtual` (none), so the virtual clock stays exact.
 
 No public API changes.
 

@@ -68,7 +68,7 @@ svg { max-width: 100%; height: auto; }
 <p>The requirement allows a sleep on a real host clock to end at most 1 ms early. A virtual clock stays exact, because the kernel moves it to the time of the next timer.</p>
 <p>Alternative: wrap <code>sleep</code> on js and sleep again for the rest. It changes a re-export into a new function, and time limits would still use the timers of core. Rejected.</p>
 <h3>CLK-2: The scenario takes the rounding (call)</h3>
-<p><code>clock_sleep</code> takes the allowed rounding in milliseconds. The core harness gives 1. The kernel harness runs under the virtual driver and gives 0, so the exact rule stays tested.</p>
+<p><code>clock_sleep</code> takes a <code>Clock</code> enum: <code>Virtual</code> or <code>RealHost</code>. The scenario derives the rounding from it: none for <code>Virtual</code>, 1 ms for <code>RealHost</code>. The core harness gives <code>RealHost</code>. The kernel harness runs under the virtual driver and gives <code>Virtual</code>, so the exact rule stays tested. An enum, not an integer, so that no caller can give a rounding the spec does not allow.</p>
 
 <h2 id="risks">Risks and trade-offs</h2>
 <ul>

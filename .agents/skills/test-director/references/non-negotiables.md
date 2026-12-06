@@ -28,8 +28,12 @@ for speed.
 - `moon test` exits with 0 when a package has no test entry for a target, and the
   workspace run skips a package that does not support a target. Such a leg does not
   count as a pass.
-- The `check:<area>` tasks require a test count above zero for each path and target.
-  When you add a package or a target, add its path to the check script of its area.
+- `check:runtime`, `check:mediator`, `check:actors`, `check:logging` and
+  `check:sigstore` require a test count above zero for each of their paths and
+  targets. When you add a package or a target in one of these areas, add its path to
+  the check script.
+- An area without such a task has no automatic check. Read the test count of each
+  run.
 
 ## 4. A flaky test is a bug
 

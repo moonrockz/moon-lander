@@ -6,7 +6,7 @@ configuration core, and the sync and async mediators.
 
 | Suite | Coverage | Targets |
 | --- | --- | --- |
-| `actors-acceptance` | Actor scenarios of `add-typed-actors`: the counter, concurrent producers, independent actors, finite actors, FIFO and selective receive, time limits, bounded and unbounded admission, reenqueue order, the receive test runner, request races and destinations, close, drain, cancel, startup and cleanup, child ownership, services and responders, names and directories, and topics. `mise run check:actors` fails when a target runs zero tests | wasm, JavaScript, native |
+| `actors-acceptance` | Actor scenarios of `add-typed-actors`: the counter, concurrent producers, independent actors, finite actors, FIFO and selective receive, time limits, bounded and unbounded admission, reenqueue order, the receive test runner, request races and destinations, close, drain, cancel, startup and cleanup, child ownership, services and responders, names and directories, and topics. `mise run check:actors` fails when a target runs zero tests | All four |
 | `actors-bench` | Local benchmark program of the actor receive shapes. Only the manual task `mise run bench:actors` runs it; it is not a test | wasm, JavaScript, native |
 | `sigstore-bench` | Local benchmark program of one Sigstore bundle verification with a real GitHub bundle. Only the manual task `mise run bench:sigstore` runs it; it is not a test | All four |
 | `config-acceptance` | Merge, get/show/path helpers, and a complete pure load across all file formats, environment and overrides | All four |

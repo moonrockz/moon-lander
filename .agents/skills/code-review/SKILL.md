@@ -23,10 +23,8 @@ point here. Change the checklist here, not in a wrapper.
    `design.html` or `design.md`, `tasks.md` and the spec deltas in `openspec/changes/<name>/`.
 4. Read the full changed files, not only the diff lines, before you report a
    finding.
-5. Vendored upstream code in `pkgs/hosting/vendor/` is out of scope for the
-   checklist. Review only its difference from upstream, as its `README.md` says.
-   The owner-approved frozen source in `pkgs/moonx/runtime/` is also reviewed by
-   its declared difference from upstream: inspect `scripts/moonx-runtime.mbtx`,
+5. The owner-approved frozen source in `pkgs/moonx/runtime/` is out of scope for
+   the checklist. Review only its declared difference from upstream: inspect `scripts/moonx-runtime.mbtx`,
    `runtime/provenance.json` and `RUNTIME.md`, and run the provenance check.
    Review new facade, driver, test harness and local semantic patches normally;
    do not refactor unchanged upstream types to satisfy facade type conventions.
@@ -96,12 +94,14 @@ states unrepresentable.
   that the change does not explain.
 - A spec scenario without a test, or a test that reaches into internals where the
   public API can show the behavior.
-- A new domain type, codec or parser without laws under `tests/<area>-laws/`, or a
-  property without a declared seed, case count and size limits.
+- A new codec or parser without a property test, beside the package or under
+  `tests/<area>-laws/`, or a property without a declared seed, case count and size
+  limits.
 - Two engines or two transports that must agree, with a scenario in only one
   harness instead of the shared scenario list.
-- A new package or target whose path is not in the check script of its area, so a
-  target leg with zero tests can pass.
+- A new package or target of the runtime, mediator, actors, logging or sigstore
+  area whose path is not in the check script of the area, so a target leg with zero
+  tests can pass.
 - A test on a real host clock that requires the exact time, or a raw integer or
   string for a fixed set of harness cases.
 - A pull request that reports `Focused` or `Rapid Prototyping` checks without a
@@ -112,10 +112,10 @@ states unrepresentable.
 - A `[tasks]` entry in `.config/mise/config.toml` where a file task in
   `.config/mise/tasks/` can do the work, or logic in shell or Python where a
   `.mbtx` script fits.
-- A `.mbtx` script with an import that has no pinned version, with a shebang line,
-  or with raw argument handling in place of a parse into types.
-- A changed script without a test, or a failure that the script prints and does not
-  turn into a nonzero exit code.
+- A `.mbtx` script with an import that has no pinned version or with a shebang
+  line, or a new script with raw argument handling in place of a parse into types.
+- A new script without a test, or a failure that a script prints and does not turn
+  into a nonzero exit code.
 - A generator without a check task that rejects a stale file.
 
 ### Cross-platform rules

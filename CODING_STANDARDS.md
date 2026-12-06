@@ -15,8 +15,7 @@ workflow is [.agents/skills/test-director/SKILL.md](.agents/skills/test-director
 - Give all inputs explicitly, also time, randomness, environment values and platform
   rules. Domain code does not read hidden global or process state.
 - Return values, decisions or events from the core. The shell runs them.
-- Keep I/O in host adapters, drivers and other boundary code, and in `apps/`,
-  `scripts/` and `tests/`. Public state is not mutable.
+- Keep I/O in host adapters and other boundary code. Public state is not mutable.
 - Use `moonbitlang/core/async` for process and filesystem operations. Propagate
   failures through nonzero exit codes. The only other I/O is in
   [the approved boundary exceptions](#8-approved-boundary-exceptions).
@@ -91,8 +90,8 @@ check them first.
 - **Language:** write documentation, comments, specs and commit messages in ASD-STE100
   Simplified Technical English.
 - **Targets:** library code builds and tests on `wasm`, `wasm-gc`, `js` and `native`.
-  When a package limits its targets on purpose, give the reason in a comment in
-  `moon.pkg`. Use `options(targets: ...)` or `#cfg` for per-target code.
+  When a new package limits its targets on purpose, give the reason in a comment in
+  `moon.pkg`. Add the comment to an older package when you change its targets. Use `options(targets: ...)` or `#cfg` for per-target code.
 - **Warnings:** do not add a `warnings` override in `moon.pkg` without a comment that
   gives the reason and when to remove it. Keep an override as narrow as possible.
 - **Async:** library, test and fixture packages use `moonbitlang/core/async`, or the
@@ -126,9 +125,10 @@ check them first.
   `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`. Each MoonBit task bootstraps with
   `moonx` from PATH, so the global toolchain must accept the frontmatter import syntax;
   the wrapper puts the pin first for every nested call.
-- Parse the arguments of a script one time into types. An argument that the script
-  does not know is a usage error.
-- Put the tests of a script in the script, or in `scripts/features/<stem>.feature`.
+- A new script parses its arguments one time into types, and an argument that it
+  does not know is a usage error. Some older scripts ignore an unknown argument;
+  correct one when you change its arguments.
+- Give a new script tests, in the script or in `scripts/features/<stem>.feature`.
   `moon test` of a package does not include `.mbtx` files, so `mise run test:scripts`
   is their only test runner. Run it after a change of a script.
 - Benchmarks are local tools. Run them through a manual mise task, never in
@@ -151,17 +151,19 @@ possible.
 - **Assertions:** a package that imports `moonrockz/expect` groups independent
   assertions with `expect_all`, so one failure does not hide the other ones. Keep a
   check outside the group when later checks need its value.
-- **Laws:** put property tests of domain types, codecs and parsers under
-  `tests/<area>-laws/`. A generator makes valid inputs by construction, a shrinker
-  keeps them valid, and each property declares its seed, case count and size limits.
+- **Laws:** give domain types, codecs and parsers property tests, beside the package
+  or under `tests/<area>-laws/` when the area has that suite. A generator makes
+  valid inputs by construction, a shrinker keeps them valid, and each property
+  declares its seed, case count and size limits.
 - **Acceptance:** put the scenarios of a spec under `tests/<area>-acceptance/`, with
   `moonrockz/moonspec` where the suite uses Gherkin. Use public APIs only, and keep
   scenario state in the `World` of the scenario.
 - **Conformance:** when two engines or two transports must agree, write one scenario
   list and run it with each harness, as `tests/runtime-conformance` and
   `tests/plugins-conformance` do.
-- **Zero tests is a failure:** a target leg that runs no test must fail. The
-  `check:<area>` tasks check this.
+- **Zero tests is a failure:** a target leg that runs no test does not count as a
+  pass. `check:runtime`, `check:mediator`, `check:actors`, `check:logging` and
+  `check:sigstore` check this for their areas.
 - **A flaky test is a bug.** Make a bead for it and correct the test or the code. Do
   not only run the job again.
 - **Modes and commands:** follow
@@ -233,8 +235,8 @@ names are provisional.
 
 ## 8. Approved boundary exceptions
 
-Each exception below has an owner approval and a narrow scope. Do not add one without
-the owner. Do not use one for work that its paragraph does not name.
+Each exception below has a narrow scope. Do not add an exception without the owner.
+Do not use one for work that its paragraph does not name.
 
 ### TypeScript adapters
 

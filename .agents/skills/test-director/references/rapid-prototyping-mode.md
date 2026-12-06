@@ -36,8 +36,9 @@ In each status report in this mode, state:
 
 - Run the one target that fits the slice:
   - `--target js` or `--target native` for most library code.
-  - `--target wasm-gc` when the question is the kernel engine, a runtime driver or
-    the embedded host: only that target runs them.
+  - `--target wasm-gc` when the question is the kernel engine harness or a runtime
+    driver: only that target runs them.
+  - `--target wasm` or `--target wasm-gc` for the embedded host.
   - `--target native` for processes, signals, the file system and the plugin ABI.
 - Defer the other targets until graduation.
 
@@ -78,10 +79,10 @@ Complete each item that applies before you push to a pull request, merge, or tic
 task:
 
 - [ ] Test each rule of each smart constructor on each side of the limit.
-- [ ] Add or update the laws under `tests/<area>-laws/` and the scenarios under
+- [ ] Add or update the property tests, and the scenarios under
       `tests/<area>-acceptance/` that the spec needs.
-- [ ] Add each new package path to the check script of its area, so a target leg
-      with zero tests fails.
+- [ ] Add each new package path to the check script of its area, where the area
+      has one, so a target leg with zero tests fails.
 - [ ] Regenerate each generated file that the change affects.
 - [ ] Format with `mise run format`.
 - [ ] Pass `mise run lint` and `mise run validate`.

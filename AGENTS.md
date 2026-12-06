@@ -20,7 +20,7 @@ their area:
 | The words of the domain | [CONTEXT.md](CONTEXT.md) |
 | The shared OpenSpec schema and its tools | [openspec/README.md](openspec/README.md) |
 | Cross-builds with zig-cross | "Cross-builds with zig-cross" in [README.md](README.md) |
-| What each test suite covers | [tests/README.md](tests/README.md) |
+| What a test suite covers | The catalog of the test-director skill, then [tests/README.md](tests/README.md) |
 
 The MoonBit guide is upstream text. When it and this repository disagree, for example
 on the language of a task script, this file and `CODING_STANDARDS.md` win.
@@ -30,12 +30,13 @@ on the language of a task script, this file and `CODING_STANDARDS.md` win.
 - Use compilers, linters, formatters, static analyzers, and focused tests for the
   issues they can determine. Reserve manual reasoning for behavior, requirements,
   architecture, performance, and concurrency.
-- `.dev/` is the gitignored area for working documents: specs, plans, notes, scratch
-  scripts and their output. Put a plan at
+- `.dev/` is the gitignored area for new working documents: specs, plans, notes,
+  scratch scripts and their output. Put a plan at
   `.dev/docs/superpowers/plans/YYYY-MM-DD-<topic>-plan.md` and a design note at
   `.dev/docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`. Never `git add` a file
   under `.dev/`.
-- Keep `docs/superpowers/` design and implementation plans local. Never stage or
+- `docs/superpowers/` is the older place for these documents, and a tool can still
+  write there. Keep `docs/superpowers/` design and implementation plans local. Never stage or
   commit them. Add that path to `.git/info/exclude` when needed, without changing
   the tracked `.gitignore`. Preserve local files if removing them from an unpushed
   commit.
@@ -111,7 +112,8 @@ a ticked task. The modes, the gate and the suite catalog are in
 Run `mise run check` after changes. It runs lint, workspace and version validation,
 tests for `wasm`, `wasm-gc`, `js`, and `native`, the area checks, task script tests,
 and builds. Some checks of an area are not in it: see "What `mise run check` does not
-run" in the test-director skill. Run `mise run test:native-zig` and
+run" in
+[strict-mode.md](.agents/skills/test-director/references/strict-mode.md). Run `mise run test:native-zig` and
 `mise run build:cross` when changing native toolchain integration.
 Install Lefthook with `mise run hooks:install`. Run `mise run format` before
 committing MoonBit changes. Commit the `pkg.generated.mbti` files that `mise run lint`
@@ -166,8 +168,11 @@ holds no rules of its own. Change a rule only in the skill.
 | Code reviewer | `.agents/skills/code-review/` | `.claude/agents/code-reviewer.md` | `.codex/agents/code-reviewer.toml` | `.cursor/agents/code-reviewer.md` | `.github/agents/code-reviewer.agent.md` |
 | Test director | `.agents/skills/test-director/` | `.claude/agents/test-director.md` | `.codex/agents/test-director.toml` | `.cursor/agents/test-director.md` | `.github/agents/test-director.agent.md` |
 
-Claude Code and Grok read skills through the links in `.claude/skills/` and
-`.grok/skills/`. Each other tool reads `.agents/skills/` directly. The Copilot coding
+Claude Code and Grok read the `test-director`, `moonbit-agent-guide` and `openspec-*`
+skills through the links in `.claude/skills/` and `.grok/skills/`. The `code-review`
+skill has no link there, because Claude Code has a command of that name: the
+`code-reviewer` agent reads the skill file. Each other tool reads `.agents/skills/`
+directly. The Copilot coding
 agent installs the pinned toolchain with `.github/workflows/copilot-setup-steps.yml`.
 
 ## Publishing

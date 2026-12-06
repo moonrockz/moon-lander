@@ -39,12 +39,16 @@ In each status report in `Focused` mode, state:
    mise exec -- moon test <path>... --target <target>
    ```
    Each rule of a smart constructor has a test on each side of the limit.
-3. **The laws and the acceptance suites** of the capability, on each of their targets.
-4. **The check task of the capability**, on all of its targets. It runs the paths of
-   the capability and fails a target leg with zero tests:
+3. **The property tests and the acceptance suites** of the capability, on each of
+   their targets.
+4. **The check tasks of the capability** in the table below, on all of their
+   targets:
    ```shell
    mise run check:<area>
    ```
+   For the runtime, mediator, actors, logging and sigstore, the task also fails a
+   target leg with zero tests. For each other capability, read the test count of
+   each run: zero is a failure.
 5. **Scoped validators** when they apply: `mise exec -- openspec validate --all
    --strict` after a change in `openspec/`, `mise run test:scripts -- <name>.mbtx`
    after a change of a script, and the `check:<name>` task of a changed generator.
@@ -53,7 +57,7 @@ In each status report in `Focused` mode, state:
 
 | Capability | Packages | Suites | Check task | Deferred until `Strict` |
 | --- | --- | --- | --- | --- |
-| Runtime | `pkgs/runtime`, `pkgs/runtime/kernel`, `pkgs/runtime/driver` | `tests/runtime-conformance`, `tests/runtime-probe`, `tests/runtime-drivers` | `mise run check:runtime` | The mediator and actor suites that use the runtime, `mise run check` |
+| Runtime | `pkgs/runtime`, `pkgs/runtime/kernel`, `pkgs/runtime/driver` (no tests of its own: `tests/runtime-drivers` runs it) | `tests/runtime-conformance`, `tests/runtime-probe`, `tests/runtime-drivers` | `mise run check:runtime` | The mediator and actor suites that use the runtime, `mise run check` |
 | Mediator | `pkgs/mediator`, `pkgs/mediator/async` | `tests/mediator-acceptance`, `tests/mediator-async-acceptance`, `tests/mediator-composition-acceptance` | `mise run check:mediator` | `check:framework-registry`, `mise run check` |
 | Actors | `pkgs/actors`, `pkgs/actors/runtime` | `tests/actors-acceptance` | `mise run check:actors` | `check:signalr` when hubs use the change, `mise run check` |
 | Logging | `pkgs/logging`, `pkgs/logging/formatting`, `pkgs/logging/rolling`, `pkgs/logging-hosting-async` | `tests/logging-acceptance` | `mise run check:logging` | `check:logging-sinks` (child processes), `mise run check` |

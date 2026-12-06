@@ -9,18 +9,21 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply.
 
 ### 1. Unit tests and limit tests
 
-- Keep unit and regression tests beside each package: `*_test.mbt` for the public
-  API, `*_wbtest.mbt` only when a test must see internals.
+- Keep unit and regression tests beside each package. In `pkgs/`, use `*_test.mbt`
+  for the public API and `*_wbtest.mbt` only when a test must see internals. The
+  suites under `tests/` use `*_wbtest.mbt` files.
 - Test each rule of a smart constructor with values on each side of the limit.
 - When a law test or a report finds a bug, keep a regression test for its case.
 - Package README examples are in `README.mbt.md`, and `moon test` compiles them.
 
-### 2. Laws (`tests/<area>-laws/`)
+### 2. Laws
 
-- Add or update property tests for domain types, codecs and parsers.
+- Add or update property tests for domain types, codecs and parsers. They are beside
+  the package, or under `tests/<area>-laws/` when the area has that suite
+  (`tests/nbformat-laws`, `tests/notebooks-laws`, `tests/config-conventions-laws`).
 - A generator makes valid inputs by construction. A shrinker keeps them valid. Each
   property declares its seed, case count, size and shrink limits.
-- Law packages run on `wasm`, `wasm-gc`, `js` and `native`.
+- The law packages run on `wasm`, `wasm-gc`, `js` and `native`.
 
 ### 3. Acceptance (`tests/<area>-acceptance/`)
 
@@ -39,9 +42,12 @@ All rules in `.agents/skills/test-director/references/non-negotiables.md` apply.
 
 ### 5. Area checks (`check:<area>`)
 
-- Each area has a task that runs its paths on each target and fails a leg with zero
-  tests. Run it after a change of the area. See the capability table in
-  `focused-mode.md`.
+- Five areas have a task that runs their test paths on each target and fails a leg
+  with zero tests: `check:runtime`, `check:mediator`, `check:actors`,
+  `check:logging` and `check:sigstore`. Run it after a change of the area.
+- An area without such a task has no automatic check. Run its packages and suites
+  on each of their targets, and read the test count of each run: zero is a failure.
+- See the capability table in `focused-mode.md`.
 
 ### 6. Process, browser and registry checks
 
@@ -65,6 +71,7 @@ Run these and pass them before you push to a pull request, merge, or tick a task
    `build:node-adapter`, `build:websocket-adapter`, `build:browser-adapter`,
    `build:browser-fixture`, `build:plugin-guests`, `build:plugin-abi`,
    `build:openrpc-artifacts`, `build:openrpc-unicode`, `build:sigstore-assets`.
+   The frozen Moonx runtime has `moonx-runtime:generate` and `check:moonx-runtime`.
 2. Format: `mise run format`.
 3. Lint and validate: `mise run lint`, `mise run validate`. Stage the
    `pkg.generated.mbti` files that lint writes.
@@ -93,7 +100,13 @@ In this order: `check:node-adapter`, `check:websocket-adapter`,
 
 `test:browser` needs the browser engines. Install them one time with
 `mise run browsers:install` (add `-- --with-deps` on Linux). When you cannot install
-them, say in the report that `test:browser` did not run on your system. CI runs it.
+them, say in the report that `test:browser` did not run on your system.
+
+Pull request CI does not run the full list. No job of `ci.yml` runs `check:runtime`
+or `check:websocket-adapter`, and its browser job runs `test:browser-zig` with
+Chromium and Firefox only. WebKit runs each night and in the Release workflow. Thus
+a local `mise run check` is the only proof of these three before a merge (bead
+`lander-3th`).
 
 The Release workflow runs `mise run check` again on `main` before it publishes. A
 check that only this run does can fail a release after the merge, so run the full

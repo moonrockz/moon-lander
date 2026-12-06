@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-runtime-scheduler: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+svg text { fill: var(--fg); font: 14px system-ui, sans-serif; }
+svg .box { fill: var(--panel); stroke: var(--line); }
+svg .arrow { stroke: var(--muted); fill: none; }
+svg .note { fill: var(--muted); font-size: 12px; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-runtime-scheduler: design</h1>
+<p class="meta">OpenSpec change add-runtime-scheduler | 2026-12-06 | proposed, with two probes</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation. The requirements are in <a href="specs/scheduler-kernel/spec.md">scheduler-kernel</a>, <a href="specs/async-runtime/spec.md">async-runtime</a> and the five deltas in <a href="specs/">specs/</a>.</p>
+<p>These facts limit the design. Each one was observed with the pinned toolchain, 1.0.0-rc1.</p>
+<table>
+<thead><tr><th>Fact</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>moonbitlang/core/async</code> has no event loop on wasm-gc. <code>sleep</code> stops the program, a task group finds no current task, and <code>moon test</code> does not run an <code>async test</code>.</td><td>wasm-gc needs a different engine, and its tests are sync tests.</td></tr>
+<tr><td>A package can bind the compiler intrinsics <code>%async.suspend</code> and <code>%async.run</code>. A scheduler that uses only these two runs on all four targets.</td><td>The engine for wasm-gc can be MoonBit only.</td></tr>
+<tr><td>A core I/O call suspends the current task of the core scheduler. A task of a different scheduler cannot make that call.</td><td>On native, js and wasm, the engine stays <code>moonbitlang/core/async</code>.</td></tr>
+<tr><td>A target condition works on an import, a function, a type and a <code>pub using</code>.</td><td>One package can give core on three targets and its own code on wasm-gc.</td></tr>
+<tr><td>Only the main package of a program can export a function to its host.</td><td>The host pump is a function that the application exports. The library cannot export it.</td></tr>
+<tr><td>Moonrun gives a clock to a wasm-gc program, but no timer.</td><td>A blocking driver must read the clock in a loop while it waits.</td></tr>
+</tbody>
+</table>
+
+<details>
+<summary>Results of the two probes</summary>
+<p>Probe 1 is a scheduler of 150 lines with a ready queue, a timer heap and a run step. Its three sync tests pass on all four targets. The table shows 1,000,000 task switches in a release build. The numbers are not an equal comparison: the probe has no cancellation and no I/O polling.</p>
+<table>
+<thead><tr><th>Target</th><th>Probe scheduler</th><th><code>moonbitlang/core/async</code></th></tr></thead>
+<tbody>
+<tr><td>wasm-gc</td><td>16 ms to 21 ms</td><td>not available</td></tr>
+<tr><td>wasm</td><td>79 ms</td><td>225 ms</td></tr>
+<tr><td>js</td><td>27 ms</td><td>12,690 ms</td></tr>
+<tr><td>native</td><td>30 ms to 36 ms</td><td>166 ms</td></tr>
+</tbody>
+</table>
+<p>Probe 2 is a package that gives <code>with_task_group</code>, <code>TaskGroup</code>, <code>pause</code>, <code>sleep</code> and <code>now</code>: from core on native, js and wasm, and from probe 1 on wasm-gc. One consumer source with no target condition passes <code>moon check --deny-warn</code> on all four targets. Its test records <code>a1</code>, <code>b1</code>, <code>a2</code>, <code>b2</code> on each target. On wasm-gc the virtual clock ends at 5 ms. With no driver, work that does not wait ends, and a timer leaves the caller suspended.</p>
+<p>A reference check ran twelve tests against <code>moonbitlang/core/async</code> on native, js and wasm. They cover the task group, cancellation, time limit and coordination scenarios of <a href="specs/async-runtime/spec.md">async-runtime</a>. One result corrected a scenario: a task that is cancelled before its first run, and that does not wait, ends with its value. The scenarios now agree with the results. The scenarios that the check does not cover are still to be proved in task group 3.</p>
+</details>
+
+<p>Labels identify the source of a decision. <strong>Owner</strong> means that a maintainer decided it. <strong>Call</strong> means that this change chooses it. "Owner must confirm" marks a Call that changes a rule of <code>AGENTS.md</code> or the published set.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>A library that waits has one source and one behavior on four targets.</li>
+<li>No cost on native, js and wasm: no wrapper, no new type, no changed public API.</li>
+<li>A scheduler that a test can run with no host, no real time and no event loop.</li>
+<li>A way back: when <code>moonbitlang/core/async</code> supports wasm-gc, the second engine can go away and no consumer changes.</li>
+</ul>
+<p><strong>Non-goals:</strong> our scheduler on native, js or wasm; I/O on wasm-gc; a change to the hosting packages; more than one thread.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>An example goes through the decisions. The library <code>greeter</code> has an async topic <code>entered</code> with two handlers. The handler <code>greet</code> waits 50 ms for a name service, and the handler <code>count</code> does not wait. The application <code>board</code> uses <code>greeter</code> in a console program on native and in a browser page on wasm-gc.</p>
+
+<svg viewBox="0 0 760 330" role="img" aria-labelledby="layers-title">
+<title id="layers-title">One contract, two engines: a library uses the runtime contract, which is moonbitlang/core/async on native, js and wasm, and the kernel engine with a driver on wasm-gc</title>
+<rect class="box" x="230" y="10" width="300" height="44" rx="6"/>
+<text x="380" y="37" text-anchor="middle">greeter: one source, no target condition</text>
+<path class="arrow" d="M380 54 V78"/>
+<rect class="box" x="130" y="78" width="500" height="44" rx="6"/>
+<text x="380" y="105" text-anchor="middle">runtime contract: moonrockz/moon-lander-runtime</text>
+<path class="arrow" d="M230 122 V160"/>
+<path class="arrow" d="M540 122 V160"/>
+<text class="note" x="222" y="146" text-anchor="end">native, js, wasm</text>
+<text class="note" x="548" y="146">wasm-gc</text>
+<rect class="box" x="40" y="160" width="330" height="70" rx="6"/>
+<text x="205" y="188" text-anchor="middle">moonbitlang/core/async</text>
+<text class="note" x="205" y="210" text-anchor="middle">the same functions and types, given again</text>
+<rect class="box" x="400" y="160" width="330" height="70" rx="6"/>
+<text x="565" y="188" text-anchor="middle">kernel engine</text>
+<text class="note" x="565" y="210" text-anchor="middle">tasks, cancellation, queues on the kernel</text>
+<path class="arrow" d="M205 230 V260"/>
+<path class="arrow" d="M565 230 V260"/>
+<rect class="box" x="40" y="260" width="330" height="56" rx="6"/>
+<text x="205" y="284" text-anchor="middle">event loop of the target</text>
+<text class="note" x="205" y="304" text-anchor="middle">with files, sockets and processes</text>
+<rect class="box" x="400" y="260" width="330" height="56" rx="6"/>
+<text x="565" y="284" text-anchor="middle">scheduler kernel + one driver</text>
+<text class="note" x="565" y="304" text-anchor="middle">virtual time, blocking loop or host pump</text>
+</svg>
+
+<h3 id="eng-1">ENG-1. The build target selects the engine (Owner)</h3>
+<p>The owner chose option A: <code>moonbitlang/core/async</code> stays the engine on native, js and wasm, and our kernel is the engine on wasm-gc. A build has one engine. No run-time value selects it.</p>
+<p>Alternative: our kernel on each target, with a bridge that runs core I/O on a core task and wakes a kernel task. Not in this change. The kernel package builds on four targets, so that later change stays possible.</p>
+
+<h3 id="mod-1">MOD-1. A new framework module at the lowest level (Call; Owner must confirm)</h3>
+<p>The module is <code>moonrockz/moon-lander-runtime</code> in <code>pkgs/runtime</code>. It imports only the MoonBit core library, as core and logging do. Thus each framework module can use it later. In this change, only mediator and actors import it.</p>
+<table>
+<thead><tr><th>Package</th><th>Targets</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>moonrockz/moon-lander-runtime</code></td><td>wasm, wasm-gc, js, native</td><td>The contract (API-1)</td></tr>
+<tr><td><code>moonrockz/moon-lander-runtime/kernel</code></td><td>wasm, wasm-gc, js, native</td><td>The scheduler kernel (KRN-1)</td></tr>
+<tr><td><code>moonrockz/moon-lander-runtime/driver</code></td><td>wasm-gc</td><td>The three drivers (DRV-1)</td></tr>
+</tbody>
+</table>
+<p>This makes twelve framework modules and sixteen published libraries. The owner must confirm the count and the name. "Runtime" is also the name of a package in actors, hubs, the logging runtime and Moonx. Each import has an explicit alias, so no name collides.</p>
+<p>Alternative: packages in <code>moonrockz/moon-lander-core</code>. Rejected: core holds only domain types. Alternative: a module outside the framework set, as <code>moonrockz/signalr</code> is. Possible later with a rename; the module imports no framework module, so the move has no other cost.</p>
+
+<h3 id="api-1">API-1. The contract has the names and signatures of the core library (Call)</h3>
+<p>The contract is the part of <code>moonbitlang/core/async</code> that the framework libraries use, without I/O.</p>
+<table>
+<thead><tr><th>Area</th><th>Names</th></tr></thead>
+<tbody>
+<tr><td>Tasks</td><td><code>with_task_group</code>; <code>TaskGroup</code> with <code>spawn</code>, <code>spawn_bg</code>, <code>add_defer</code>, <code>return_immediately</code>; <code>Task</code> with <code>wait</code>, <code>try_wait</code>, <code>cancel</code>; <code>WaitedTaskAlreadyCancelled</code></td></tr>
+<tr><td>Yield and time</td><td><code>pause</code>, <code>sleep</code>, <code>now</code>, <code>with_timeout</code>, <code>with_timeout_opt</code></td></tr>
+<tr><td>Cancellation</td><td><code>is_being_cancelled</code>, <code>handle_cancellation</code>, <code>protect_from_cancel</code></td></tr>
+<tr><td>Coordination</td><td><code>Mutex</code>, <code>Cond</code>, <code>Semaphore</code>, <code>Queue</code> with its <code>Kind</code> and <code>QueueAlreadyClosed</code></td></tr>
+</tbody>
+</table>
+<p>On native, js and wasm, the root package gives the core names again. On wasm-gc, it defines the same names on the kernel.</p>
+<pre><code class="language-moonbit">#cfg(any(target="native", target="js", target="wasm"))
+pub using @aio {type TaskGroup, type Task, type Mutex, with_task_group, pause, sleep, now}
+
+#cfg(target="wasm-gc")
+pub async fn with_task_group(body : async (TaskGroup) -&gt; Unit) -&gt; Unit {
+  ...
+}</code></pre>
+<p>For <code>greeter</code>, the change is one import line. Its handler <code>greet</code> calls <code>@runtime.sleep(50)</code> on each target.</p>
+<p>Why the same names and types, and not our own wrapper types:</p>
+<ul>
+<li>No public API changes. <code>Subject::from_queue</code> of the actor runtime takes a core queue. On native, the contract queue is that type, so hubs and each application build unchanged.</li>
+<li>A contract task on native is a core task. It can call core files, sockets and processes.</li>
+<li>The way back is short: delete the code for wasm-gc.</li>
+</ul>
+<p>Alternative: opaque wrapper types on each target. Rejected: each consumer would get a new public type, and a package that moves later could not exchange values with one that moved first.</p>
+
+<h3 id="api-2">API-2. The contract keeps the raw values of the core signatures (Call; Owner must confirm)</h3>
+<p><code>sleep</code> and the time limits take milliseconds as <code>Int32</code>, and <code>now</code> gives <code>Int64</code>, as in core. This is an exception to the domain type rule of <code>AGENTS.md</code>. The reason is API-1: a different signature cannot be a core function that the package gives again. A consumer continues to hold a core <code>TimeLimit</code> and converts it at the call, as <code>mediator/async</code> does now. The frozen Moonx runtime has the same exception for upstream types.</p>
+<p>Alternative: typed time functions that take <code>TimeLimit</code>, as wrappers on each target. Then the runtime imports <code>moonrockz/moon-lander-core</code>, and the contract is not a drop-in for the core library. The owner can choose this; it changes only the three time functions and the level of the module.</p>
+
+<h3 id="krn-1">KRN-1. The kernel takes the time and reports the next action (Call)</h3>
+<p>The kernel is a value with a ready queue, a timer heap and wake-ups. It has one entry for a driver. It reads no clock and calls no host. This follows "Testable design" in <code>AGENTS.md</code>: the time is an input, and a test runs the same value with a deterministic runner.</p>
+<pre><code class="language-moonbit">pub fn Scheduler::step(self : Scheduler, now : Instant, budget : StepBudget) -&gt; Next
+
+pub enum Next {
+  Ready               // tasks are ready: call again
+  WaitUntil(Instant)  // no task is ready: the due time of the earliest timer
+  Idle(waiting~ : Int) // no task is ready and no timer exists
+}</code></pre>
+<p><code>Instant</code> and <code>StepBudget</code> are domain types of the kernel. <code>StepBudget</code> has a smart constructor that rejects zero and negative values. A supplied time before the last one does not move the kernel back. The names are a sketch; the requirements are in <a href="specs/scheduler-kernel/spec.md">scheduler-kernel</a>.</p>
+<p>The budget keeps a host responsive: two tasks that yield in a loop cannot keep one step of a browser page busy without end.</p>
+
+<h3 id="krn-2">KRN-2. Write the kernel and its engine; do not copy the core library (Call; Owner must confirm)</h3>
+<p>The engine for wasm-gc has three layers of our code: the kernel, the tasks with cancellation, and the coordination values. The conformance scenarios (TST-1) hold it to the behavior of the core engine.</p>
+<p>Alternative: copy the pure layer of <code>moonbitlang/core/async</code>, about 2,300 lines under Apache-2.0, and replace its event loop with the kernel. A script would make the copy again for each toolchain, as <code>scripts/moonx-runtime.mbtx</code> does for Moonx. This gives the core behavior at once. Not chosen, for three reasons: the owner wants a scheduler that is a foundation of the framework; the copy brings the full core API and its upkeep at each toolchain change; and the probe scheduler is faster than the core scheduler on each target that has both.</p>
+<p>Fallback: if task group 3 cannot make a conformance scenario pass without a copy of core logic, stop and ask the owner to change this decision. The contract, the drivers and the consumers do not change with it.</p>
+
+<h3 id="krn-3">KRN-3. Two compiler intrinsics, in one file of the kernel (Call; Owner must confirm)</h3>
+<p>The kernel binds <code>%async.suspend</code> and <code>%async.run</code> in one file. They are not public API of the toolchain. <code>pkgs/hosting/run.embedded.mbt</code> already binds two intrinsics with the same risk, and upstream issue moonbitlang/async#729 asks for a public way. A new validation rule permits such a binding only in the kernel, in that hosting file and in the frozen Moonx runtime. A toolchain change that breaks an intrinsic fails the kernel tests on four targets first.</p>
+
+<h3 id="eng-2">ENG-2. On wasm-gc, cancellation and each wait go through one function (Call)</h3>
+<p>The contract functions have no scheduler parameter: <code>pause()</code> is a free function. Thus the engine holds one private scheduler for the program. It is not public state. The kernel type itself stays an explicit value, and its tests make their own.</p>
+<p>Each wait of the engine, such as a timer, a queue or the end of a group, calls one private function. That function delivers a cancellation to the task, honors a protected step, and applies EMB-1. A task is cancelled only at this point, so code that does not wait runs to its next wait.</p>
+<p>A driver run starts with an empty scheduler. Tasks that a failed run left are dropped, so one test cannot change the next one.</p>
+
+<h3 id="drv-1">DRV-1. Three drivers for wasm-gc (Call)</h3>
+<table>
+<thead><tr><th>Driver</th><th>User</th><th>Clock</th><th>When no task is ready</th></tr></thead>
+<tbody>
+<tr><td>Virtual time</td><td>A sync test</td><td>Virtual, starts at 0</td><td>Moves the clock to the earliest timer</td></tr>
+<tr><td>Blocking</td><td>A program under Moonrun or a command-line tool</td><td>The clock of the host</td><td>Reads the clock until the earliest timer is due (DRV-2)</td></tr>
+<tr><td>Host pump</td><td>A browser page or another host that owns the loop</td><td>The host gives the time to each step</td><td>Returns the next action to the host</td></tr>
+</tbody>
+</table>
+<p>For <code>board</code>, a test uses the first driver, and the browser page uses the third one.</p>
+<pre><code class="language-moonbit">// A test of greeter on wasm-gc. It takes no real time.
+test "greet waits for the name service" {
+  let log = @driver.run_virtual(() =&gt; publish_entered("Ann"))
+  assert_eq(log, ["count", "greet Ann"])
+}</code></pre>
+<p>The page exports two functions of <code>board</code>: one starts the main task, and one calls the pump with the time of the page. The page calls the step, and the report tells it what to do.</p>
+<pre><code class="language-console">page                                  board (wasm-gc)
+  start()                    -------&gt;  starts the main task
+  step(now = 0)              -------&gt;  count ends, greet waits 50 ms
+                             &lt;-------  wait until 50
+  setTimeout(50 ms) ... step(now = 50) &gt;  greet continues and ends
+                             &lt;-------  idle, no task waits
+  a click: put the event into a queue, then step(now)
+                             -------&gt;  the task that waits for the queue continues</code></pre>
+<p>An event from the host enters through a sync operation of a contract value, such as <code>Queue::try_put</code>, and the host then calls the step. No new contract function is necessary.</p>
+<p>The drivers are a package for wasm-gc only. On native, js and wasm, a program starts with <code>async fn main</code>, as now. The core library has no public way to run async code from sync code, so one driver API for four targets is not possible.</p>
+
+<h3 id="drv-2">DRV-2. The blocking driver reads the clock while it waits (Call)</h3>
+<p>Moonrun gives a wasm-gc program no timer and no sleep. The blocking driver thus reads the clock in a loop until the earliest timer is due. It uses a processor core during that time. The documentation says this, and it names the host pump as the driver for a page and for each host that has a timer.</p>
+<p>Alternative: no blocking driver. Rejected: a console program for wasm-gc that uses a timer would then have no way to run under Moonrun.</p>
+
+<h3 id="drv-3">DRV-3. A run that cannot continue is a typed failure (Call)</h3>
+<p>In a blocking run or a virtual-time run, no code outside the run can give a wake-up. When the main task waits, no task is ready and no timer exists, the run ends with a typed stall failure. The host pump does not use this rule: its host can still bring an event, so its step reports <code>Idle</code> with the number of waiting tasks.</p>
+
+<h3 id="emb-1">EMB-1. With no driver, a wait first runs the ready tasks (Call)</h3>
+<p><code>hosting.run_embedded</code> runs a command with no driver. The mediator change gives it this rule on wasm-gc: a handler that does not wait ends, and a handler that waits is the typed failure <code>CommandSuspended</code>. This change keeps the rule for the full contract.</p>
+<p>When a wait of the engine (ENG-2) starts outside a task, the engine first runs the ready tasks until none is ready, with no clock change. If the wait can then end, it ends. If not, the caller suspends, and <code>run_embedded</code> reports its typed failure. The program does not stop.</p>
+<p>For <code>board</code> in the embedded host: <code>count</code> ends, <code>greet</code> starts its timer, the publish stays suspended, and the command fails with <code>CommandSuspended</code>. One detail changes from the mediator change: the second handler now starts before the failure. The run is a failure in both cases.</p>
+<p>Alternative: let <code>hosting.run_embedded</code> call a driver. Rejected for this change: hosting would import the runtime module, and the hosting packages are out of scope.</p>
+
+<h3 id="tst-1">TST-1. One scenario list, two harnesses (Call)</h3>
+<p>The conformance scenarios are public async functions in <code>tests/runtime-conformance</code>. Each one uses only the contract and returns its record of events. Two small files run them:</p>
+<table>
+<thead><tr><th>File</th><th>Targets</th><th>How it runs a scenario</th></tr></thead>
+<tbody>
+<tr><td>Core harness</td><td>wasm, js, native</td><td><code>async test</code> on the event loop</td></tr>
+<tr><td>Kernel harness</td><td>wasm-gc</td><td><code>test</code> with the virtual-time driver</td></tr>
+</tbody>
+</table>
+<p>Both compare the record with the same expected value. The core engine is the reference: a scenario must pass there before the kernel engine is changed to match. Scenarios use short waits, at most 50 ms, so the core legs stay fast and need no fake clock.</p>
+<p>The kernel has its own sync tests on four targets. The task <code>mise run check:runtime</code> runs the kernel tests, the conformance legs, the blocking driver under Moonrun and the host pump under Node.js. It fails when a leg runs zero tests. Its script owns the process lifecycle.</p>
+<p>The actor acceptance suite and the wasm-gc tests of the mediator use the same pattern: the scenario body is a public async function, and a harness for each engine runs it.</p>
+
+<h3 id="mig-1">MIG-1. The order of the changes and of the consumers (Call)</h3>
+<p><code>add-mediator-async-wasm-gc-operations</code> lands first. It gives the mediator one public API on four targets with private function pairs. This change then replaces those pairs with the contract, in task group 5. The decisions PUB-1 and TMO-1 of that change then apply only with no driver, where they are a consequence of EMB-1.</p>
+<p>That change adds the scenario "A handler waits on wasm-gc", which says that the second handler does not start. EMB-1 changes that. Task group 5 changes the scenario with a MODIFIED delta after that change is in the main spec. If the owner rejects that change, task group 5 also adds the operations to wasm-gc; the rest of this change does not depend on it.</p>
+<p>The actor runtime is the last consumer, in task group 6. It is the largest part, because its acceptance scenarios must move into functions that both harnesses can run. The owner can cut task group 6 into a later change. Then the deltas for <code>actors</code>, <code>actor-runtime-events</code> and the actor scenario of <code>framework-publication</code> move with it.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A toolchain changes or removes a compiler intrinsic.</td><td>One file binds them (KRN-3). The kernel tests fail on four targets in the toolchain change. Upstream issue moonbitlang/async#729 asks for a public replacement.</td></tr>
+<tr><td>The kernel engine differs from the core engine in a case that no scenario covers.</td><td>The conformance list is the contract (TST-1). Each difference that a consumer finds becomes a scenario first. KRN-2 has a fallback.</td></tr>
+<tr><td>A later <code>moonbitlang/core/async</code> supports wasm-gc.</td><td>The root package gives the core names on four targets, and the kernel engine goes away. Consumers do not change. The kernel and the virtual-time driver can stay for tests.</td></tr>
+<tr><td>A command of <code>run_embedded</code> runs inside a task of a driver. The kernel then records the wait of the command for the wrong task.</td><td>The documentation forbids it. Hosting on the contract, a later change, removes the case.</td></tr>
+<tr><td>The blocking driver uses a processor core while it waits (DRV-2).</td><td>The documentation says it and names the host pump. A timer import in Moonrun would remove it.</td></tr>
+<tr><td>Virtual-time tests run only on the wasm-gc leg, because the engine on the other targets is core.</td><td>The same scenarios run with real short waits on the other legs. The kernel has virtual-time tests on four targets.</td></tr>
+<tr><td>The actor acceptance suite has 52 tests to move (MIG-1).</td><td>Task group 6 moves the bodies without a change of content, and the three existing legs must stay green after each move.</td></tr>
+<tr><td>A release publishes the module before the contract is complete.</td><td>Each release needs owner approval. The README of the module lists the operations that exist.</td></tr>
+<tr><td>The probe numbers suggest more speed than the full engine has.</td><td>A manual benchmark task measures the full engine. It is not part of <code>mise run check</code>.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<ol>
+<li>Land <code>add-mediator-async-wasm-gc-operations</code>.</li>
+<li>Task groups 1 to 4 add the module. No existing package changes, so each step is safe to release.</li>
+<li>Task group 5 moves <code>mediator/async</code>, and task group 6 moves <code>actors/runtime</code>. On native, js and wasm, each one changes only its import: the types are the same.</li>
+<li>An application for wasm-gc that wants waits adds a driver. An application that uses <code>run_embedded</code> needs no change.</li>
+</ol>
+<p>Rollback: a consumer package returns to its import of <code>moonbitlang/core/async</code> and to its old target list. The runtime module can stay without a consumer.</p>
+<p>The hosting packages, the logging runtime, the plugin host and the SignalR packages can move to the contract in later changes. Each one needs I/O on wasm-gc first, or stays on three targets.</p>
+
+<h2 id="questions">Open questions</h2>
+<ul>
+<li>The final name of the module. All module names of the framework are provisional. A rename changes no requirement.</li>
+<li>A published JavaScript helper for the host pump, or only the documented sample. The step and its report do not depend on the answer.</li>
+<li>The backend from which <code>moon info</code> writes the interface file of the root package. The file from the wasm-gc backend lists each declaration; the file from another backend lists the core names.</li>
+</ul>
+
+</main>
+</body>
+</html>

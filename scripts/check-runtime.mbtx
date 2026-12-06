@@ -1,0 +1,189 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+/// Fail when a target leg of the runtime tests runs zero tests.
+///
+/// `moon test` exits with 0 when a package has no test entry for a target, and the workspace run
+/// skips a package that does not support a target. The scheduler-kernel and async-runtime specs
+/// say that such a leg MUST NOT count as a pass, so this check runs each runtime path for each
+/// target and requires a test count above zero.
+///
+/// The kernel tests and the conformance scenarios run on wasm, wasm-gc, js and native. The
+/// conformance package runs the same scenarios through the core harness on wasm, js and native,
+/// and through the kernel harness with the virtual-time driver on wasm-gc.
+///
+/// Usage: `mise run check:runtime [-- <target>...]`, or
+/// `moonx scripts/toolchain.mbtx scripts/check-runtime.mbtx`. With no target, it checks wasm,
+/// wasm-gc, js and native. A path does not run on a target that is not in its list.
+
+///|
+let all_targets : Array[String] = ["wasm", "wasm-gc", "js", "native"]
+
+///|
+/// The runtime packages and their suites, relative to the workspace root, each with the targets
+/// that it supports.
+let paths : Array[(String, Array[String])] = [
+  ("pkgs/runtime/kernel", all_targets),
+  ("tests/runtime-conformance", all_targets),
+]
+
+///|
+/// The `(path, target)` legs to run for `targets`, target by target, in path order. A path runs
+/// only on the targets in its list.
+fn legs(targets : Array[String]) -> Array[(String, String)] {
+  let result = []
+  for target in targets {
+    for entry in paths {
+      let (path, supported) = entry
+      if supported.contains(target) {
+        result.push((path, target))
+      }
+    }
+  }
+  result
+}
+
+///|
+/// The targets in `targets` that are not wasm, wasm-gc, js or native. A misspelled target would
+/// give zero legs, and zero legs must not count as a pass.
+fn unknown_targets(targets : Array[String]) -> Array[String] {
+  targets.filter(target => !all_targets.contains(target))
+}
+
+///|
+/// The count of the last `Total tests: N, ...` line in the output of `moon test`, or `None` when
+/// the output has no such line.
+fn test_count(output : String) -> Int32? {
+  let mut count = None
+  for line in output.split("\n") {
+    let line = line.trim(chars=" \t\r")
+    guard line.strip_prefix("Total tests: ") is Some(rest) else { continue }
+    guard rest.split(",").next() is Some(number) else { continue }
+    count = Some(@string.parse_int(number) catch { _ => continue })
+  }
+  count
+}
+
+///|
+async fn main {
+  let targets = @env.args()[1:].filter(arg => !arg.has_prefix("--"))
+  let targets = if targets.is_empty() { all_targets } else { targets }
+  let unknown = unknown_targets(targets)
+  guard unknown.is_empty() else {
+    println(
+      "❌ Unknown target: \{unknown.join(", ")}. Use wasm, wasm-gc, js or native.",
+    )
+    @env.exit(1)
+  }
+  for leg in legs(targets) {
+    let (path, target) = leg
+    let (code, out, err) = @process.collect_output("moon", [
+      "test", "--deny-warn", "--target", target, path,
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 else {
+      println(output)
+      println("❌ The runtime tests failed: \{path} on \{target}")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    match test_count(output) {
+      Some(count) if count > 0 =>
+        println("✅ \{path} on \{target}: \{count} tests")
+      Some(_) | None => {
+        println(output)
+        println("❌ \{path} on \{target} ran zero tests")
+        @env.exit(1)
+      }
+    }
+  }
+}
+
+///|
+test "legs give the kernel and conformance paths on four targets" {
+  let all = legs(all_targets)
+  for target in all_targets {
+    assert_true(all.contains(("pkgs/runtime/kernel", target)))
+    assert_true(all.contains(("tests/runtime-conformance", target)))
+  }
+  assert_eq(legs(["wasm-gc"]), [
+    ("pkgs/runtime/kernel", "wasm-gc"),
+    ("tests/runtime-conformance", "wasm-gc"),
+  ])
+}
+
+///|
+test "unknown_targets names each target that no path supports" {
+  assert_eq(unknown_targets(all_targets), [])
+  assert_eq(unknown_targets(["native", "natve", "wasm-gcc"]), [
+    "natve", "wasm-gcc",
+  ])
+}
+
+///|
+test "test_count reads the last total line" {
+  assert_eq(test_count("Total tests: 4, passed: 4, failed: 0.\n"), Some(4))
+  assert_eq(
+    test_count(
+      "Warning: no test entry found.\nTotal tests: 0, passed: 0, failed: 0.\n",
+    ),
+    Some(0),
+  )
+  assert_eq(test_count("Finished. moon: no work to do\n"), None)
+}
+
+///|
+async test "a leg that runs zero tests fails the check" {
+  let script = @fs.realpath("check-runtime.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-runtime")
+  defer @fs.rmdir(dir, recursive=true)
+  @fs.write_file(
+    "\{dir}/moon.mod",
+    "name = \"fixture/root\"\nprivate = true\nversion = \"0.0.1\"\n",
+  )
+  for
+    path in [
+      "pkgs", "pkgs/runtime", "pkgs/runtime/kernel", "tests", "tests/runtime-conformance",
+    ] {
+    @fs.mkdir("\{dir}/\{path}")
+  }
+  @fs.write_file("\{dir}/pkgs/runtime/kernel/moon.pkg", "")
+  @fs.write_file(
+    "\{dir}/pkgs/runtime/kernel/kernel_test.mbt",
+    "///|\ntest \"one\" {\n  assert_eq(1, 1)\n}\n",
+  )
+  @fs.write_file("\{dir}/tests/runtime-conformance/moon.pkg", "")
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "wasm"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_true(code != 0, msg=output)
+  assert_true(
+    output.contains("tests/runtime-conformance on wasm ran zero tests"),
+    msg=output,
+  )
+  @fs.write_file(
+    "\{dir}/tests/runtime-conformance/scenario_test.mbt",
+    "///|\ntest \"one\" {\n  assert_eq(1, 1)\n}\n",
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "wasm"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_eq(code, 0, msg=output)
+  assert_true(
+    output.contains("pkgs/runtime/kernel on wasm: 1 tests"),
+    msg=output,
+  )
+}

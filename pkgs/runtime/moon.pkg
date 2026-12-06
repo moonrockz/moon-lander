@@ -1,0 +1,22 @@
+// The async runtime contract: one set of names on four targets. On native, js
+// and wasm the engine is `moonbitlang/core/async` itself, so the import below
+// must keep a target condition that excludes wasm-gc; `mise run validate`
+// rejects the import without one. On wasm-gc the same names run on the
+// scheduler kernel (design add-runtime-scheduler, ENG-1).
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async" @aio,
+}
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/kernel",
+}
+
+options(
+  targets: {
+    "core_engine.mbt": [ "native", "js", "wasm" ],
+    "kernel_engine.mbt": [ "wasm-gc" ],
+  },
+)

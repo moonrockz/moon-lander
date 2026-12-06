@@ -1,0 +1,65 @@
+# Runtime
+
+Package: `moonrockz/moon-lander-runtime`
+
+The async runtime contract of the Moon-Lander framework: one set of task,
+time, cancellation and coordination operations on wasm, wasm-gc, js and
+native. The build target selects the engine. On native, js and wasm, the
+contract is `moonbitlang/core/async` itself: the package gives the core
+functions and types again, with no wrapper. On wasm-gc, the same names run on
+a scheduler kernel in MoonBit only.
+
+A library that imports this package as `@runtime` writes one source with no
+target condition:
+
+```text
+pub async fn demo() -> Array[String] {
+  let log = []
+  @runtime.with_task_group(group => {
+    group.spawn_bg(() => { log.push("a1"); @runtime.pause(); log.push("a2") })
+    group.spawn_bg(() => { log.push("b1"); @runtime.sleep(5); log.push("b2") })
+  })
+  log
+}
+```
+
+On each target the record is `a1`, `b1`, `a2`, `b2`.
+
+## Packages
+
+| Package | Targets | Content |
+| --- | --- | --- |
+| `moonrockz/moon-lander-runtime` | wasm, wasm-gc, js, native | The contract |
+| `moonrockz/moon-lander-runtime/kernel` | wasm, wasm-gc, js, native | The scheduler kernel |
+| `moonrockz/moon-lander-runtime/driver` | wasm-gc | The drivers |
+
+## The operations that exist
+
+The contract gives these operations now:
+
+| Area | Names |
+| --- | --- |
+| Tasks | `with_task_group`; `TaskGroup` with `spawn_bg` |
+| Yield and time | `pause`, `sleep`, `now` |
+
+The other operations of the contract (`spawn`, `Task`, cancellation, time
+limits, `Mutex`, `Cond`, `Semaphore` and `Queue`) arrive with the later task
+groups of the OpenSpec change `add-runtime-scheduler`. Do not release the
+module before the contract is complete.
+
+## Engines and drivers
+
+On native, js and wasm, a program starts with `async fn main`, as with
+`moonbitlang/core/async`. On wasm-gc, a driver of
+`moonrockz/moon-lander-runtime/driver` runs the engine:
+
+- `run_virtual(main)` runs `main` to its end with a virtual clock, from sync
+  code. A test uses it: a long wait takes no real time.
+
+With no driver on wasm-gc, work that does not wait still ends: an operation
+that must wait first runs the ready tasks, and then leaves its caller
+suspended. The program does not stop.
+
+The kernel is a scheduler value with a ready queue, a timer heap and
+wake-ups. It reads no clock: a driver gives each run step the time and gets
+the next action (`Ready`, `WaitUntil(due)` or `Idle(waiting~)`).

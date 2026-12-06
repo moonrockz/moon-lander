@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-runtime"
+
+import {
+  "moonbitlang/core/async",
+}
+
+// Values
+pub fn now() -> Int64
+
+pub async fn pause() -> Unit noraise
+
+pub async fn sleep(Int32) -> Unit noraise
+
+#callsite(autofill(loc))
+pub async fn with_task_group(async (@async.TaskGroup) -> Unit, loc~ : SourceLoc) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @async {type TaskGroup}
+
+// Traits

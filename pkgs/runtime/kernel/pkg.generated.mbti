@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-runtime/kernel"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum Next {
+  Ready
+  WaitUntil(Int64)
+  Idle(waiting~ : Int32)
+}
+
+type Scheduler
+pub fn Scheduler::drain(Self) -> Unit
+pub fn Scheduler::is_running(Self) -> Bool
+pub fn Scheduler::live(Self) -> Int32
+pub fn Scheduler::new() -> Self
+pub fn Scheduler::now(Self) -> Int64
+pub async fn Scheduler::pause(Self) -> Unit noraise
+pub fn Scheduler::reset(Self) -> Unit
+pub fn Scheduler::run_virtual(Self) -> Int64
+pub async fn Scheduler::sleep(Self, Int64) -> Unit noraise
+pub fn Scheduler::spawn(Self, async () -> Unit noraise) -> Unit
+pub async fn[T] Scheduler::suspend(Self, ((T) -> Unit) -> Unit) -> T noraise
+pub fn Scheduler::tick(Self, Int64) -> Next
+
+// Type aliases
+
+// Traits

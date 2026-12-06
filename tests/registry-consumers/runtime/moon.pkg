@@ -1,0 +1,19 @@
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+}
+
+// The wasm-gc entry runs the contract under the virtual-time driver.
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+options(
+  targets: {
+    "main.core.mbt": [ "native", "js", "wasm" ],
+    "main.gc.mbt": [ "wasm-gc" ],
+  },
+)
+
+pkgtype(kind: "executable")

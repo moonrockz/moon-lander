@@ -1,0 +1,7 @@
+// The scheduler kernel is MoonBit only. It must not import
+// `moonbitlang/core/async`: the kernel is the engine that replaces it on
+// wasm-gc, and `mise run validate` rejects that import.
+
+import {
+  "moonbitlang/core/deque",
+}

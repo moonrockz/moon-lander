@@ -1,0 +1,30 @@
+// One scenario list, two harnesses: the core harness runs each scenario as
+// an async test on wasm, js and native, and the kernel harness runs it as a
+// sync test under the virtual-time driver on wasm-gc (design
+// add-runtime-scheduler, TST-1).
+
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+}
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+} for "wbtest"
+
+// The core harness runs `async test` blocks, which need the core async
+// package in the test build.
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+options(
+  targets: {
+    "core_wbtest.mbt": [ "wasm", "js", "native" ],
+    "kernel_wbtest.mbt": [ "wasm-gc" ],
+  },
+)

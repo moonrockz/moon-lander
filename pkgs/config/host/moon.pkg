@@ -1,11 +1,24 @@
+// This package is empty on wasm and wasm-gc so portable hosting can import
+// it. Those drivers inject a FileTree into the pure core; only native and js
+// call this disk adapter, so only they have its imports.
+
+#cfg(any(target="native", target="js"))
 import {
   "moonrockz/moon-lander-config" @config,
   "moonbitlang/core/env",
+}
+
+// The native adapter reads the disk through `moonbitlang/core/async`. The js
+// adapter uses the Node.js adapter.
+
+#cfg(target="native")
+import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/os_error",
 }
 
+#cfg(any(target="native", target="js"))
 import {
   "moonrockz/expect",
   "moonrockz/moon-lander-config/conventions",
@@ -15,19 +28,23 @@ import {
   "moonrockz/moon-lander-config/parsers/yaml",
 } for "wbtest"
 
+#cfg(any(target="native", target="js"))
 import {
   "moonrockz/expect",
 } for "test"
 
-// This package is empty on wasm and wasm-gc so portable hosting can import
-// it. Those drivers inject a FileTree into the pure core; only native and js
-// call this disk adapter.
+// The js adapter itself does not use `moonbitlang/core/async`, but its async
+// tests do.
 
-// The pinned build system cannot condition imports by target. Native fs and
-// os_error imports are unused on js; all adapter imports are unused in the
-// empty wasm packages. Remove when target-conditional imports are supported.
+#cfg(target="js")
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
 
-warnings = "-29"
+#cfg(target="js")
+import {
+  "moonbitlang/core/async",
+} for "test"
 
 options(
   targets: {

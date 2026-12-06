@@ -26,15 +26,27 @@ name of the package, so they import `moonbitlang/core/async` as `@aio`. Write
 | --- | --- | --- |
 | `native`, `js` | All operations | A suspending handler uses the application's async runtime |
 | `wasm` | All operations | Runtime operations require `moonbitlang/core/async` event-loop imports. Non-suspending composition also works under `hosting.run_embedded` |
-| `wasm-gc` | Sender and basic middleware | `sender`, `Sender::from_sync`, `use_`, `send`, `middleware`, `before`, `after` and `finally_` need no event loop. Timeout and Topic operations are unavailable |
+| `wasm-gc` | All operations, for handlers that do not wait | No event loop exists, and the package imports no `moonbitlang/core/async`. `timeout` gives the reply or the error of its step. `publish_concurrent` runs the handlers in add order |
 
-An import of this public package can now be planned on all four targets. The
-sender and basic middleware use one implementation on every target. Timeout and
-topic operations stay in files restricted to their existing runtime targets.
-No event loop is provided or claimed for wasm-gc.
+An import of this public package can be planned on all four targets, and each
+operation builds on each target. The sender and basic middleware use one
+implementation on every target. No event loop is provided or claimed for
+wasm-gc, so these operations have a second implementation there:
+
+| Operation | `native`, `js`, `wasm` | `wasm-gc` |
+| --- | --- | --- |
+| `timeout` | Cancels a step that waits longer than the limit | Runs the step to its end. A step cannot wait, so it ends before a timer can end it |
+| `Topic::publish` | Checks for a caller cancellation between handlers | Has no cancellation check. No task exists that a caller can cancel |
+| `Topic::publish_concurrent` | Starts all handlers in one task group | Runs each handler to its end in add order. A task group also uses this order for handlers that do not wait |
+
+For a handler that does not wait, the replies, the errors, the handler order and
+the `PublishFailed` positions are the same on all four targets. On wasm, timeout
+and topic operations need the event loop of Moonrun: they do not run under
+`hosting.run_embedded` there.
 
 On wasm and wasm-gc, call a non-suspending send from the async command or hook
-that `hosting.run_embedded` executes. It waits for that call to complete before
+that `hosting.run_embedded` executes. On wasm-gc, a publish and a send with a
+timeout run there too. The driver waits for that call to complete before
 the embedded step returns. A handler or middleware that actually suspends is
 still the embedded driver's typed suspension failure, not successful completion.
 Use the async sender itself around a native/JS Promise or other async handler;

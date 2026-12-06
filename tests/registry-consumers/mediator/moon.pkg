@@ -1,16 +1,23 @@
 import {
   "moonrockz/moon-lander-mediator" @library,
   "moonrockz/moon-lander-mediator/async" @composition,
-  "moonrockz/moon-lander-hosting" @hosting,
-  "moonrockz/moon-lander-core" @core,
-  "moonbitlang/core/async" @aio,
 }
 
-// The build system cannot condition imports. The embedded entry does not use
-// aio; the runtime entry does not use hosting/core. Remove (29) when imports
-// can be conditional. Every entry executes the same public composition API.
+// Every entry executes the same public composition API. The embedded entry
+// runs it in the embedded host.
 
-warnings = "-29"
+#cfg(any(target="wasm", target="wasm-gc"))
+import {
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-core" @core,
+}
+
+// The runtime entry runs it on the `moonbitlang/core/async` event loop.
+
+#cfg(any(target="native", target="js"))
+import {
+  "moonbitlang/core/async" @aio,
+}
 
 options(
   targets: {

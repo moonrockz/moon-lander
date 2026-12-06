@@ -216,33 +216,55 @@ struct Queue[X] {
   kind : Kind
   items : Array[X]
   getters : WaitList[Result[X, Error]]
-  putters : WaitList[Result[Unit, Error]]
+  putters : Array[PendingPut[X]]
   mut closed : Error?
+}
+
+///|
+/// A put that waits on a full blocking queue. It holds its item, so a get
+/// can take the item at once, also from a queue with no free place.
+priv struct PendingPut[X] {
+  item : X
+  wake : (Result[Unit, Error]) -> Unit
+  mut dead : Bool
 }
 
 ///|
 /// A new, open queue. `kind` sets what a put into a full queue does.
 pub fn[X] Queue::Queue(kind~ : Kind) -> Queue[X] {
-  {
-    kind,
-    items: [],
-    getters: WaitList::new(),
-    putters: WaitList::new(),
-    closed: None,
+  { kind, items: [], getters: WaitList::new(), putters: [], closed: None, }
+}
+
+///|
+/// Take the first live waiting put, or `None` when none waits.
+fn[X] Queue::take_putter(self : Queue[X]) -> PendingPut[X]? {
+  while self.putters.length() > 0 {
+    let put = self.putters.remove(0)
+    if !put.dead {
+      return Some(put)
+    }
   }
+  None
 }
 
 ///|
 /// Take the first item without a wait, or report why the queue gives none.
-/// A freed place passes to the first waiting putter.
+/// The item of the first waiting put moves into the freed place. With no
+/// stored item, the get takes the item of a waiting put directly, as the
+/// `try_get` of core async does, so a queue of zero capacity hands over.
 fn[X] Queue::take_item(self : Queue[X]) -> Result[X, Error]? {
+  let waiting = self.take_putter()
   if self.items.length() > 0 {
     let item = self.items.remove(0)
-    match self.putters.take() {
-      Some(grant) => grant(Ok(()))
-      None => ()
+    if waiting is Some(put) {
+      self.items.push(put.item)
+      (put.wake)(Ok(()))
     }
     return Some(Ok(item))
+  }
+  if waiting is Some(put) {
+    (put.wake)(Ok(()))
+    return Some(Ok(put.item))
   }
   match self.closed {
     Some(error) => Some(Err(error))
@@ -252,8 +274,15 @@ fn[X] Queue::take_item(self : Queue[X]) -> Result[X, Error]? {
 
 ///|
 /// Accept `item` without a wait, or report why the queue cannot. `None`
-/// means a blocking queue is full: the putter must wait.
-fn[X] Queue::offer(self : Queue[X], item : X) -> Result[Unit, Error]? {
+/// means that the queue is full: a put waits on a blocking queue. With
+/// `discard`, a full discarding queue applies its discard rule, as `put`
+/// does. Without it, a full queue of each kind gives `None`, as `try_put`
+/// does in core async.
+fn[X] Queue::offer(
+  self : Queue[X],
+  item : X,
+  discard~ : Bool,
+) -> Result[Unit, Error]? {
   if self.closed is Some(error) {
     return Some(Err(error))
   }
@@ -269,13 +298,13 @@ fn[X] Queue::offer(self : Queue[X], item : X) -> Result[Unit, Error]? {
       self.items.push(item)
       Some(Ok(()))
     }
-    Blocking(limit) =>
-      if self.items.length() < limit {
-        self.items.push(item)
-        Some(Ok(()))
-      } else {
-        None
-      }
+    Blocking(limit) | DiscardOldest(limit) | DiscardLatest(limit) if self.items.length() <
+      limit => {
+      self.items.push(item)
+      Some(Ok(()))
+    }
+    Blocking(_) => None
+    DiscardOldest(_) | DiscardLatest(_) if !discard => None
     DiscardOldest(limit) => {
       self.items.push(item)
       while self.items.length() > limit {
@@ -317,17 +346,10 @@ pub fn[X] Queue::try_get(self : Queue[X]) -> X? raise {
 /// Add `item`. On a full blocking queue the put waits for a free place. On a
 /// closed queue the put raises the close error.
 pub async fn[X] Queue::put(self : Queue[X], item : X) -> Unit {
-  let outcome = engine_wait(() => self.offer(item), wake => {
-    self.putters.add(result => {
-      match result {
-        // The freed place passes to this putter: add the item now.
-        Ok(_) => {
-          self.items.push(item)
-          wake(Ok(()))
-        }
-        Err(error) => wake(Err(error))
-      }
-    })
+  let outcome = engine_wait(() => self.offer(item, discard=true), wake => {
+    let put = { item, wake, dead: false, }
+    self.putters.push(put)
+    () => put.dead = true
   })
   match outcome {
     Ok(_) => ()
@@ -336,10 +358,11 @@ pub async fn[X] Queue::put(self : Queue[X], item : X) -> Unit {
 }
 
 ///|
-/// Add `item` without a wait. The result is false when a full blocking queue
-/// cannot take it. On a closed queue the call raises the close error.
+/// Add `item` without a wait. The result is false when a full queue of any
+/// kind cannot take it; a full discarding queue then keeps its items. On a
+/// closed queue the call raises the close error.
 pub fn[X] Queue::try_put(self : Queue[X], item : X) -> Bool raise {
-  match self.offer(item) {
+  match self.offer(item, discard=false) {
     Some(Ok(_)) => true
     Some(Err(error)) => raise error
     None => false
@@ -366,5 +389,7 @@ pub fn[X] Queue::close(
     self.items.clear()
   }
   self.getters.wake_all(Err(failure))
-  self.putters.wake_all(Err(failure))
+  while self.take_putter() is Some(put) {
+    (put.wake)(Err(failure))
+  }
 }

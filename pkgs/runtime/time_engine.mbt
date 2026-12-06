@@ -8,16 +8,30 @@ pub suberror TimeoutError
 
 ///|
 /// Run `step` as a task with a timer of `millis` milliseconds that cancels
-/// it, and wait for its end. A cancellation of the caller cancels the step.
+/// it, and wait for its end. A cancellation of the caller cancels the step,
+/// waits for the step to end, and then continues in the caller, so the step
+/// never outlives the call, as in core async.
 async fn[X] run_with_limit(millis : Int32, step : async () -> X) -> Task[X] {
   let task = start_task(step, _ => ())
   let timer = scheduler.wake_after(millis.to_int64(), () => task.cancel())
-  errdefer {
-    timer.cancel()
-    task.cancel()
-  }
-  engine_wait(() => task.poll_end(), wake => task.waiters.add(wake))
+  let caller_cancelled = @kernel.capture_cancel(
+    () => {
+      engine_wait(() => task.poll_end(), wake => task.waiters.add(wake))
+      false
+    },
+    handler=() => {
+      timer.cancel()
+      task.cancel()
+      protect_from_cancel(() => {
+        engine_wait(() => task.poll_end(), wake => task.waiters.add(wake))
+      })
+      true
+    },
+  )
   timer.cancel()
+  if caller_cancelled {
+    @kernel.cancel_signal()
+  }
   task
 }
 

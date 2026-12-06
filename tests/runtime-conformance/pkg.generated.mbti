@@ -50,6 +50,14 @@ pub async fn queue_delivery() -> Array[String]
 
 pub fn queue_delivery_expected() -> Array[String]
 
+pub async fn queue_rendezvous() -> Array[String]
+
+pub fn queue_rendezvous_expected() -> Array[String]
+
+pub async fn queue_try_put_full() -> Array[String]
+
+pub fn queue_try_put_full_expected() -> Array[String]
+
 pub async fn semaphore_limit() -> Array[String]
 
 pub fn semaphore_limit_expected() -> Array[String]
@@ -61,6 +69,14 @@ pub fn tasks_overlap_expected() -> Array[String]
 pub async fn time_limits() -> Array[String]
 
 pub fn time_limits_expected() -> Array[String]
+
+pub async fn timeout_caller_cancelled() -> Array[String]
+
+pub fn timeout_caller_cancelled_expected() -> Array[String]
+
+pub async fn timeout_protected_value() -> Array[String]
+
+pub fn timeout_protected_value_expected() -> Array[String]
 
 // Errors
 

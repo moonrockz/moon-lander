@@ -105,3 +105,35 @@ test "a condition wakes all waiters" {
     cond_broadcast_expected(),
   )
 }
+
+///|
+test "a cancelled caller joins its timed step" {
+  assert_eq(
+    @driver.run_virtual(() => timeout_caller_cancelled()),
+    timeout_caller_cancelled_expected(),
+  )
+}
+
+///|
+test "a protected step ends after its limit" {
+  assert_eq(
+    @driver.run_virtual(() => timeout_protected_value()),
+    timeout_protected_value_expected(),
+  )
+}
+
+///|
+test "a zero-capacity queue hands over" {
+  assert_eq(
+    @driver.run_virtual(() => queue_rendezvous()),
+    queue_rendezvous_expected(),
+  )
+}
+
+///|
+test "try_put does not discard" {
+  assert_eq(
+    @driver.run_virtual(() => queue_try_put_full()),
+    queue_try_put_full_expected(),
+  )
+}

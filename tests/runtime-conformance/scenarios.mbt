@@ -394,3 +394,90 @@ pub async fn cond_broadcast() -> Array[String] {
 pub fn cond_broadcast_expected() -> Array[String] {
   ["woke 3"]
 }
+
+///|
+/// Scenario "A cancelled caller joins its timed step": an owner cancels a
+/// task that waits in `with_timeout`. The timed step runs its protected
+/// cleanup, and the enclosing group ends only after that cleanup.
+pub async fn timeout_caller_cancelled() -> Array[String] {
+  let log = []
+  @runtime.with_task_group(group => {
+    group.add_defer(() => log.push("group cleanup"))
+    let caller = group.spawn(allow_failure=true, () => {
+      @runtime.with_timeout(1000, () => {
+        defer @runtime.protect_from_cancel(() => {
+          @runtime.sleep(10)
+          log.push("step cleanup")
+        })
+        @runtime.sleep(500)
+      })
+    })
+    @runtime.pause()
+    caller.cancel()
+  })
+  log
+}
+
+///|
+pub fn timeout_caller_cancelled_expected() -> Array[String] {
+  ["step cleanup", "group cleanup"]
+}
+
+///|
+/// Scenario "A protected step ends after its limit": the limit cancels the
+/// step, the step ends with a value in a protected part, and the optional
+/// form gives that value, as in core.
+pub async fn timeout_protected_value() -> Array[String] {
+  let value : Int32? = @runtime.with_timeout_opt(5, () => {
+    @runtime.protect_from_cancel(() => @runtime.sleep(20))
+    7
+  })
+  [if value is Some(7) { "Some 7" } else { "other" }]
+}
+
+///|
+pub fn timeout_protected_value_expected() -> Array[String] {
+  ["Some 7"]
+}
+
+///|
+/// Scenario "A zero-capacity queue hands over": the producer puts before the
+/// consumer gets, and the value passes from the waiting putter.
+pub async fn queue_rendezvous() -> Array[String] {
+  let log = []
+  let queue : @runtime.Queue[Int32] = @runtime.Queue(kind=Blocking(0))
+  @runtime.with_task_group(group => {
+    group.spawn_bg(() => {
+      queue.put(7)
+      log.push("put ended")
+    })
+    @runtime.pause()
+    log.push("got \{queue.get()}")
+  })
+  log
+}
+
+///|
+pub fn queue_rendezvous_expected() -> Array[String] {
+  ["got 7", "put ended"]
+}
+
+///|
+/// Scenario "try_put does not discard": on a full queue that discards,
+/// `try_put` gives false and keeps the stored item.
+pub async fn queue_try_put_full() -> Array[String] {
+  let log = []
+  let oldest : @runtime.Queue[String] = @runtime.Queue(kind=DiscardOldest(1))
+  let latest : @runtime.Queue[String] = @runtime.Queue(kind=DiscardLatest(1))
+  for queue in [oldest, latest] {
+    ignore(queue.try_put("A"))
+    let admitted = queue.try_put("B")
+    log.push("\{admitted} \{queue.get()}")
+  }
+  log
+}
+
+///|
+pub fn queue_try_put_full_expected() -> Array[String] {
+  ["false A", "false A"]
+}

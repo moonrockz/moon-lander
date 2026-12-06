@@ -75,3 +75,23 @@ async test "a semaphore limits the tasks" {
 async test "a condition wakes all waiters" {
   assert_eq(cond_broadcast(), cond_broadcast_expected())
 }
+
+///|
+async test "a cancelled caller joins its timed step" {
+  assert_eq(timeout_caller_cancelled(), timeout_caller_cancelled_expected())
+}
+
+///|
+async test "a protected step ends after its limit" {
+  assert_eq(timeout_protected_value(), timeout_protected_value_expected())
+}
+
+///|
+async test "a zero-capacity queue hands over" {
+  assert_eq(queue_rendezvous(), queue_rendezvous_expected())
+}
+
+///|
+async test "try_put does not discard" {
+  assert_eq(queue_try_put_full(), queue_try_put_full_expected())
+}

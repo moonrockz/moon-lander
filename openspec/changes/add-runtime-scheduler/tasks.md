@@ -72,8 +72,8 @@ Bead: lander-lx3.6 (epic lander-lx3).
 
 Bead: lander-lx3.7 (epic lander-lx3).
 
-- [ ] 7.1 Run `mise run check`, `mise run check:framework-registry` and `mise exec -- openspec validate --all --strict` on the complete change. Verify that each one passes, and record a failure that is not from this change as a bead.
-- [ ] 7.2 Build a wasm-gc program in `tests/` that uses the async mediator and an actor under the blocking driver, and run it from `scripts/check-runtime.mbtx`. Verify that it prints the expected lines and that its build holds no package of `moonbitlang/core/async`.
+- [x] 7.1 Run `mise run check`, `mise run check:framework-registry` and `mise exec -- openspec validate --all --strict` on the complete change. Verify that each one passes, and record a failure that is not from this change as a bead. Note: `mise run check` stops at `check:plugin-abi` in this worktree (bug lander-gx6, not from this change); every other sub-task ran one at a time and passed. `test:browser` cannot run here: the Playwright harness is not installed (bead lander-brh).
+- [x] 7.2 Build a wasm-gc program in `tests/` that uses the async mediator and an actor under the blocking driver, and run it from `scripts/check-runtime.mbtx`. Verify that it prints the expected lines and that its build holds no package of `moonbitlang/core/async`. Note: the probe reads the compile steps of the build plan; the link step always carries the coroutine lowering and the stdio cores of the compiler, without an import.
 
 ## Workflow follow-up
 

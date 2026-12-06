@@ -269,9 +269,11 @@ async test "external callers cannot bypass mediator error invariants" {
   copy_api_package("\{root}/pkgs/core", "\{dir}/core")
   copy_api_package("\{root}/pkgs/mediator", "\{dir}/mediator")
   copy_api_package("\{root}/pkgs/mediator/async", "\{dir}/mediator/async")
+  copy_api_package("\{root}/pkgs/runtime", "\{dir}/runtime")
+  copy_api_package("\{root}/pkgs/runtime/kernel", "\{dir}/runtime/kernel")
   @fs.write_file(
     "\{dir}/moon.work",
-    "members = [\".\", \"core\", \"mediator\"]\n",
+    "members = [\".\", \"core\", \"mediator\", \"runtime\"]\n",
   )
   let manifest = @fs.read_file("\{root}/pkgs/mediator/moon.mod").text()
   let version_line = manifest

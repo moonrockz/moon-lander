@@ -77,6 +77,20 @@ fn names_core_async(plan : String) -> Bool {
 }
 
 ///|
+/// The compile steps of a `moon build --dry-run` plan, without the link
+/// steps. The compiler links its own coroutine lowering and the stdio cores
+/// into every wasm-gc executable, without an import, so only a compile step
+/// shows a real import of core async.
+fn compile_steps(plan : String) -> String {
+  plan
+  .split("\n")
+  .filter(line => !line.contains("link-core"))
+  .map(line => line.to_owned())
+  .collect()
+  .join("\n")
+}
+
+///|
 /// The targets in `targets` that are not wasm, wasm-gc, js or native. A misspelled target would
 /// give zero legs, and zero legs must not count as a pass.
 fn unknown_targets(targets : Array[String]) -> Array[String] {
@@ -213,6 +227,39 @@ async fn main {
       @env.exit(if code > 0 { code } else { 1 })
     }
     println("✅ tests/runtime-drivers/pump on wasm-gc: the host drove the run")
+
+    // The composed program runs the async mediator and an actor under the
+    // blocking driver, and no package of its build imports core async
+    // (task 7.2). The link step stays out of the probe: the compiler links
+    // its own coroutine lowering and the stdio cores into every wasm-gc
+    // executable, without an import.
+    let (code, out, err) = @process.collect_output("moon", [
+      "build", "tests/runtime-drivers/composed", "--dry-run", "--target", "wasm-gc",
+    ])
+    guard code == 0 else {
+      println(out.text() + err.text())
+      println("❌ The build plan of the composed program failed")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    guard !names_core_async(compile_steps(out.text() + err.text())) else {
+      println(
+        "❌ A package of the composed program imports a package of core async",
+      )
+      @env.exit(1)
+    }
+    let (code, out, err) = @process.collect_output("moon", [
+      "run", "--target", "wasm-gc", "tests/runtime-drivers/composed",
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 &&
+      output.contains("mediator and actors ran under the blocking driver") else {
+      println(output)
+      println("❌ The composed program failed")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    println(
+      "✅ tests/runtime-drivers/composed on wasm-gc: the mediator and an actor ran with no core async package",
+    )
   }
 }
 
@@ -254,6 +301,16 @@ test "names_core_async finds the bundle path of core async" {
       "-i '$MOON_TOOLCHAIN_ROOT/lib/core/_build/wasm-gc/release/bundle/deque/deque.mi:deque'",
     ),
   )
+}
+
+///|
+test "compile_steps drops the link steps of a plan" {
+  let plan = "moonc build-package ./main.mbt -i './bundle/deque/deque.mi:deque'\n" +
+    "moonc link-core './bundle/async/internal/coroutine/coroutine.core' -o out.wasm"
+  assert_false(names_core_async(compile_steps(plan)))
+  assert_true(names_core_async(plan))
+  let importing = "moonc build-package ./main.mbt -i './bundle/async/async.mi:aio'"
+  assert_true(names_core_async(compile_steps(importing)))
 }
 
 ///|

@@ -6,9 +6,9 @@ enum Counter {
 }
 
 ///|
-/// A standalone runtime consumer. It resolves only actors, core and async.
-async fn main {
-  let count = @aio.with_timeout_opt(5000, () => {
+/// One source on four targets: the counter runs on the runtime contract.
+async fn demo() -> Unit {
+  let count = @lander_runtime.with_timeout_opt(5000, () => {
     @actors.scope(scope => {
       let counter = scope.start(0, (state, message) => {
         match message {
@@ -22,9 +22,6 @@ async fn main {
       counter.send(Increment)
       counter.ask(reply => Read(reply))
     })
-  }) catch {
-    error => abort("the counter failed: \{error}")
-  }
+  })
   guard count is Some(1) else { abort("the counter gave a wrong count") }
-  println("ok")
 }

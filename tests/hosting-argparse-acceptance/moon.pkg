@@ -6,16 +6,18 @@ import {
   "moonbitlang/core/argparse",
   "moonrockz/expect",
   "moonbitlang/core/async",
-  "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+} for "wbtest"
+
+// `async/process` has no js process functions. Process-exit assertions run on
+// native.
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/process",
 } for "wbtest"
 
 // The driver uses the async runtime. Pure parsing tests in hosting run on all
 // four targets; driver acceptance tests run on native and js.
 
 supported_targets = "native+js"
-
-// `async/process` has no js process functions. Process-exit assertions run on
-// native; its import is unused on js. Remove when target imports are supported.
-
-warnings = "-29"

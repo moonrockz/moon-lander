@@ -39,7 +39,8 @@ application framework with no UI package. Moonbase owns its UI and desktop shell
   `exec moonx scripts/toolchain.mbtx scripts/<name>.mbtx "$@"`.
 - Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`.
   Each MoonBit task bootstraps with `moonx` from PATH, so the global toolchain must accept the frontmatter import syntax; the wrapper puts the pin first for every nested call.
-- Library, test and fixture packages use `moonbitlang/core/async`, never the standalone
+- Library, test and fixture packages use `moonbitlang/core/async`, or the
+  `moonrockz/moon-lander-runtime` contract that selects it, never the standalone
   `moonbitlang/async` module: its versions after 0.22.5 do not validate on wasm-gc, and
   0.22.5 has its own thread pool that does not link next to the core runtime (bead
   `lander-8vs`). Only `apps/site` keeps the standalone module, at 0.22.11, because
@@ -207,14 +208,18 @@ skill. Report these as problems:
 
 ## Publishing
 
-The framework is eleven modules: `moonrockz/moon-lander-core`,
-`moonrockz/moon-lander-logging`, `moonrockz/moon-lander-config`, `moonrockz/moon-lander-mediator`,
+The framework is twelve modules: `moonrockz/moon-lander-core`,
+`moonrockz/moon-lander-logging`, `moonrockz/moon-lander-runtime`,
+`moonrockz/moon-lander-config`, `moonrockz/moon-lander-mediator`,
 the optional `moonrockz/moon-lander-logging-hosting-async`, the optional
 `moonrockz/moon-lander-actors`, `moonrockz/moon-lander-hosting`, the optional
 parent-only `moonrockz/moon-lander-moonx`, the optional `moonrockz/moon-lander-hubs`,
 the optional `moonrockz/moon-lander-plugins`, and the umbrella `moonrockz/moon-lander`.
 Each imports only the modules below it (`mise run validate` checks this). The logging module imports only the MoonBit core
-library; `logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
+library; `runtime` imports only the MoonBit core library: its kernel package never
+imports `moonbitlang/core/async`, its root package imports it only outside wasm-gc,
+and only mediator, actors and the umbrella import the runtime module;
+`logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
 config, mediator or hosting; `actors` imports only core, `moonbitlang/core/async` and
 `moonrockz/ion`, with only the `moonrockz/ion/ion` package from Ion; `hubs` imports only
 core, logging, actors, hosting and `moonrockz/signalr`, with hosting only in its `hosting`

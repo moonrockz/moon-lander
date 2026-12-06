@@ -27,6 +27,10 @@ import {
 /// - No Moonx package, the frozen runtime included, imports `moonbitlang/core/async`, so the
 ///   frozen runtime never shares an executable with canonical async (framework-modules
 ///   scenario "Canonical runtime enters the Moonx module").
+/// - The runtime module imports no module. Its kernel package never imports canonical async,
+///   and its root package imports canonical async only under a target condition that excludes
+///   wasm-gc, where the contract runs on the kernel (openspec add-runtime-scheduler,
+///   framework-modules "Runtime dependency direction").
 /// - The Moonrun driver package `pkgs/hosting/moonrun` builds only for wasm, so a program that
 ///   selects it fails to build for another target (openspec add-hosting-moonrun-driver).
 ///
@@ -56,6 +60,7 @@ let docs_tool : String = "apps/site"
 let framework : Array[(String, String, Array[String])] = [
   ("pkgs/core", "moonrockz/moon-lander-core", []),
   ("pkgs/logging", "moonrockz/moon-lander-logging", []),
+  ("pkgs/runtime", "moonrockz/moon-lander-runtime", []),
   (
     "pkgs/config",
     "moonrockz/moon-lander-config",
@@ -64,7 +69,9 @@ let framework : Array[(String, String, Array[String])] = [
   (
     "pkgs/mediator",
     "moonrockz/moon-lander-mediator",
-    ["moonrockz/moon-lander-core", "moonrockz/moon-lander-logging"],
+    [
+      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-runtime",
+    ],
   ),
   (
     "pkgs/logging-hosting-async",
@@ -74,7 +81,7 @@ let framework : Array[(String, String, Array[String])] = [
   (
     "pkgs/actors",
     "moonrockz/moon-lander-actors",
-    ["moonrockz/moon-lander-core"],
+    ["moonrockz/moon-lander-core", "moonrockz/moon-lander-runtime"],
   ),
   (
     "pkgs/hosting",
@@ -104,8 +111,8 @@ let framework : Array[(String, String, Array[String])] = [
     "pkgs/lander",
     "moonrockz/moon-lander",
     [
-      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-config",
-      "moonrockz/moon-lander-mediator", "moonrockz/moon-lander-logging-hosting-async",
+      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-runtime",
+      "moonrockz/moon-lander-config", "moonrockz/moon-lander-mediator", "moonrockz/moon-lander-logging-hosting-async",
       "moonrockz/moon-lander-actors", "moonrockz/moon-lander-hosting",
     ],
   ),
@@ -284,7 +291,7 @@ fn dependency_errors(path : String, manifest : String) -> Array[String] {
   let errors = []
   for name in imported_modules(manifest) {
     let is_framework = framework.iter().any(other => other.1 == name)
-    if path == "pkgs/core" || path == "pkgs/logging" {
+    if path == "pkgs/core" || path == "pkgs/logging" || path == "pkgs/runtime" {
       errors.push(
         "\{path} imports \{name}; \{own} imports no module except moonbitlang/core",
       )
@@ -387,6 +394,162 @@ fn moonx_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The manifest of the kernel package of the runtime module. The kernel is
+/// the engine that replaces canonical async on wasm-gc, so it never imports
+/// canonical async.
+let runtime_kernel_manifest : String = "pkgs/runtime/kernel/moon.pkg"
+
+///|
+/// The manifest of the root package of the runtime module. Its canonical
+/// async import carries the contract on native, js and wasm, so each such
+/// import needs a target condition that excludes wasm-gc.
+let runtime_root_manifest : String = "pkgs/runtime/moon.pkg"
+
+///|
+/// Report canonical async in the kernel package, and a canonical async
+/// import of the runtime root package without a target condition that
+/// excludes wasm-gc.
+fn runtime_package_errors(path : String, manifest : String) -> Array[String] {
+  if path == runtime_kernel_manifest {
+    return imported_modules(manifest).filter_map(name => {
+      if name == canonical_async || name.has_prefix(canonical_async + "/") {
+        Some(
+          "\{path} imports \{name}; the kernel package of the runtime module must not import canonical async",
+        )
+      } else {
+        None
+      }
+    })
+  }
+  if path == runtime_root_manifest {
+    return runtime_root_async_errors(path, manifest)
+  }
+  []
+}
+
+///|
+/// Whether the `#cfg(...)` line `condition` excludes wasm-gc: it negates the
+/// target, or it lists targets and wasm-gc is not one of them.
+fn excludes_wasm_gc(condition : String) -> Bool {
+  condition.contains("not(target=\"wasm-gc\")") ||
+  !condition.contains("wasm-gc")
+}
+
+///|
+/// One error for each `import` block of the runtime root manifest that holds
+/// canonical async and does not stand under a `#cfg(...)` line that excludes
+/// wasm-gc.
+fn runtime_root_async_errors(path : String, manifest : String) -> Array[String] {
+  let lines = manifest.split("\n").map(line => line.to_owned()).collect()
+  let errors = []
+  let mut i = 0
+  while i < lines.length() {
+    let line = lines[i].trim(chars=" \t\r").to_owned()
+    guard line.has_prefix("import") else {
+      i += 1
+      continue
+    }
+    let mut end = i
+    while end < lines.length() && !lines[end].contains("}") {
+      end += 1
+    }
+    let mut holds_async = false
+    for j in i..<(end + 1) {
+      if j < lines.length() && lines[j].contains("\"" + canonical_async) {
+        holds_async = true
+      }
+    }
+    if holds_async {
+      let mut condition : String? = None
+      let mut k = i - 1
+      while k >= 0 {
+        let above = lines[k].trim(chars=" \t\r").to_owned()
+        if above.is_empty() || above.has_prefix("//") {
+          k -= 1
+          continue
+        }
+        if above.has_prefix("#cfg(") {
+          condition = Some(above)
+        }
+        break
+      }
+      let excluded = match condition {
+        Some(found) => excludes_wasm_gc(found)
+        None => false
+      }
+      if !excluded {
+        errors.push(
+          "\{path} imports \{canonical_async} without a target condition that excludes wasm-gc; the contract runs on the kernel there",
+        )
+      }
+    }
+    i = end + 1
+  }
+  errors
+}
+
+///|
+/// The text that binds a function to a compiler intrinsic.
+let intrinsic_marker : String = "= \"%async."
+
+///|
+/// Whether `path` may bind a compiler async intrinsic outside a test file:
+/// the kernel package of the runtime module, the embedded run of hosting and
+/// the frozen Moonx runtime (openspec add-runtime-scheduler, KRN-3).
+fn intrinsic_permitted(path : String) -> Bool {
+  path.has_prefix("pkgs/runtime/kernel/") ||
+  path.has_prefix("pkgs/moonx/runtime/") ||
+  path == "pkgs/hosting/run.embedded.mbt"
+}
+
+///|
+/// Whether `path` is a test file. A test file may bind an intrinsic, for
+/// example to run an async scenario from a sync test.
+fn intrinsic_test_file(path : String) -> Bool {
+  path.has_suffix("_test.mbt") || path.has_suffix("_wbtest.mbt")
+}
+
+///|
+/// One error for each compiler async intrinsic that the source `source` of
+/// the file `path` binds, when the file is not a test file and not one of the
+/// permitted files.
+fn intrinsic_errors(path : String, source : String) -> Array[String] {
+  guard !intrinsic_test_file(path) && !intrinsic_permitted(path) else {
+    return []
+  }
+  let errors = []
+  for line in source.split("\n") {
+    let line = line.to_owned()
+    guard line.find(intrinsic_marker) is Some(start) else { continue }
+    let from = start + intrinsic_marker.length() - 7
+    let name = match line[from:].find("\"") {
+      Some(end) => line[from:from + end].to_owned()
+      None => "%async."
+    }
+    errors.push(
+      "\{path} binds \{name}; compiler async intrinsics stay in pkgs/runtime/kernel, pkgs/hosting/run.embedded.mbt and the frozen Moonx runtime",
+    )
+  }
+  errors
+}
+
+///|
+/// Check every `.mbt` file at or below `dir` for a compiler async intrinsic.
+async fn intrinsic_tree_errors(dir : String) -> Array[String] {
+  let errors = []
+  for entry in @fs.readdir(dir, sort=true) {
+    guard entry != "_build" && entry != ".mooncakes" else { continue }
+    let child = "\{dir}/\{entry}"
+    if @fs.kind(child) is Directory {
+      errors.append(intrinsic_tree_errors(child))
+    } else if entry.has_suffix(".mbt") {
+      errors.append(intrinsic_errors(child, @fs.read_file(child).text()))
+    }
+  }
+  errors
+}
+
+///|
 /// The manifest of the Moonrun driver package.
 let moonrun_driver_manifest : String = "pkgs/hosting/moonrun/moon.pkg"
 
@@ -411,7 +574,7 @@ fn moonrun_package_errors(path : String, manifest : String) -> Array[String] {
 /// The modules with rules for their package manifests. A rule of a module that is not in this list
 /// does not run.
 let package_rules : Array[String] = [
-  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins",
+  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/runtime",
 ]
 
 ///|
@@ -426,6 +589,7 @@ async fn package_import_errors(dir : String) -> Array[String] {
     errors.append(moonrun_package_errors(path, manifest))
     errors.append(hubs_package_errors(path, manifest))
     errors.append(plugins_package_errors(path, manifest))
+    errors.append(runtime_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
     guard entry != "_build" && entry != ".mooncakes" else { continue }
@@ -543,6 +707,9 @@ async fn main {
       if !active.contains(dir) {
         error("\{dir} has moon.mod but is not an active member in moon.work")
       }
+    }
+    for message in intrinsic_tree_errors(root) {
+      error(message)
     }
   }
   if errors == 0 {
@@ -816,8 +983,9 @@ test "the module name of a moon.mod" {
 ///|
 test "each framework module folder is a member with its module name" {
   let active = [
-    "pkgs/core", "pkgs/logging", "pkgs/config", "pkgs/mediator", "pkgs/logging-hosting-async",
-    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/lander",
+    "pkgs/core", "pkgs/logging", "pkgs/runtime", "pkgs/config", "pkgs/mediator",
+    "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
+    "pkgs/plugins", "pkgs/lander",
   ]
   let names : Map[String, String] = Map([])
   for entry in framework {
@@ -880,11 +1048,133 @@ test "each framework module folder is a member with its module name" {
 }
 
 ///|
-test "the framework has eleven modules in the dependency direction" {
+test "the framework has twelve modules in the dependency direction" {
   assert_eq(framework.map(entry => entry.0), [
-    "pkgs/core", "pkgs/logging", "pkgs/config", "pkgs/mediator", "pkgs/logging-hosting-async",
-    "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/lander",
+    "pkgs/core", "pkgs/logging", "pkgs/runtime", "pkgs/config", "pkgs/mediator",
+    "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
+    "pkgs/plugins", "pkgs/lander",
   ])
+}
+
+///|
+test "the runtime module imports no module, and only mediator, actors and the umbrella import it" {
+  assert_eq(
+    dependency_errors(
+      "pkgs/runtime", "name = \"moonrockz/moon-lander-runtime\"\n",
+    ),
+    [],
+  )
+  assert_eq(
+    dependency_errors(
+      "pkgs/runtime", "import {\n  \"moonrockz/moon-lander-core@0.18.0\",\n}\n",
+    ),
+    [
+      "pkgs/runtime imports moonrockz/moon-lander-core; moonrockz/moon-lander-runtime imports no module except moonbitlang/core",
+    ],
+  )
+  assert_eq(
+    dependency_errors(
+      "pkgs/runtime", "import {\n  \"moonbitlang/x@0.5.6\",\n}\n",
+    ).length(),
+    1,
+  )
+  let runtime_import = "import {\n  \"moonrockz/moon-lander-runtime@0.18.0\",\n}\n"
+  for path in ["pkgs/mediator", "pkgs/actors", "pkgs/lander"] {
+    assert_eq(dependency_errors(path, runtime_import), [], msg=path)
+  }
+  for
+    path in [
+      "pkgs/config", "pkgs/logging-hosting-async", "pkgs/hosting", "pkgs/hubs", "pkgs/plugins",
+    ] {
+    assert_eq(dependency_errors(path, runtime_import), [
+      "\{names_of(path)} imports moonrockz/moon-lander-runtime, against the dependency direction of the framework modules",
+    ])
+  }
+}
+
+///|
+/// The module name of a framework folder in the table, for test messages.
+fn names_of(path : String) -> String {
+  match framework.search_by(entry => entry.0 == path) {
+    Some(index) => framework[index].1
+    None => path
+  }
+}
+
+///|
+test "the kernel package never imports canonical async" {
+  assert_eq(
+    runtime_package_errors(
+      "pkgs/runtime/kernel/moon.pkg", "import {\n  \"moonbitlang/core/deque\",\n}\n",
+    ),
+    [],
+  )
+  assert_eq(
+    runtime_package_errors(
+      "pkgs/runtime/kernel/moon.pkg", "import {\n  \"moonbitlang/core/async\" @aio,\n}\n",
+    ),
+    [
+      "pkgs/runtime/kernel/moon.pkg imports moonbitlang/core/async; the kernel package of the runtime module must not import canonical async",
+    ],
+  )
+  assert_eq(
+    runtime_package_errors(
+      "pkgs/runtime/kernel/moon.pkg", "import {\n  \"moonbitlang/core/async/aqueue\",\n} for \"test\"\n",
+    ).length(),
+    1,
+  )
+  // Another package of the module is free to import it under a condition.
+  assert_eq(
+    runtime_package_errors(
+      "pkgs/runtime/driver/moon.pkg", "import {\n  \"moonbitlang/core/async\",\n}\n",
+    ),
+    [],
+  )
+}
+
+///|
+test "the runtime root package imports canonical async only outside wasm-gc" {
+  let guarded =
+    #|#cfg(any(target="native", target="js", target="wasm"))
+    #|import {
+    #|  "moonbitlang/core/async" @aio,
+    #|}
+    #|
+    #|#cfg(target="wasm-gc")
+    #|import {
+    #|  "moonrockz/moon-lander-runtime/kernel" @kernel,
+    #|}
+  assert_eq(runtime_root_async_errors("pkgs/runtime/moon.pkg", guarded), [])
+  let unguarded =
+    #|import {
+    #|  "moonbitlang/core/async" @aio,
+    #|}
+  assert_eq(runtime_root_async_errors("pkgs/runtime/moon.pkg", unguarded), [
+    "pkgs/runtime/moon.pkg imports moonbitlang/core/async without a target condition that excludes wasm-gc; the contract runs on the kernel there",
+  ])
+  let includes_gc =
+    #|#cfg(any(target="native", target="wasm-gc"))
+    #|import {
+    #|  "moonbitlang/core/async" @aio,
+    #|}
+  assert_eq(
+    runtime_root_async_errors("pkgs/runtime/moon.pkg", includes_gc).length(),
+    1,
+  )
+  let negated =
+    #|#cfg(not(target="wasm-gc"))
+    #|import {
+    #|  "moonbitlang/core/async" @aio,
+    #|}
+  assert_eq(runtime_root_async_errors("pkgs/runtime/moon.pkg", negated), [])
+  // A comment between the condition and the import does not break the guard.
+  let commented =
+    #|#cfg(any(target="native", target="js", target="wasm"))
+    #|// The engine of the three targets.
+    #|import {
+    #|  "moonbitlang/core/async" @aio,
+    #|}
+  assert_eq(runtime_root_async_errors("pkgs/runtime/moon.pkg", commented), [])
 }
 
 ///|
@@ -1294,6 +1584,7 @@ async test "validation reads the package manifests of hubs, hosting and plugins"
   for
     package_dir in [
       "pkgs/hubs/hosting", "pkgs/hubs/runtime", "pkgs/hosting/moonrun", "pkgs/plugins/abi",
+      "pkgs/runtime/kernel",
     ] {
     @fs.mkdir("\{dir}/\{package_dir}", recursive=true)
   }
@@ -1314,9 +1605,19 @@ async test "validation reads the package manifests of hubs, hosting and plugins"
     "\{dir}/pkgs/plugins/abi/moon.pkg",
     "import { \"moonrockz/extism\" }",
   )
+  @fs.write_file(
+    "\{dir}/pkgs/runtime/kernel/moon.pkg",
+    "import { \"moonbitlang/core/async\" @aio }",
+  )
   @fs.write_file("\{dir}/pkgs/hosting/moonrun/moon.pkg", "")
   let (code, output) = run()
   assert_true(code != 0, msg=output)
+  assert_true(
+    output.contains(
+      "pkgs/runtime/kernel/moon.pkg imports moonbitlang/core/async",
+    ),
+    msg=output,
+  )
   assert_true(
     output.contains(
       "pkgs/hubs/runtime/moon.pkg imports moonrockz/moon-lander-hosting",
@@ -1358,5 +1659,62 @@ test "the Moonrun driver package builds only for wasm" {
       "pkgs/hosting/console/moon.pkg", "supported_targets = \"native+js\"\n",
     ),
     [],
+  )
+}
+
+///|
+test "compiler async intrinsics stay in the named files" {
+  let suspend = "async fn[T] suspend_with(register : ((T) -> Unit) -> Unit) -> T noraise + nocancel = \"%async.suspend\"\n"
+  let run = "fn run_async(work : async () -> Unit noraise) -> Unit = \"%async.run\"\n"
+  for
+    path in [
+      "pkgs/runtime/kernel/intrinsics.mbt", "pkgs/hosting/run.embedded.mbt", "pkgs/moonx/runtime/internal/coroutine/async_primitive.mbt",
+    ] {
+    assert_eq(intrinsic_errors(path, suspend + run), [], msg=path)
+  }
+  // A test file may bind one.
+  assert_eq(intrinsic_errors("pkgs/actors/runtime/loop_wbtest.mbt", run), [])
+  assert_eq(intrinsic_errors("tests/runtime-conformance/gc_test.mbt", run), [])
+  // Library code outside the named files may not.
+  assert_eq(intrinsic_errors("pkgs/actors/runtime/receive.mbt", suspend), [
+    "pkgs/actors/runtime/receive.mbt binds %async.suspend; compiler async intrinsics stay in pkgs/runtime/kernel, pkgs/hosting/run.embedded.mbt and the frozen Moonx runtime",
+  ])
+  assert_eq(intrinsic_errors("pkgs/hosting/run.mbt", run), [
+    "pkgs/hosting/run.mbt binds %async.run; compiler async intrinsics stay in pkgs/runtime/kernel, pkgs/hosting/run.embedded.mbt and the frozen Moonx runtime",
+  ])
+  // A mention in a comment without a binding does not count.
+  assert_eq(
+    intrinsic_errors("pkgs/actors/runtime/receive.mbt", "// %async.run\n"),
+    [],
+  )
+}
+
+///|
+async test "validation walks the trees for a forbidden intrinsic binding" {
+  let script = @fs.realpath("validate-packages.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-intrinsics")
+  defer @fs.rmdir(dir, recursive=true)
+  let work = StringBuilder()
+  work.write_string("members = [\n")
+  for (folder, name, _) in framework {
+    @fs.mkdir("\{dir}/\{folder}", recursive=true, allow_exist=true)
+    @fs.write_file("\{dir}/\{folder}/moon.mod", "name = \"\{name}\"\n")
+    @fs.write_file("\{dir}/\{folder}/moon.pkg", "")
+    work.write_string("  \"\{folder}\",\n")
+  }
+  work.write_string("]\n")
+  @fs.write_file("\{dir}/moon.work", work.to_string())
+  let binding = "fn run_async(work : async () -> Unit noraise) -> Unit = \"%async.run\"\n"
+  @fs.write_file("\{dir}/pkgs/hosting/run.embedded.mbt", binding)
+  let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
+  assert_eq(code, 0, msg=out.text() + err.text())
+  @fs.mkdir("\{dir}/pkgs/actors/runtime", recursive=true)
+  @fs.write_file("\{dir}/pkgs/actors/runtime/receive.mbt", binding)
+  let (code, out, err) = @process.collect_output("moonx", [script], cwd=dir)
+  let output = out.text() + err.text()
+  assert_true(code != 0, msg=output)
+  assert_true(
+    output.contains("pkgs/actors/runtime/receive.mbt binds %async.run"),
+    msg=output,
   )
 }

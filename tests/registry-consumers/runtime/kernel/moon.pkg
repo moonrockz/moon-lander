@@ -1,0 +1,5 @@
+import {
+  "moonrockz/moon-lander-runtime/kernel",
+}
+
+pkgtype(kind: "executable")

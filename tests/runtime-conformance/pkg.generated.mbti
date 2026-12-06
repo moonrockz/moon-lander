@@ -1,0 +1,87 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-tests/runtime-conformance"
+
+// Values
+pub async fn allowed_failure() -> Array[String]
+
+pub fn allowed_failure_expected() -> Array[String]
+
+pub async fn cancel_before_first_run() -> Array[String]
+
+pub fn cancel_before_first_run_expected() -> Array[String]
+
+pub async fn cancelled_task_result() -> Array[String]
+
+pub fn cancelled_task_result_expected() -> Array[String]
+
+pub async fn clock_sleep() -> Array[String]
+
+pub fn clock_sleep_expected() -> Array[String]
+
+pub async fn cond_broadcast() -> Array[String]
+
+pub fn cond_broadcast_expected() -> Array[String]
+
+pub async fn group_cleanup() -> Array[String]
+
+pub fn group_cleanup_expected() -> Array[String]
+
+pub async fn group_end_failure() -> Array[String]
+
+pub fn group_end_failure_expected() -> Array[String]
+
+pub async fn mutex_order() -> Array[String]
+
+pub fn mutex_order_expected() -> Array[String]
+
+pub async fn no_wait_task() -> Array[String]
+
+pub fn no_wait_task_expected() -> Array[String]
+
+pub async fn queue_cancelled_waiter() -> Array[String]
+
+pub fn queue_cancelled_waiter_expected() -> Array[String]
+
+pub async fn queue_closed() -> Array[String]
+
+pub fn queue_closed_expected() -> Array[String]
+
+pub async fn queue_delivery() -> Array[String]
+
+pub fn queue_delivery_expected() -> Array[String]
+
+pub async fn queue_rendezvous() -> Array[String]
+
+pub fn queue_rendezvous_expected() -> Array[String]
+
+pub async fn queue_try_put_full() -> Array[String]
+
+pub fn queue_try_put_full_expected() -> Array[String]
+
+pub async fn semaphore_limit() -> Array[String]
+
+pub fn semaphore_limit_expected() -> Array[String]
+
+pub async fn tasks_overlap() -> Array[String]
+
+pub fn tasks_overlap_expected() -> Array[String]
+
+pub async fn time_limits() -> Array[String]
+
+pub fn time_limits_expected() -> Array[String]
+
+pub async fn timeout_caller_cancelled() -> Array[String]
+
+pub fn timeout_caller_cancelled_expected() -> Array[String]
+
+pub async fn timeout_protected_value() -> Array[String]
+
+pub fn timeout_protected_value_expected() -> Array[String]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

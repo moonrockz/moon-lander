@@ -1,10 +1,22 @@
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
-  "moonbitlang/core/async" @aio,
+  "moonrockz/moon-lander-runtime" @lander_runtime,
 }
 
-// No wasm-gc: the actor runtime needs the `moonbitlang/core/async` event loop.
+// The wasm-gc entry runs the counter under the virtual-time driver.
 
-supported_targets = "wasm+js+native"
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+options(
+  targets: {
+    "main.core.mbt": [ "wasm", "js", "native" ],
+    "main.gc.mbt": [ "wasm-gc" ],
+  },
+)
+
+supported_targets = "wasm+wasm-gc+js+native"
 
 pkgtype(kind: "executable")

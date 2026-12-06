@@ -21,6 +21,7 @@ import {
 let publish_list : Array[(String, String)] = [
   ("pkgs/core", "moonrockz/moon-lander-core"),
   ("pkgs/logging", "moonrockz/moon-lander-logging"),
+  ("pkgs/runtime", "moonrockz/moon-lander-runtime"),
   ("pkgs/config", "moonrockz/moon-lander-config"),
   ("pkgs/mediator", "moonrockz/moon-lander-mediator"),
   ("pkgs/logging-hosting-async", "moonrockz/moon-lander-logging-hosting-async"),
@@ -196,7 +197,7 @@ async fn main {
   }
   if @env.args().contains("--check") {
     println(
-      "Publication policy verified: fifteen libraries; all tooling and tests private",
+      "Publication policy verified: sixteen libraries; all tooling and tests private",
     )
     return
   }
@@ -239,10 +240,10 @@ test "publish outcomes distinguish duplicates, transient and refused failures" {
 }
 
 ///|
-test "the allowlist holds fifteen libraries in publication order" {
+test "the allowlist holds sixteen libraries in publication order" {
   assert_eq(publish_list.map(entry => entry.1), [
-    "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-config",
-    "moonrockz/moon-lander-mediator", "moonrockz/moon-lander-logging-hosting-async",
+    "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-runtime",
+    "moonrockz/moon-lander-config", "moonrockz/moon-lander-mediator", "moonrockz/moon-lander-logging-hosting-async",
     "moonrockz/moon-lander-actors", "moonrockz/moon-lander-hosting", "moonrockz/moon-lander-moonx",
     "moonrockz/moon-lander", "moonrockz/notebooks", "moonrockz/openrpc", "moonrockz/sigstore",
     "moonrockz/signalr", "moonrockz/moon-lander-hubs", "moonrockz/moon-lander-plugins",

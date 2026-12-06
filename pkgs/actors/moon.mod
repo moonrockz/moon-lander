@@ -4,6 +4,7 @@ version = "0.18.0"
 
 import {
   "moonrockz/moon-lander-core@0.18.0",
+  "moonrockz/moon-lander-runtime@0.18.0",
   "moonrockz/ion@0.8.0",
 }
 

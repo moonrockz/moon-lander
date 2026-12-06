@@ -1,14 +1,20 @@
+// The actor runtime runs on the runtime contract: `moonbitlang/core/async`
+// on native, js and wasm, and the scheduler kernel on wasm-gc.
+
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-actors" @policy,
-  "moonbitlang/core/async" @aio,
-  "moonbitlang/core/async/cond_var",
+  "moonrockz/moon-lander-runtime" @lander_runtime,
   "moonbitlang/core/debug",
   "moonbitlang/core/deque",
   "moonbitlang/core/immut/sorted_map",
   "moonrockz/ion/ion",
 }
 
+// The package tests are async tests, and wasm-gc cannot run an async test.
+// The acceptance suite `tests/actors-acceptance` runs the runtime on wasm-gc.
+
+#cfg(any(target="native", target="js", target="wasm"))
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
   "moonrockz/moon-lander-core" @lander_core,
@@ -16,11 +22,36 @@ import {
   "moonrockz/ion/ion",
 } for "test"
 
+#cfg(any(target="native", target="js", target="wasm"))
 import {
   "moonbitlang/core/async" @aio,
 } for "wbtest"
 
-// No wasm-gc: `moonbitlang/core/async` has no event loop there. Add wasm-gc when
-// `moonbitlang/core/async` gives one.
+supported_targets = "wasm+wasm-gc+js+native"
 
-supported_targets = "wasm+js+native"
+options(
+  targets: {
+    "actor_test.mbt": [ "wasm", "js", "native" ],
+    "admission_test.mbt": [ "wasm", "js", "native" ],
+    "admission_wbtest.mbt": [ "wasm", "js", "native" ],
+    "ask_test.mbt": [ "wasm", "js", "native" ],
+    "clock_test.mbt": [ "wasm", "js", "native" ],
+    "clock_wbtest.mbt": [ "wasm", "js", "native" ],
+    "close_test.mbt": [ "wasm", "js", "native" ],
+    "directory_test.mbt": [ "wasm", "js", "native" ],
+    "events_test.mbt": [ "wasm", "js", "native" ],
+    "group_test.mbt": [ "wasm", "js", "native" ],
+    "keyed_timer_test.mbt": [ "wasm", "js", "native" ],
+    "lifetime_test.mbt": [ "wasm", "js", "native" ],
+    "lifetime_wbtest.mbt": [ "wasm", "js", "native" ],
+    "receive_test.mbt": [ "wasm", "js", "native" ],
+    "script_test.mbt": [ "wasm", "js", "native" ],
+    "select_test.mbt": [ "wasm", "js", "native" ],
+    "service_test.mbt": [ "wasm", "js", "native" ],
+    "stack_test.mbt": [ "wasm", "js", "native" ],
+    "timer_test.mbt": [ "wasm", "js", "native" ],
+    "topic_test.mbt": [ "wasm", "js", "native" ],
+    "undelivered_test.mbt": [ "wasm", "js", "native" ],
+    "README.mbt.md": [ "wasm", "js", "native" ],
+  },
+)

@@ -88,7 +88,7 @@ pub fn[M] Subject::from_reply(reply : Reply[M]) -> Subject[M] {
 
 ///|
 /// The destination of an async queue. A closed queue reports closed.
-pub fn[M] Subject::from_queue(queue : @aio.Queue[M]) -> Subject[M] {
+pub fn[M] Subject::from_queue(queue : @lander_runtime.Queue[M]) -> Subject[M] {
   let offer : (M) -> @policy.Admission = message => {
     let admitted = queue.try_put(message) catch { _ => return Closed }
     if admitted {

@@ -82,6 +82,7 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run validate` | Check workspace membership and shared versions |
 | `mise run validate:guides` | Check that the code blocks in `docs/guides/` are code that the workspace compiles |
 | `mise run test:scripts` | Test the build tooling |
+| `mise run check:runtime` | Fail when the runtime kernel or the conformance suite runs zero tests on a target |
 | `mise run check:mediator` | Fail when the mediator package or its acceptance suite runs zero tests on a target |
 | `mise run check:actors` | Fail when the actor policy root, the actor runtime or the actor acceptance suite runs zero tests on a target |
 | `mise run bench:actors` | Run the local actor receive benchmark in release mode. A manual tool: `check`, CI and the release workflow never run it |
@@ -100,8 +101,8 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:logging-sinks` | Run console, file, drain and signal scenarios in native, Node.js and Bun children, kill a writer on native and Moonrun, the ESM load, and the isolated logging consumers |
 | `mise run check:config` | Run core/profile acceptance, native/js profile files, and compare complete observations on all four targets |
 | `mise run check:formats` | Verify parser trimming, linked format overrides and leak rejection on all four targets |
-| `mise run check:framework-registry` | Audit all fifteen candidate archives and build isolated registry consumers on supported targets |
-| `mise run check:framework-published` | Release-only gate for all fifteen public archives and approved checksums |
+| `mise run check:framework-registry` | Audit all sixteen candidate archives and build isolated registry consumers on supported targets |
+| `mise run check:framework-published` | Release-only gate for all sixteen public archives and approved checksums |
 | `mise run check:moonx` | Qualify the optional launcher with the primary stock compiler and a real Node-owned host |
 | `mise run check:moonx-runtime` | Reconstruct and verify frozen source, patches, licenses and provenance |
 | `mise run check:moonx-retained` | Run retained upstream native and Wasm tests sequentially |
@@ -212,6 +213,12 @@ script. Also update the assessed versions above.
   [`moonrockz/moon-lander-logging`](pkgs/logging/README.mbt.md), imported as
   `@logging`: the bring-your-own `Logger` trait, structured log events with
   message templates, and the built-in loggers.
+- `pkgs/runtime/` contains
+  [`moonrockz/moon-lander-runtime`](pkgs/runtime/README.mbt.md), imported as
+  `@runtime`: the async runtime contract of the framework. The root package is
+  `moonbitlang/core/async` on native, js and wasm, and the same names on a
+  MoonBit-only scheduler kernel on wasm-gc. `kernel` holds the scheduler
+  (all four targets), and `driver` holds the wasm-gc drivers.
 - `pkgs/config/` contains
   [`moonrockz/moon-lander-config`](pkgs/config/README.mbt.md), imported as
   `@config`. The configuration core is the module root. `parsers/<name>` holds
@@ -391,7 +398,7 @@ queries, runtime cell capability inspection, and Ion-backed metadata. See
 
 Release versions are shared across workspace members. The framework modules
 listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` and
-`moonrockz/signalr` are in the publication allowlist of fifteen libraries and publish
+`moonrockz/signalr` are in the publication allowlist of sixteen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
 for example `moon add moonrockz/moon-lander@0.18.0`. The workspace root, docs site, `tests`
@@ -403,7 +410,7 @@ pull request that sets the version with `scripts/versions.mbtx set X.Y.Z` and
 adds the `## X.Y.Z` section to `CHANGELOG.md`. The Release workflow dry-runs
 its checks on that pull request. Merging it to `main` is the owner's approval:
 the workflow then runs the full check, publishes the public modules with the
-`MOONCAKES_USER_TOKEN` organization secret, verifies all fifteen published archives against approved checksums, runs isolated
+`MOONCAKES_USER_TOKEN` organization secret, verifies all sixteen published archives against approved checksums, runs isolated
 registry consumers and the format override checks on supported targets, and creates the GitHub
 release. See [the contributing guide](CONTRIBUTING.md).
 

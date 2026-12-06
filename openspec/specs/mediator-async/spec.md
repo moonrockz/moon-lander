@@ -188,9 +188,8 @@ same replies, errors and publish failures as the core value.
 ### Requirement: Same async behavior on wasm, js and native
 
 The existing async sender, middleware, timeout and topic APIs SHALL retain the
-same behavior on wasm, js and native. Sender and basic middleware composition
-SHALL also build on wasm-gc without requiring an event loop. Runtime-only
-timeout and topic operations SHALL remain limited by explicit target boundaries.
+same behavior on wasm, js and native. Each public operation SHALL also build on
+wasm-gc without requiring an event loop.
 A selected acceptance leg that runs zero tests MUST NOT count as a pass.
 
 #### Scenario: The acceptance suite on each target
@@ -200,6 +199,10 @@ A selected acceptance leg that runs zero tests MUST NOT count as a pass.
 #### Scenario: A four-target package imports public async composition
 - **WHEN** a scratch consumer imports the public sender and before/after/finally middleware
 - **THEN** planning and compilation succeed on wasm, wasm-gc, js and native without a copied mediator or unpublished dependency
+
+#### Scenario: A four-target package uses each public operation
+- **WHEN** a package without a target condition builds a topic, publishes sequentially and concurrently, and puts the timeout middleware on a sender
+- **THEN** compilation succeeds on wasm, wasm-gc, js and native
 
 ### Requirement: Core wrapping uses a typed alternative
 
@@ -248,3 +251,55 @@ typed deadline and cancellation behavior on supported targets.
 #### Scenario: Runtime failure, cancellation and timeout
 - **WHEN** an async handler fails, is cancelled, or exceeds the existing timeout
 - **THEN** its outcome passes through the real middleware with the specified after/finally behavior and no early synchronous dispatch
+
+### Requirement: Timeout and topic operations run on wasm-gc without an event loop
+
+On wasm-gc, the timeout middleware and both publish operations SHALL run a
+handler that does not wait to its end, with no event loop. They SHALL give the
+same replies, errors, handler order and combined publish error as on wasm, js
+and native. A handler that waits MUST stay the typed suspension failure of
+`hosting.run_embedded` and MUST NOT appear as complete.
+
+#### Scenario: Sequential publish on wasm-gc
+- **WHEN** an embedded command on wasm-gc publishes sequentially to a topic of three handlers that do not wait, and the second handler raises an error
+- **THEN** the three handlers run one time each in add order, and publish raises one mediator error that lists the failure at position 2 of 3
+
+#### Scenario: Concurrent publish on wasm-gc
+- **WHEN** an embedded command on wasm-gc publishes concurrently to a topic of three handlers that do not wait, and the first and the third handler raise an error
+- **THEN** the three handlers run one time each in add order, and publish raises one mediator error that lists the failure at position 1 before the failure at position 3
+
+#### Scenario: Topic middleware and a wrapped core topic on wasm-gc
+- **WHEN** an embedded command on wasm-gc publishes to a topic that has before, after and finally middleware, and to a wrapped core topic whose handler raises an error
+- **THEN** the middleware runs in attach order around the handlers of each publish, and the core publish error passes out unchanged
+
+#### Scenario: Timeout middleware on wasm-gc
+- **WHEN** an embedded command on wasm-gc sends through a sender that has a 1 ms timeout middleware, and the handler does not wait
+- **THEN** send gives the handler reply, or passes the handler error out unchanged, and raises no mediator timeout error
+
+#### Scenario: A handler waits on wasm-gc
+- **WHEN** the first of two handlers waits during a concurrent publish in an embedded command on wasm-gc
+- **THEN** the second handler runs to its end, the run ends with the typed suspension failure, and a later resume of the first handler does not change that result
+
+### Requirement: Timeout and topic operations wait under a driver on wasm-gc
+
+On wasm-gc under a driver of the runtime module, the timeout middleware and both
+publish operations SHALL have the behavior of wasm, js and native for a handler that
+waits. A concurrent publish SHALL let its handlers overlap. The timeout middleware
+SHALL end a slow step with the mediator timeout error. With no driver, a handler that
+waits MUST stay the typed suspension failure of `hosting.run_embedded`.
+
+#### Scenario: Handlers overlap on wasm-gc
+- **WHEN** a topic has two handlers that each wait 10 ms, and a caller publishes concurrently under the virtual-time driver
+- **THEN** the second handler starts before the first handler ends, and publish returns after both end, with the clock at 10 ms
+
+#### Scenario: Failures in add order on wasm-gc
+- **WHEN** during a concurrent publish under the virtual-time driver the third handler fails at 5 ms and the first handler fails at 10 ms
+- **THEN** publish raises one mediator error that lists the failure at position 1 before the failure at position 3
+
+#### Scenario: The handler is too slow on wasm-gc
+- **WHEN** a sender has a 50 ms timeout middleware, its handler waits 1,000 ms, and a caller sends under the virtual-time driver
+- **THEN** the handler stops before it ends, send raises a mediator timeout error that holds 50 ms, and the clock shows 50 ms
+
+#### Scenario: A handler waits with no driver
+- **WHEN** a handler waits for a timer during a concurrent publish in a command of `hosting.run_embedded` on wasm-gc
+- **THEN** the run ends with the typed suspension failure, and the program does not stop

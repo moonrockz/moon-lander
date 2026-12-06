@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change name: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Run the timeout and topic operations of the async mediator on wasm-gc: design</h1>
+<p class="meta">OpenSpec change add-mediator-async-wasm-gc-operations | 2026-12-06 | proposed, with a spike</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation and <a href="specs/mediator-async/spec.md">the requirements</a>. Three operations of the package call <code>moonbitlang/core/async</code>:</p>
+<table>
+<thead><tr><th>Operation</th><th>Call</th><th>On wasm-gc with the pinned core</th></tr></thead>
+<tbody>
+<tr><td><code>timeout</code></td><td><code>with_timeout</code></td><td>The timer is not implemented, and the call stops the program</td></tr>
+<tr><td><code>Topic::publish</code></td><td><code>is_being_cancelled</code>, <code>pause</code></td><td>No task is current, so the check stops the program</td></tr>
+<tr><td><code>Topic::publish_concurrent</code></td><td><code>with_task_group</code></td><td>No task is current, and no public function runs the scheduler</td></tr>
+</tbody>
+</table>
+<p>The upstream library says that wasm-gc is not supported, and its <code>async test</code> does not run there. The only way to run async code on wasm-gc is <code>hosting.run_embedded</code>. It runs a hook or a command until its first wait, and a wait is the typed failure <code>CommandSuspended</code>.</p>
+<p>Labels identify the source of a decision. <strong>Owner</strong> means that a maintainer confirmed it. <strong>Call</strong> means that this change chooses it.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> one public API on four targets, and one result on four targets for a handler that does not wait.</p>
+<p><strong>Non-goals:</strong> a scheduler, a timer or a cancellation source on wasm-gc, and a change of behavior on wasm, js or native.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>An example goes through the decisions. A library has a topic <code>entered</code> with the handlers <code>greet</code> and <code>count</code>, and a sender with a 50 ms timeout. An application for wasm-gc publishes to the topic and sends a request in the command of <code>run_embedded</code>.</p>
+
+<h3 id="cfg-1">CFG-1. A target condition selects one of two private functions (Call)</h3>
+<p>Each public function has one body on all four targets. The body calls a private function that has two definitions, each with a <code>#cfg</code> attribute. The import of <code>moonbitlang/core/async</code> has the same condition in <code>moon.pkg</code>, so the wasm-gc build of the library imports no part of that package.</p>
+<pre><code class="language-moonbit">#cfg(any(target="native", target="js", target="wasm"))
+async fn stop_if_cancelled() -&gt; Unit {
+  if @aio.is_being_cancelled() {
+    @aio.pause()
+  }
+}
+
+#cfg(target="wasm-gc")
+fn stop_if_cancelled() -&gt; Unit {
+
+}</code></pre>
+<p>The public documentation comment then has one copy. <code>timeout.runtime.mbt</code> becomes <code>timeout.mbt</code>, and the <code>targets</code> entries of <code>topic.mbt</code> and of the timeout file go away.</p>
+<p>Alternative: a second file for wasm-gc, selected in <code>targets</code>. Rejected, because each public function and its comment would have two copies that can differ.</p>
+
+<h3 id="pub-1">PUB-1. A concurrent publish on wasm-gc runs the handlers in add order (Call; Owner must confirm)</h3>
+<p>On the event-loop targets, the task group puts each handler in its queue in add order. A handler that does not wait runs to its end before the next one starts. So <code>greet</code> ends before <code>count</code> starts on each target, and the publish reports the failures in add order. On wasm-gc, a loop gives this result without a task group.</p>
+<p>The difference shows only when a handler waits. On the event-loop targets, <code>count</code> then starts while <code>greet</code> waits. On wasm-gc, the publish itself waits at <code>greet</code>, and <code>run_embedded</code> ends the run with <code>CommandSuspended</code>. A handler that waits is a failure there in each case, so no supported program sees the difference.</p>
+<p>Alternative: do not give <code>publish_concurrent</code> on wasm-gc. Rejected, because the library of the example would still need a target condition. Alternative: start each handler with the compiler intrinsic <code>%async.run</code> and join them with <code>%async.suspend</code>. Rejected, because <code>hosting</code> keeps these intrinsics in one file as a known risk, and the result is the same for each supported program.</p>
+
+<h3 id="pub-2">PUB-2. A sequential publish on wasm-gc has no cancellation check (Call)</h3>
+<p>The check between handlers exists because a handler can raise an ordinary error after its caller cancelled it. On wasm-gc, nothing can cancel a task: no scheduler holds one. The check is an empty function there.</p>
+
+<h3 id="tmo-1">TMO-1. The timeout middleware on wasm-gc runs its step to the end (Call; Owner must confirm)</h3>
+<p><code>with_timeout</code> runs its step in the task of the caller, and its timer can end the step only at a wait. A step that does not wait gives its reply on each target, also when it uses more time than the limit. So the sender of the example gives the same reply on wasm-gc when the middleware calls the step directly.</p>
+<p>Alternative: measure the time of the step and raise <code>TimedOut</code> after a late end. Rejected: the event-loop targets do not do this, and the reply of a complete step would be lost.</p>
+
+<h3 id="tst-1">TST-1. The acceptance suite is the test on wasm-gc (Call)</h3>
+<p>The tests of the package are async tests, and wasm-gc cannot run them. <code>tests/mediator-composition-acceptance</code> already runs the sender in <code>run_embedded</code> on wasm and wasm-gc. The new tests go there, for wasm-gc only, and <code>mise run check:mediator</code> already fails when that leg runs zero tests. The spike has ten new tests, and all pass.</p>
+<p>The package keeps its tests on wasm, js and native. The scratch consumer of <code>scripts/check-mediator.mbtx</code> required a compile failure of <code>timeout</code> and <code>topic</code> on wasm-gc. It now builds a sender with a timeout and a topic with both publish operations, and requires <code>moon check --deny-warn</code> to pass on each target.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A person expects a time limit on wasm-gc.</td><td>The README has a table of the differences. No target can end a step that does not wait.</td></tr>
+<tr><td>A later <code>moonbitlang/core/async</code> gives an event loop on wasm-gc, and the two definitions then differ for a handler that waits.</td><td>Remove the wasm-gc definitions and the import condition in that toolchain change. The acceptance tests for wasm-gc then run on the event loop and still pass, except the suspension test, which changes with the host.</td></tr>
+<tr><td>On wasm, the same operations still stop the program in the embedded host, so wasm-gc now does more than wasm there.</td><td>The README says it. A fix needs a way to ask core if a task is current, or a public way to run async code from sync code (moonbitlang/async#729).</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>No step is necessary. A consumer that has a target condition around a topic or a timeout can remove it.</p>
+
+</main>
+</body>
+</html>

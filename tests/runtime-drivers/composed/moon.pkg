@@ -1,0 +1,14 @@
+// The composed wasm-gc program of task 7.2: the async mediator and an
+// actor run together under the blocking driver, with no core async package
+// in the build.
+
+import {
+  "moonrockz/moon-lander-mediator/async" @mediator_async,
+  "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+supported_targets = "wasm-gc"
+
+pkgtype(kind: "executable")

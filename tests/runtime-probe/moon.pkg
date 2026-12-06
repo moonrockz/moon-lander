@@ -1,0 +1,8 @@
+// A probe package of the async runtime contract: one source with no target
+// condition that uses each contract name. `mise run check:runtime` compiles
+// it with `moon check --deny-warn` on wasm, wasm-gc, js and native (task
+// add-runtime-scheduler 3.5).
+
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+}

@@ -1,22 +1,41 @@
 import {
   "moonrockz/moon-lander-mediator" @library,
   "moonrockz/moon-lander-mediator/async" @composition,
-  "moonrockz/moon-lander-hosting" @hosting,
-  "moonrockz/moon-lander-core" @core,
-  "moonbitlang/core/async" @aio,
 }
 
-// The build system cannot condition imports. The embedded entry does not use
-// aio; the runtime entry does not use hosting/core. Remove (29) when imports
-// can be conditional. Every entry executes the same public composition API.
+// Every entry executes the same public composition API. The embedded entries
+// run it in the embedded host.
 
-warnings = "-29"
+#cfg(any(target="wasm", target="wasm-gc"))
+import {
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-core" @core,
+}
+
+// On wasm-gc, a handler that waits runs under a driver of the runtime module.
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+// The runtime entry runs it on the `moonbitlang/core/async` event loop.
+
+#cfg(any(target="native", target="js"))
+import {
+  "moonbitlang/core/async" @aio,
+}
 
 options(
   targets: {
     "main.embedded.mbt": [ "wasm", "wasm-gc" ],
+    "main.wasm.mbt": [ "wasm" ],
+    "main.gc.mbt": [ "wasm-gc" ],
     "main.runtime.mbt": [ "native", "js" ],
   },
 )
+
+supported_targets = "wasm+wasm-gc+js+native"
 
 pkgtype(kind: "executable")

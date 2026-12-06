@@ -1,0 +1,10 @@
+// This native probe gives a core async queue to a function that takes the
+// contract queue. The call compiles only because the contract type is the
+// core type on native (design add-runtime-scheduler, API-1; task 3.5).
+
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonbitlang/core/async/aqueue",
+}
+
+supported_targets = "native"

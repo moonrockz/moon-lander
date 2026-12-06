@@ -1,0 +1,12 @@
+// The drivers for wasm-gc. On native, js and wasm a program starts with
+// `async fn main` on the event loop of `moonbitlang/core/async`, so the
+// package exists only on wasm-gc (design add-runtime-scheduler, DRV-1).
+
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/kernel",
+  // The blocking driver reads the monotonic clock of the host (DRV-2).
+  "moonbitlang/core/bench",
+}
+
+supported_targets = "wasm-gc"

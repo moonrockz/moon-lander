@@ -21,6 +21,7 @@ import {
 priv enum ReleaseLibrary {
   Core
   Logging
+  Runtime
   Config
   Mediator
   LoggingHostingAsync
@@ -61,6 +62,7 @@ fn ReleaseLibrary::parse_name(
   match input {
     "moonrockz/moon-lander-core" => Core
     "moonrockz/moon-lander-logging" => Logging
+    "moonrockz/moon-lander-runtime" => Runtime
     "moonrockz/moon-lander-config" => Config
     "moonrockz/moon-lander-mediator" => Mediator
     "moonrockz/moon-lander-logging-hosting-async" => LoggingHostingAsync
@@ -83,6 +85,7 @@ fn ReleaseLibrary::fixture_name(self : ReleaseLibrary) -> String {
   match self {
     Core => "core"
     Logging => "logging"
+    Runtime => "runtime"
     Config => "config"
     Mediator => "mediator"
     LoggingHostingAsync => "logging-hosting-async"
@@ -396,7 +399,14 @@ async fn main {
       )
       let fixture = "\{root}/tests/registry-consumers/\{candidate.library.fixture_name()}"
       let fixture_files = if candidate.library is Mediator {
-        ["main.mbt", "moon.pkg", "main.embedded.mbt", "main.runtime.mbt"]
+        [
+          "main.mbt", "moon.pkg", "main.embedded.mbt", "main.wasm.mbt", "main.gc.mbt",
+          "main.runtime.mbt",
+        ]
+      } else if candidate.library is Runtime {
+        // The contract entry for native, js and wasm is an async main; the
+        // wasm-gc entry runs the same source under the virtual-time driver.
+        ["main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt"]
       } else if candidate.library is Hosting {
         [
           "main.mbt", "moon.pkg", "main.embedded.mbt", "main.runtime.mbt", "probe.js.mbt",
@@ -443,6 +453,14 @@ async fn main {
         // embedded host or a real native/JS runtime, outside this workspace.
         ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
+        // The wasm-gc entry runs a waiting publish under the virtual-time
+        // driver of the runtime module.
+        ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
+      }
+      if candidate.library is Actors {
+        // The runtime consumer names the contract and, on wasm-gc, the
+        // virtual-time driver.
+        ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
       }
       if candidate.library is Hosting {
         // The public stop probe consumer runs embedded or runtime hosts.
@@ -506,6 +524,15 @@ async fn main {
         // The server uses canonical async, which cannot share an executable with Moonx.
         guard !graph_has(graph, Moonx.name()) else {
           fail("The hubs consumer graph resolves \{Moonx.name()}: \{graph}")
+        }
+      }
+      if candidate.library is Runtime {
+        // The runtime module imports only the MoonBit core library.
+        let leaks = runtime_graph_leaks(graph)
+        guard leaks.is_empty() else {
+          fail(
+            "The runtime consumer graph has \{leaks.join(", ")}; the runtime module imports only the MoonBit core library: \{graph}",
+          )
         }
       }
       if candidate.library is Actors {
@@ -629,7 +656,7 @@ async fn main {
         } : Json).stringify(),
     )
     @async.with_timeout(1_800_000, verify)
-    println("All fifteen public registry consumers passed from \{dir}")
+    println("All sixteen public registry consumers passed from \{dir}")
     return
   }
   // The candidate archives are the only new registry entries. Their
@@ -747,6 +774,7 @@ async fn main {
 fn fixture_packages(library : ReleaseLibrary) -> Array[String] {
   match library {
     Hosting => ["logging", "completion"]
+    Runtime => ["kernel", "driver"]
     Actors => ["runtime"]
     Moonx => ["driver"]
     Signalr => ["server", "client"]
@@ -765,19 +793,23 @@ fn fixture_package_files(
 ) -> Array[String] {
   match (library, fixture_package) {
     (Plugins, "native") => ["main.mbt", "moon.pkg", "plugin.c"]
+    (Actors, "runtime") =>
+      ["main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt"]
     _ => ["main.mbt", "moon.pkg"]
   }
 }
 
 ///|
 /// The targets on which the generic steps run the consumer package `fixture_package` of `library`. The
-/// actor runtime uses `moonbitlang/async`, which has no wasm-gc event loop.
+/// actor runtime runs on the runtime contract: its wasm-gc entry uses the virtual-time driver.
 fn fixture_package_targets(
   library : ReleaseLibrary,
   fixture_package : String,
 ) -> Array[String] {
   match (library, fixture_package) {
-    (Actors, "runtime") => ["wasm", "js", "native"]
+    (Runtime, "kernel") => ["wasm", "wasm-gc", "js", "native"]
+    (Runtime, "driver") => ["wasm-gc"]
+    (Actors, "runtime") => ["wasm", "wasm-gc", "js", "native"]
     (Moonx, "driver") => ["wasm", "native"]
     (Signalr, "server") => ["wasm", "native"]
     (Signalr, "client") => ["js", "native"]
@@ -790,10 +822,59 @@ fn fixture_package_targets(
 }
 
 ///|
+/// The modules in the `moon tree` output `graph` that a runtime consumer must
+/// not resolve: each other release library and each external module. The
+/// runtime module imports only the MoonBit core library.
+fn runtime_graph_leaks(graph : String) -> Array[String] {
+  let forbidden = [
+    Core,
+    Logging,
+    Config,
+    Mediator,
+    LoggingHostingAsync,
+    Actors,
+    Hosting,
+    Moonx,
+    Lander,
+    Notebooks,
+    OpenRpc,
+    Sigstore,
+    Signalr,
+    Hubs,
+    Plugins,
+  ].map(library => library.name())
+  forbidden.push("moonbitlang/async")
+  forbidden.push("moonrockz/ion")
+  forbidden.filter(name => graph_has(graph, name))
+}
+
+///|
+test "the runtime consumers run the kernel on four targets and the driver on wasm-gc" {
+  assert_eq(fixture_packages(Runtime), ["kernel", "driver"])
+  assert_eq(fixture_package_targets(Runtime, "kernel"), [
+    "wasm", "wasm-gc", "js", "native",
+  ])
+  assert_eq(fixture_package_targets(Runtime, "driver"), ["wasm-gc"])
+  let standalone =
+    #|registry-consumer@0.0.1 (local /tmp/x) [workspace member]:
+    #|└─ moonrockz/moon-lander-runtime -> moonrockz/moon-lander-runtime@0.18.0
+  assert_eq(runtime_graph_leaks(standalone), [])
+  assert_eq(
+    runtime_graph_leaks(
+      standalone +
+      "\n   ├─ moonrockz/moon-lander-core -> moonrockz/moon-lander-core@0.18.0" +
+      "\n   └─ moonbitlang/async -> moonbitlang/async@0.22.11\n",
+    ),
+    ["moonrockz/moon-lander-core", "moonbitlang/async"],
+  )
+}
+
+///|
 fn moonx_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Core,
     Logging,
+    Runtime,
     Config,
     Mediator,
     LoggingHostingAsync,
@@ -814,7 +895,8 @@ fn moonx_graph_leaks(graph : String) -> Array[String] {
 
 ///|
 /// The modules in the `moon tree` output `graph` that a standalone actor consumer must not resolve:
-/// each release library except core and actors, and the configuration parsers.
+/// each release library except core, the runtime module and actors, and the configuration
+/// parsers.
 fn actor_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Logging,
@@ -852,6 +934,7 @@ fn signalr_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Core,
     Logging,
+    Runtime,
     Config,
     Mediator,
     LoggingHostingAsync,
@@ -905,9 +988,14 @@ test "a signalr graph resolves no other release library" {
 }
 
 ///|
-test "the actors runtime consumer runs on wasm, js and native only" {
+test "the actors runtime consumer runs on all four targets" {
   assert_eq(fixture_packages(Actors), ["runtime"])
-  assert_eq(fixture_package_targets(Actors, "runtime"), ["wasm", "js", "native"])
+  assert_eq(fixture_package_targets(Actors, "runtime"), [
+    "wasm", "wasm-gc", "js", "native",
+  ])
+  assert_eq(fixture_package_files(Actors, "runtime"), [
+    "main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt",
+  ])
   assert_eq(fixture_packages(Mediator), [])
   assert_eq(fixture_package_targets(Hosting, "logging"), [])
 }
@@ -1006,6 +1094,7 @@ fn sigstore_graph_leaks(graph : String) -> Array[String] {
   [
     Core,
     Logging,
+    Runtime,
     Config,
     Mediator,
     LoggingHostingAsync,
@@ -1070,6 +1159,7 @@ test "candidate identity parses one fixed library with its matching folder" {
     library in [
       Core,
       Logging,
+      Runtime,
       Config,
       Mediator,
       LoggingHostingAsync,

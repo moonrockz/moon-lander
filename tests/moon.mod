@@ -17,6 +17,7 @@ import {
   "moonrockz/moon-lander-moonx@0.18.0",
   "moonrockz/moon-lander-logging-hosting-async@0.18.0",
   "moonrockz/moon-lander-actors@0.18.0",
+  "moonrockz/moon-lander-runtime@0.18.0",
   "moonrockz/openrpc@0.18.0",
   "moonrockz/sigstore@0.18.0",
   "moonrockz/signalr@0.18.0",

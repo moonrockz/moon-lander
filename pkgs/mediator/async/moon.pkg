@@ -1,26 +1,31 @@
+// Timeouts, cancellation checks and task groups run on the runtime
+// contract: `moonbitlang/core/async` on native, js and wasm, and the
+// scheduler kernel on wasm-gc.
+
 import {
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-mediator" @mediator,
-  "moonbitlang/core/async" @aio,
+  "moonrockz/moon-lander-runtime" @runtime,
 }
 
+// Each operation builds on all four targets. The tests are async tests, and
+// wasm-gc cannot run an async test. The acceptance suite
+// `tests/mediator-composition-acceptance` runs the operations on wasm-gc.
+
+#cfg(any(target="native", target="js", target="wasm"))
 import {
   "moonrockz/moon-lander-mediator/async" @mediator_async,
 } for "test"
 
-// The build system cannot condition imports by target. Timeouts and topics use
-// these imports only on wasm/js/native; keep them unused on wasm-gc (29).
-// Remove this override when imports can be conditional.
+// The async tests run on the event loop of core async and name it as @aio.
 
-warnings = "-29"
-
-// Only sender and basic middleware composition are event-loop independent.
-// The runtime operations and their async-test harness need moonbitlang/core/async.
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async" @aio,
+} for "test"
 
 options(
   targets: {
-    "timeout.runtime.mbt": [ "wasm", "js", "native" ],
-    "topic.mbt": [ "wasm", "js", "native" ],
     "mediator_test.mbt": [ "wasm", "js", "native" ],
     "middleware_test.mbt": [ "wasm", "js", "native" ],
     "topic_test.mbt": [ "wasm", "js", "native" ],

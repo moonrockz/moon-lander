@@ -19,10 +19,31 @@ import {
 | --- | --- | --- |
 | `native`, `js` | Yes | The actors use the application's `moonbitlang/core/async` event loop |
 | `wasm` | Yes | The embedder must supply the `moonbitlang/core/async` event-loop imports |
-| `wasm-gc` | No | `moonbitlang/core/async` has no event loop there. A build that imports this package for `wasm-gc` fails |
+| `wasm-gc` | Yes | The actors run on the scheduler kernel of `moonrockz/moon-lander-runtime`, under a driver |
+
+The actors run on the runtime contract of `moonrockz/moon-lander-runtime`:
+`moonbitlang/core/async` on `native`, `js` and `wasm`, and the scheduler
+kernel on `wasm-gc`.
+
+## A wait on wasm-gc needs a driver
+
+On `wasm-gc` there is no event loop. An actor operation that waits, such as an
+`ask` of an actor that sleeps, needs a driver of
+`moonrockz/moon-lander-runtime/driver`:
+
+- `run_virtual` runs the actors on a virtual clock; a test clock for sync
+  tests.
+- `run_blocking` follows the real monotonic clock; for a program with an end.
+- `Pump` hands each step to the host, which owns the loop.
+
+In a command of `hosting.run_embedded` without a driver, the work that does
+not wait still runs; an actor operation that waits ends the run with the typed
+suspension failure of the embedded host, and the program does not stop. See
+the [runtime guide](../../../docs/guides/runtime/index.md).
 
 Each `mbt check` block on this page runs as a test with `mise run test` on
-`wasm`, `js` and `native`.
+`wasm`, `js` and `native`; the acceptance suite `tests/actors-acceptance`
+runs the same scenarios on `wasm-gc` under the virtual-time driver.
 
 ## A counter
 
@@ -32,12 +53,14 @@ state and one message, and gives `Continue(next_state)` or `Stop`.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 enum Tally {
   Bump
   Total(@actors.Reply[Int32])
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a counter replies one after one increment" {
   let count = @actors.scope <| scope => {
     let counter = scope.start(0) <| ((state, message) => {
@@ -117,9 +140,12 @@ No policy drops or overwrites a message. Select another capacity with
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a full mailbox gives Full, and an unbounded mailbox never does" {
   @actors.scope <| scope => {
-    let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+    let gate : @lander_runtime.Queue[Unit] = @lander_runtime.Queue(
+      kind=Unbounded,
+    )
     let one = @actors.MailboxCapacity::from_int(1)
     let slow = scope.start((), mailbox=Bounded(one)) <| ((_, _ : Int32) => {
       gate.get()
@@ -127,7 +153,7 @@ async test "a full mailbox gives Full, and an unbounded mailbox never does" {
     })
     slow.send(1) // in progress: it does not count
     while slow.queued_count() > 0 {
-      @aio.pause()
+      @lander_runtime.pause()
     }
     assert_eq(slow.try_send(2), Accepted)
     assert_eq(slow.try_send(3), Full)
@@ -195,6 +221,7 @@ also goes in `bind`.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 #derive(Eq, Debug)
 enum SignIn {
   Hello(String)
@@ -203,6 +230,7 @@ enum SignIn {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 fn hello_name(message : SignIn) -> String? {
   match message {
     Hello(name) => Some(name)
@@ -211,6 +239,7 @@ fn hello_name(message : SignIn) -> String? {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 fn pin_value(message : SignIn) -> Int32? {
   match message {
     Pin(pin) => Some(pin)
@@ -220,6 +249,7 @@ fn pin_value(message : SignIn) -> Int32? {
 
 ///|
 /// The first Hello and the first Pin, in any order, within five seconds.
+#cfg(not(target="wasm-gc"))
 fn sign_in() -> @actors.Receive[SignIn, String] {
   let five_seconds = @lander_core.TimeLimit::seconds(5) catch { _ => panic() }
   @actors.select(hello_name)
@@ -228,6 +258,7 @@ fn sign_in() -> @actors.Receive[SignIn, String] {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "an actor joins two selected messages" {
   let result = @actors.scope <| scope => {
     let actor = scope.spawn(_ => sign_in())
@@ -245,6 +276,7 @@ result is the last state:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a state loop adds values until a stop message" {
   let sum = @actors.receive_loop(0) <| ((total, message : Int32?) => {
     match message {
@@ -284,6 +316,7 @@ for another message. `run_test` also gives the messages that remain.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "sign_in takes the first pin after hello and leaves the chatter" {
   let messages = [Chatter("x"), Pin(7), Hello("ann"), Chatter("y")]
   assert_eq(sign_in() |> @actors.run_messages(messages), Some("ann:7"))
@@ -292,6 +325,7 @@ async test "sign_in takes the first pin after hello and leaves the chatter" {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "sign_in times out when no pin arrives" {
   let run = @actors.run_test(sign_in(), [Hello("ann")], at_end=Expire)
   assert_eq(run.result(), Some("timed out"))
@@ -313,6 +347,7 @@ test needs no real waiting.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "sign_in times out five seconds after hello" {
   let five_seconds = @lander_core.TimeLimit::seconds(5)
   let result = sign_in()
@@ -329,6 +364,7 @@ clock starts at zero and moves only when the test calls `advance`:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "an actor on a test clock times out without real waiting" {
   let clock = @actors.TestClock::new()
   let result = @actors.scope(clock~) <| scope => {
@@ -355,7 +391,7 @@ scope. Its deadline uses the real time.
 
 
 A test that needs the real runtime orders its events with acknowledgements,
-such as an `@aio.Queue`, not with sleeps.
+such as an `@lander_runtime.Queue`, not with sleeps.
 
 Running a receive does not make the call stack grow with its steps. The test
 suite runs loops of 100,000 steps, both a loop that carries its state forward
@@ -380,6 +416,7 @@ and the senders wait. Choose one of these recoveries:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a timed select on a full mailbox of skipped messages keeps them" {
   let log = @actors.scope <| scope => {
     let one = @actors.MailboxCapacity::from_int(1)
@@ -409,6 +446,7 @@ lookup.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 enum Shelf {
   Put(String)
   Size(@actors.Reply[Int32])
@@ -416,6 +454,7 @@ enum Shelf {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "one protocol answers with an Int and an Array" {
   @actors.scope <| scope => {
     let shelf = scope.start([]) <| ((items : Array[String], message) => {
@@ -460,7 +499,7 @@ kinds of target adapt to it:
 | --- | --- |
 | `actor_ref.to_subject()` | The actor's mailbox. An ask through it sees the end of the actor |
 | `Subject::from_reply(reply)` | A one-shot reply: the first message is delivered, later ones report closed |
-| `Subject::from_queue(queue)` | An `@aio.Queue` |
+| `Subject::from_queue(queue)` | An `@lander_runtime.Queue` |
 | `Subject::new(send~, try_send~)` | Caller-supplied functions: `send` gives `Admitted` or `Rejected`. The runtime cannot check that they keep the mailbox rules |
 | `subject.contramap(f)` | Maps each message with `f` before admission, with no other queue or task |
 
@@ -468,12 +507,14 @@ kinds of target adapt to it:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 enum Feed {
   Temperature(Int32)
   Total(@actors.Reply[Int32])
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a mapped destination puts events in the same mailbox" {
   @actors.scope <| scope => {
     let feed = scope.start(0) <| ((sum, message) => {
@@ -516,10 +557,15 @@ get the same outcome, and cancelling one joiner does not cancel the actor.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "close gives the queued messages, and join waits for the one in progress" {
   @actors.scope <| scope => {
-    let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-    let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+    let gate : @lander_runtime.Queue[Unit] = @lander_runtime.Queue(
+      kind=Unbounded,
+    )
+    let started : @lander_runtime.Queue[Unit] = @lander_runtime.Queue(
+      kind=Unbounded,
+    )
     let printer = scope.start(0) <| ((count, job : String) => {
       if job == "slow" {
         started.put(())
@@ -542,7 +588,7 @@ async test "close gives the queued messages, and join waits for the one in progr
 ```
 
 Cancellation is cooperative. A handler stops at its next suspension point,
-such as a wait or an `@aio.pause()`. There is no hard preemption: code that
+such as a wait or an `@lander_runtime.pause()`. There is no hard preemption: code that
 never suspends runs to its end.
 
 ## Startup and cleanup
@@ -564,12 +610,14 @@ the caller is cancelled first, the actor is cancelled too.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 #derive(Debug)
 suberror NoDisk {
   NoDisk
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a failed initializer releases what it acquired" {
   let released = []
   @actors.scope <| scope => {
@@ -620,12 +668,14 @@ The target is a `Subject`, so a timer can also send to a queue or through
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 enum Session {
   Touch
   Expire
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a session expires after thirty seconds" {
   let clock = @actors.TestClock::new()
   let thirty_seconds = @lander_core.TimeLimit::seconds(30)
@@ -653,6 +703,7 @@ when an attempt succeeds:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a worker retries with a growing delay until it succeeds" {
   let clock = @actors.TestClock::new()
   let second = @lander_core.TimeLimit::seconds(1)
@@ -706,6 +757,7 @@ without news:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 #derive(Eq, Hash)
 enum PollerTimer {
   Poll
@@ -713,12 +765,14 @@ enum PollerTimer {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 enum Poller {
   PollNow
   StopIdle
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a poller polls less often without news and then stops" {
   let clock = @actors.TestClock::new()
   let seconds = count => @lander_core.TimeLimit::seconds(count)
@@ -787,11 +841,13 @@ result, so each call can have its own result type with no message enum.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 struct Wallet {
   mut coins : Int32
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a service runs typed calls one at a time" {
   @actors.scope <| scope => {
     let wallet = scope.create({ coins: 3, })
@@ -817,6 +873,7 @@ gives `handler(request)`, and the framework sends the reply.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a responder doubles a number" {
   @actors.scope <| scope => {
     let doubler = scope.respond(value => value * 2)
@@ -867,12 +924,14 @@ a global table, and it does not check if an actor is live.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 enum Gauge {
   Add(Int32)
   Total(@actors.Reply[Int32])
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 fn gauge_handler(total : Int32, message : Gauge) -> @actors.Next[Int32] {
   match message {
     Add(value) => @actors.Continue(total + value)
@@ -884,6 +943,7 @@ fn gauge_handler(total : Int32, message : Gauge) -> @actors.Next[Int32] {
 }
 
 ///|
+#cfg(not(target="wasm-gc"))
 async test "find a named actor in a directory" {
   @actors.scope <| scope => {
     let name = @actors.ActorName::parse("gauge")
@@ -952,6 +1012,7 @@ workers report observations through a topic:
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "a worker pool with direct send for work and a topic for observations" {
   let seen = []
   @actors.scope <| scope => {
@@ -1003,9 +1064,12 @@ it after its initializer ends, and a failed initializer publishes neither
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "wait for Ended instead of polling status" {
   let events = @actors.RuntimeEvents::new()
-  let probe : @aio.Queue[@actors.ActorEvent] = @aio.Queue(kind=Unbounded)
+  let probe : @lander_runtime.Queue[@actors.ActorEvent] = @lander_runtime.Queue(
+    kind=Unbounded,
+  )
   @actors.scope(events~) <| scope => {
     ignore(events.subscribe(scope, @actors.Subject::from_queue(probe)))
     let worker = scope.start((), (_, message : Int32) => {
@@ -1054,9 +1118,12 @@ own copy of the payload.
 
 ```mbt check
 ///|
+#cfg(not(target="wasm-gc"))
 async test "count dead letters with a payload" {
   let events = @actors.RuntimeEvents::new()
-  let probe : @aio.Queue[@actors.ActorEvent] = @aio.Queue(kind=Unbounded)
+  let probe : @lander_runtime.Queue[@actors.ActorEvent] = @lander_runtime.Queue(
+    kind=Unbounded,
+  )
   @actors.scope(events~) <| scope => {
     ignore(events.subscribe(scope, @actors.Subject::from_queue(probe)))
     let counter = scope.start(

@@ -3,24 +3,57 @@ import {
 }
 
 import {
-  "moonrockz/moon-lander-hosting" @hosting,
   "moonrockz/moon-lander-core" @lander_core,
-  "moonrockz/moon-lander-mediator" @mediator,
+} for "wbtest"
+
+// Embedded tests run the composition in the embedded host, without an event
+// loop.
+
+#cfg(any(target="wasm", target="wasm-gc"))
+import {
+  "moonrockz/moon-lander-hosting" @hosting,
+} for "wbtest"
+
+// The driver tests run handlers that wait under the virtual-time driver.
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/driver",
+} for "wbtest"
+
+// Runtime tests run it on the `moonbitlang/core/async` event loop.
+
+#cfg(any(target="native", target="js"))
+import {
   "moonbitlang/core/async" @aio,
+} for "wbtest"
+
+#cfg(target="js")
+import {
   "moonbitlang/core/async/js_async",
 } for "wbtest"
 
-// The pinned build system cannot condition test imports by target. Embedded
-// tests do not use the event-loop imports; runtime tests do not use hosting.
-// Remove unused-import (29) suppression when imports can be conditional.
+// The runtime tests and the wasm-gc operation tests name the core errors and
+// the core topic.
 
-warnings = "-29"
+#cfg(any(target="native", target="js", target="wasm-gc"))
+import {
+  "moonrockz/moon-lander-mediator" @mediator,
+} for "wbtest"
+
+// Topic and timeout operations use the event loop on wasm, so their embedded
+// tests are for wasm-gc only.
 
 options(
   targets: {
     "embedded_wbtest.mbt": [ "wasm", "wasm-gc" ],
+    "embedded_operations_wbtest.mbt": [ "wasm-gc" ],
+    "driver_wbtest.mbt": [ "wasm-gc" ],
     "runtime_wbtest.mbt": [ "native", "js" ],
     "await.native_wbtest.mbt": [ "native" ],
     "await.js_wbtest.mbt": [ "js" ],
   },
 )
+
+supported_targets = "wasm+wasm-gc+js+native"

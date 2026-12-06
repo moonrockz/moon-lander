@@ -9,11 +9,15 @@ The module has two packages:
 | Package | Alias | Targets | Contents |
 | --- | --- | --- | --- |
 | `moonrockz/moon-lander-actors` | `@policy` | `wasm`, `wasm-gc`, `js`, `native` | Checked policy values: `MailboxCapacity`, `MessageCount`, `MailboxPolicy`, `Admission`, `PayloadPolicy`, `Schedule` |
-| `moonrockz/moon-lander-actors/runtime` | `@actors` | `wasm`, `js`, `native` | Scopes, actors, references, replies and `Receive` values. See [the runtime guide](runtime/README.mbt.md) |
+| `moonrockz/moon-lander-actors/runtime` | `@actors` | `wasm`, `wasm-gc`, `js`, `native` | Scopes, actors, references, replies and `Receive` values. See [the runtime guide](runtime/README.mbt.md) |
 
-The module imports `moonrockz/moon-lander-core`, `moonbitlang/core/async` and
-`moonrockz/ion@0.8.0`. Its packages use only the Ion data model,
-`moonrockz/ion/ion`, with no text, binary, schema or JSON codec package.
+The module imports `moonrockz/moon-lander-core`,
+`moonrockz/moon-lander-runtime` and `moonrockz/ion@0.8.0`. Its packages use
+only the Ion data model, `moonrockz/ion/ion`, with no text, binary, schema or
+JSON codec package. The actors run on the runtime contract:
+`moonbitlang/core/async` on `wasm`, `js` and `native`, and the scheduler
+kernel on `wasm-gc`, where a wait needs a driver of
+`moonrockz/moon-lander-runtime/driver`.
 It does not depend on hosting, configuration, mediator or logging, and the
 umbrella module does not import it.
 

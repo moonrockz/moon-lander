@@ -12,7 +12,7 @@ priv enum Clock {
 /// The time now in milliseconds. Only differences have a meaning.
 fn Clock::now(self : Clock) -> Int64 {
   match self {
-    Real => @aio.now()
+    Real => @lander_runtime.now()
     Test(clock) => clock.now
   }
 }
@@ -32,7 +32,7 @@ fn Clock::step(self : Clock) -> Unit {
 /// change the order of a test, so each full batch yields.
 fn Clock::batch_is_over(self : Clock, start : Int64) -> Bool {
   match self {
-    Real => @aio.now() - start >= BATCH_SLICE_MS
+    Real => @lander_runtime.now() - start >= BATCH_SLICE_MS
     Test(_) => true
   }
 }
@@ -60,8 +60,8 @@ async fn[X] Clock::within(
   let alarm = self.alarm(millis)
   defer alarm.stop()
   let result = Ref(None)
-  let ended = @aio.handle_cancellation(() => {
-    @aio.with_task_group(group => {
+  let ended = @lander_runtime.handle_cancellation(() => {
+    @lander_runtime.with_task_group(group => {
       group.spawn_bg(no_wait=true, () => {
         alarm.wait()
         group.return_immediately()
@@ -71,7 +71,7 @@ async fn[X] Clock::within(
   })
   if result.val is None && ended is None {
     // The caller is cancelled, so `pause` raises the cancellation again.
-    @aio.pause()
+    @lander_runtime.pause()
   }
   result.val
 }
@@ -89,15 +89,15 @@ priv enum Alarm {
 async fn Alarm::wait(self : Alarm) -> Unit {
   match self {
     RealAlarm(due) => {
-      let left = due - @aio.now()
+      let left = due - @lander_runtime.now()
       if left > 0L {
-        @aio.sleep(left.to_int())
+        @lander_runtime.sleep(left.to_int())
       }
     }
     TestAlarm(_, wait) => if !wait.fired { wait.woken.wait() }
   }
-  if @aio.is_being_cancelled() {
-    @aio.pause()
+  if @lander_runtime.is_being_cancelled() {
+    @lander_runtime.pause()
   }
 }
 
@@ -124,7 +124,7 @@ const QUIET_ROUNDS : Int32 = 16
 priv struct TestWait {
   due : Int64
   mut fired : Bool
-  woken : @cond_var.Cond
+  woken : @lander_runtime.Cond
 }
 
 ///|
@@ -141,19 +141,19 @@ pub struct TestClock {
   /// The number of runtime steps. Only a change has a meaning.
   priv mut steps : Int64
   /// One `advance` runs at a time.
-  priv turn : @aio.Mutex
+  priv turn : @lander_runtime.Mutex
 }
 
 ///|
 /// A test clock at zero.
 pub fn TestClock::new() -> TestClock {
-  { now: 0L, waits: [], steps: 0L, turn: @aio.Mutex(), }
+  { now: 0L, waits: [], steps: 0L, turn: @lander_runtime.Mutex(), }
 }
 
 ///|
 /// Register a wait until `due`, after the waits with the same deadline.
 fn TestClock::schedule(self : TestClock, due : Int64) -> TestWait {
-  let wait = { due, fired: false, woken: @cond_var.Cond(), }
+  let wait = { due, fired: false, woken: @lander_runtime.Cond(), }
   let mut index = self.waits.length()
   while index > 0 && self.waits[index - 1].due > due {
     index -= 1
@@ -182,7 +182,7 @@ async fn TestClock::settle(self : TestClock) -> Unit {
   let mut seen = self.steps
   let mut quiet = 0
   while quiet < QUIET_ROUNDS {
-    @aio.pause()
+    @lander_runtime.pause()
     if self.steps == seen {
       quiet += 1
     } else {

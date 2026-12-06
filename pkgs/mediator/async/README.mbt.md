@@ -2,9 +2,12 @@
 
 The `mediator/async` package (`@mediator_async`) is the async form of the
 [mediator](../README.mbt.md). A handler is an `async` function, so it can wait
-or do I/O through [`moonbitlang/core/async`](https://mooncakes.io/docs/moonbitlang/core/async).
-The shape is the same as the core: typed values, and the compiler is the
-registry. There is no text key and no runtime lookup.
+or do I/O. The operations run on the runtime contract of
+[`moonrockz/moon-lander-runtime`](../../runtime/README.mbt.md): on native, js
+and wasm the contract is `moonbitlang/core/async` itself, and on wasm-gc the
+same names run on a scheduler kernel. The shape is the same as the core
+mediator: typed values, and the compiler is the registry. There is no text
+key and no runtime lookup.
 
 Import the package with an explicit alias, because its last path segment is
 `async`, the same as `moonbitlang/core/async`:
@@ -22,25 +25,30 @@ examples on this page run as tests of the package itself, where `async` is the
 name of the package, so they import `moonbitlang/core/async` as `@aio`. Write
 `@async.sleep` where an example has `@aio.sleep`.
 
-| Target | Supported | Note |
-| --- | --- | --- |
-| `native`, `js` | All operations | A suspending handler uses the application's async runtime |
-| `wasm` | All operations | Runtime operations require `moonbitlang/core/async` event-loop imports. Non-suspending composition also works under `hosting.run_embedded` |
-| `wasm-gc` | Sender and basic middleware | `sender`, `Sender::from_sync`, `use_`, `send`, `middleware`, `before`, `after` and `finally_` need no event loop. Timeout and Topic operations are unavailable |
+The replies, the errors, the handler order and the `PublishFailed` positions
+are the same on all four targets. On wasm, timeout and topic operations need
+the event loop of Moonrun: they do not run under `hosting.run_embedded`
+there.
 
-An import of this public package can now be planned on all four targets. The
-sender and basic middleware use one implementation on every target. Timeout and
-topic operations stay in files restricted to their existing runtime targets.
-No event loop is provided or claimed for wasm-gc.
+## A wait on wasm-gc needs a driver
 
-On wasm and wasm-gc, call a non-suspending send from the async command or hook
-that `hosting.run_embedded` executes. It waits for that call to complete before
-the embedded step returns. A handler or middleware that actually suspends is
-still the embedded driver's typed suspension failure, not successful completion.
-Use the async sender itself around a native/JS Promise or other async handler;
-dispatching through a sync sender before awaiting that work would finish
-middleware scopes too early. The four-target compiled examples and real Promise
-acceptance are in `tests/mediator-composition-acceptance`.
+On wasm-gc, a handler that waits needs a driver of
+`moonrockz/moon-lander-runtime/driver`:
+
+- A test runs the send or the publish under `run_virtual`: a slow handler or
+  a timeout takes no real time.
+- A program under Moonrun uses `run_blocking`. A host that owns the loop,
+  such as a page, uses `Pump`.
+- A command of `hosting.run_embedded` has no driver. A handler that does not
+  wait ends there, with the same results as on the other targets. When a
+  handler waits, the publish first runs the handlers that are ready, and the
+  command then fails with the typed suspension failure `CommandSuspended`.
+
+See [the runtime guide](../../../docs/guides/runtime/index.md) for the three
+drivers. Use the async sender itself around a native/JS Promise or other
+async handler; dispatching through a sync sender before awaiting that work
+would finish middleware scopes too early. The four-target compiled examples
+and real Promise acceptance are in `tests/mediator-composition-acceptance`.
 
 Each `mbt check` block on this page runs as a test with `mise run test` on
 `wasm`, `js`, and `native`.
@@ -210,7 +218,7 @@ async test "a concurrent publish runs every handler and lists the failure" {
 
 ## Cancellation and timeouts
 
-A caller cancels a send or a publish through `moonbitlang/core/async`, for example
+A caller cancels a send or a publish through the runtime contract, for example
 with `with_timeout_opt` around the call, or when the task group of the caller
 ends. The mediator never catches, wraps, or counts a cancellation:
 
@@ -241,7 +249,7 @@ construct the limit once at the input boundary; zero and negative limits raise
 the middleware cancels it and raises `@mediator.TimedOut(after~)`, where `after`
 is the same valid limit. Its message is `Request timed out after <milliseconds> ms`
 and holds no request values. The shared limit is converted to milliseconds only
-at the call to `moonbitlang/core/async`.
+at the call to the runtime contract.
 
 ```mbt check
 ///|

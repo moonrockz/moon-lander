@@ -108,6 +108,9 @@ pub async fn[C, Ev] Topic::publish(
 /// handlers raise, the publish raises one `@mediator.PublishFailed` with the
 /// failures in add order, whatever order the handlers end in. A caller
 /// cancellation cancels every handler and passes out.
+/// On wasm-gc the handlers run on the runtime contract: a handler that waits
+/// needs a driver, and the embedded host runs only handlers that do not
+/// wait.
 pub async fn[C, Ev] Topic::publish_concurrent(
   self : Topic[C, Ev],
   ctx : C,
@@ -123,20 +126,32 @@ pub async fn[C, Ev] Topic::publish_concurrent(
     0,
     (c, e) => {
       let slots : Array[Error?] = Array::make(handlers.length(), None)
-      @aio.with_task_group(group => {
-        for index, handle in handlers {
-          group.spawn_bg(() => {
-            handle(c, e) catch {
-              error => slots[index] = Some(error)
-            }
-          })
-        }
-      })
+      run_all(handlers, c, e, slots)
       raise_failures(slots)
     },
     ctx,
     ev,
   )
+}
+
+///|
+/// Start every handler in one task group, wait for all of them, and put the
+/// error of a failing handler in its slot.
+async fn[C, Ev] run_all(
+  handlers : Array[async (C, Ev) -> Unit],
+  ctx : C,
+  ev : Ev,
+  slots : Array[Error?],
+) -> Unit {
+  @runtime.with_task_group(group => {
+    for index, handle in handlers {
+      group.spawn_bg(() => {
+        handle(ctx, ev) catch {
+          error => slots[index] = Some(error)
+        }
+      })
+    }
+  })
 }
 
 ///|
@@ -146,8 +161,8 @@ pub async fn[C, Ev] Topic::publish_concurrent(
 /// cancellation itself: no later handler starts and no `PublishFailed` hides
 /// the cancellation.
 async fn stop_if_cancelled() -> Unit {
-  if @aio.is_being_cancelled() {
-    @aio.pause()
+  if @runtime.is_being_cancelled() {
+    @runtime.pause()
   }
 }
 

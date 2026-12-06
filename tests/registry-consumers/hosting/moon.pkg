@@ -1,14 +1,17 @@
 import {
   "moonrockz/moon-lander-hosting" @library,
   "moonrockz/moon-lander-core" @core,
-  "moonbitlang/core/async/js_async",
+}
+
+#cfg(target="native")
+import {
   "moonbitlang/core/async",
 }
 
-// The pinned build cannot condition imports. js_async is unused outside JS;
-// remove (29) when target-specific imports are available.
-
-warnings = "-29"
+#cfg(target="js")
+import {
+  "moonbitlang/core/async/js_async",
+}
 
 options(
   targets: {

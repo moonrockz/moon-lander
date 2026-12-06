@@ -1,8 +1,0 @@
-///|
-/// Run `body` in a new task group and return its result. The task group of
-/// `moonbitlang/core/async` gives no result, so this keeps the one of `body`.
-async fn[X] with_group(body : async (@aio.TaskGroup) -> X) -> X {
-  let result : Ref[X?] = { val: None, }
-  @aio.with_task_group(group => result.val = Some(body(group)))
-  result.val.unwrap()
-}

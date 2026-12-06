@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews a Moon-Lander diff, branch or pull request against the practices in AGENTS.md, with domain types first (no primitive obsession; parse, do not validate; smart constructors). Use after a change and before a pull request. Reports findings and does not edit files.
+description: Reviews a Moon-Lander diff, branch or pull request against the practices in AGENTS.md and CODING_STANDARDS.md, with domain types first (no primitive obsession; parse, do not validate; smart constructors). Use after a change and before a pull request. Reports findings and does not edit files.
 tools: ["read", "search"]
 ---
 

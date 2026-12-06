@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Review a Moon-Lander diff, branch or pull request against the repository practices in AGENTS.md. Checks domain types (no primitive obsession; parse, do not validate; smart constructors that make invalid states unrepresentable), pure domain code, I/O boundaries, OpenSpec agreement, targets, warnings and generated interfaces. Use after a change and before a pull request. Reports findings and does not edit files.
+description: Review a Moon-Lander diff, branch or pull request against the repository practices in AGENTS.md and CODING_STANDARDS.md. Checks domain types (no primitive obsession; parse, do not validate; smart constructors that make invalid states unrepresentable), pure domain code, I/O boundaries, OpenSpec agreement, targets, warnings and generated interfaces. Use after a change and before a pull request. Reports findings and does not edit files.
 ---
 
 # Code review
@@ -14,18 +14,17 @@ point here. Change the checklist here, not in a wrapper.
 
 ## Start
 
-1. Read `AGENTS.md` and `CONTRIBUTING.md`. Their rules are the standard for the
-   review. When this file and `AGENTS.md` disagree, `AGENTS.md` wins.
+1. Read `AGENTS.md`, `CODING_STANDARDS.md` and `CONTRIBUTING.md`. Their rules are
+   the standard for the review. When this file and one of them disagree, that file
+   wins.
 2. Find the change. Use the target that the caller gives. Else review
    `git diff origin/main...HEAD` and the uncommitted changes.
-3. When the change belongs to an OpenSpec change, read its `proposal.md`,
-   `design.md`, `tasks.md` and the spec deltas in `openspec/changes/<name>/`.
+3. When the change belongs to an OpenSpec change, read its `proposal.md`, its
+   `design.html` or `design.md`, `tasks.md` and the spec deltas in `openspec/changes/<name>/`.
 4. Read the full changed files, not only the diff lines, before you report a
    finding.
-5. Vendored upstream code in `pkgs/hosting/vendor/` is out of scope for the
-   checklist. Review only its difference from upstream, as its `README.md` says.
-   The owner-approved frozen source in `pkgs/moonx/runtime/` is also reviewed by
-   its declared difference from upstream: inspect `scripts/moonx-runtime.mbtx`,
+5. The owner-approved frozen source in `pkgs/moonx/runtime/` is out of scope for
+   the checklist. Review only its declared difference from upstream: inspect `scripts/moonx-runtime.mbtx`,
    `runtime/provenance.json` and `RUNTIME.md`, and run the provenance check.
    Review new facade, driver, test harness and local semantic patches normally;
    do not refactor unchanged upstream types to satisfy facade type conventions.
@@ -62,13 +61,22 @@ states unrepresentable.
 ### Purity and boundaries
 
 - I/O outside host adapters and drivers. Process and filesystem work must use
-  `moonbitlang/core/async`. The exceptions are in `AGENTS.md`: the C signal stub in
-  `hosting/console`, the TypeScript adapter in `adapters/node` and the browser
-  adapter in `adapters/browser`.
+  `moonbitlang/core/async`. The only exceptions are the approved boundary
+  exceptions in `CODING_STANDARDS.md`, section 8. Report a new TypeScript, C, Zig or
+  C# file that no paragraph there names, and work in a stub or an adapter that its
+  paragraph does not permit.
+- The standalone `moonbitlang/async` module in a library, test or fixture package.
+  Only `apps/site` and the task scripts use it.
+- An import that breaks the module rules of `CODING_STANDARDS.md`, section 7, or a
+  UI package in a published module.
 - Domain functions that read hidden state, such as the process environment, the
   clock or the working directory, in place of explicit inputs.
 - Public values that can change after construction. Builder steps must give a new
   value and leave the earlier value unchanged.
+- A wire type or a file type that is also the core type, when their forms or rules
+  are different, or a stored value that can disagree with the value it derives from.
+- A flat struct with optional fields or flags where an enum with payloads fits, or a
+  runtime guard for an order that distinct state types can enforce.
 
 ### Testability
 
@@ -79,6 +87,54 @@ states unrepresentable.
 - An async test that uses a sleep for ordering instead of an acknowledgement.
 - A benchmark that runs in `mise run check`, CI or the release workflow. Benchmarks
   run only through a manual mise task.
+
+### Tests and laws
+
+- A weakened, deleted, skipped or commented-out assertion, or a changed snapshot
+  that the change does not explain.
+- A spec scenario without a test, or a test that reaches into internals where the
+  public API can show the behavior.
+- A new codec or parser without a property test, beside the package or under
+  `tests/<area>-laws/`, or a property without a declared seed, case count and size
+  limits.
+- Two engines or two transports that must agree, with a scenario in only one
+  harness instead of the shared scenario list.
+- A new package or target of the runtime, mediator, actors, logging or sigstore
+  area whose path is not in the check script of the area, so a target leg with zero
+  tests can pass.
+- A test on a real host clock that requires the exact time, or a raw integer or
+  string for a fixed set of harness cases.
+- A pull request that reports `Focused` or `Rapid Prototyping` checks without a
+  graduation to `Strict` (`.agents/skills/test-director/SKILL.md`).
+
+### Task scripts and tasks
+
+- A `[tasks]` entry in `.config/mise/config.toml` where a file task in
+  `.config/mise/tasks/` can do the work, or logic in shell or Python where a
+  `.mbtx` script fits.
+- A `.mbtx` script with an import that has no pinned version or with a shebang
+  line, or a new script with raw argument handling in place of a parse into types.
+- A new script without a test, or a failure that a script prints and does not turn
+  into a nonzero exit code.
+- A generator without a check task that rejects a stale file.
+
+### Cross-platform rules
+
+Most CI jobs run only on Linux. Look for code that can fail on macOS or Windows.
+
+- A decision of the core that reads the platform of the machine instead of a
+  platform that the caller gives as a value.
+- A generated or committed file with `\` in a path, CRLF line ends or a path of the
+  machine.
+- A capability that the code assumes from the presence of a method or a tool,
+  without a look at the result of the operation.
+- A test or a harness that starts a tool with the settings of the user or of the
+  system, or a consumer check that uses the caches of the checkout.
+- A skip without a reason, or a skip that can hide a fault of the code.
+- A change of the zig-cross pin, `ZIG_CROSS_RUNTIME`, `programs` in
+  `scripts/cross-build.mbtx` or a cross-build CI job without the doctor findings in
+  the pull request.
+- A claim of runtime behavior on macOS or Windows from a cross-built program.
 
 ### Public API and interfaces
 
@@ -104,15 +160,17 @@ states unrepresentable.
 
 - Behavior, a public API or a requirement that changes without an OpenSpec change.
 - A ticked task in `tasks.md` whose behavior or test is missing.
-- Files under `docs/superpowers/` that are staged or committed.
+- Files under `.dev/` or `docs/superpowers/` that are staged or committed.
 - Documentation and comments that do not use ASD-STE100 Simplified Technical
   English, or examples in a README that the tests do not compile. Package README
   examples go in `README.mbt.md` files.
 
-### Commits
+### Commits and CI
 
 - A commit message that is not a Conventional Commit, or one with an AI
   attribution line.
+- A new job in `.github/workflows/ci.yml` that is not in `needs` of `ci-ok`.
+- A commit made with `--no-verify`.
 
 ## Report
 

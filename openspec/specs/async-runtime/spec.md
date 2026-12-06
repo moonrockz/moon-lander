@@ -109,10 +109,12 @@ its end before the cancellation continues.
 
 ### Requirement: Time limits follow the clock of the engine
 
-A sleep SHALL end at or after its time on the clock of the engine. A time limit SHALL
-cancel a step that does not end in time, wait until the step ends, and then raise the
-given error. Its optional form SHALL give no value in that case. A step that ends in
-time SHALL give its result or its error unchanged.
+A sleep SHALL end at or after its time on the clock of the engine. On a real host
+clock, which counts whole milliseconds, a sleep MAY end at most 1 ms before its time;
+on a virtual clock it MUST NOT end early. A time limit SHALL cancel a step that does
+not end in time, wait until the step ends, and then raise the given error. Its
+optional form SHALL give no value in that case. A step that ends in time SHALL give
+its result or its error unchanged.
 
 #### Scenario: The step is too slow
 - **WHEN** a step waits 1,000 ms inside a time limit of 50 ms with a given error
@@ -128,7 +130,7 @@ time SHALL give its result or its error unchanged.
 
 #### Scenario: The clock moves with a sleep
 - **WHEN** a task reads the clock, sleeps 20 ms and reads the clock again
-- **THEN** the second value is 20 or more above the first
+- **THEN** the second value is 20 or more above the first on a virtual clock, and 19 or more on a real host clock
 
 ### Requirement: Coordination values wake waiters in order
 

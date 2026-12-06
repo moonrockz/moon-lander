@@ -14,7 +14,7 @@ pub async fn cancelled_task_result() -> Array[String]
 
 pub fn cancelled_task_result_expected() -> Array[String]
 
-pub async fn clock_sleep() -> Array[String]
+pub async fn clock_sleep(clock~ : Clock) -> Array[String]
 
 pub fn clock_sleep_expected() -> Array[String]
 
@@ -81,6 +81,10 @@ pub fn timeout_protected_value_expected() -> Array[String]
 // Errors
 
 // Types and methods
+pub(all) enum Clock {
+  Virtual
+  RealHost
+}
 
 // Type aliases
 

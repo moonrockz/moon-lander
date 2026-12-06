@@ -1,6 +1,6 @@
 ///|
 /// A protocol where the actor holds one reply and answers it later.
-enum Clerk {
+priv enum Clerk {
   Hold(@actors.Reply[String])
   Answer(@actors.Reply[String])
   Number(@actors.Reply[Int32])
@@ -13,7 +13,7 @@ enum Clerk {
 /// A clerk actor. `held` gets an acknowledgement when it holds a reply.
 fn clerk(
   scope : @actors.Scope,
-  held : @aio.Queue[Unit],
+  held : @runtime.Queue[Unit],
   log : Array[String],
 ) -> @actors.Actor[Clerk, Unit] raise @actors.ActorError {
   let holding : Ref[@actors.Reply[String]?] = Ref(None)
@@ -66,8 +66,8 @@ fn clerk(
 }
 
 ///|
-async test "Concurrent requests: each caller receives only its own reply" {
-  let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn request_concurrent_requests_each_caller_receives_only_its_own_reply() -> Unit {
+  let held : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let replies = @actors.scope(scope => {
     let actor = clerk(scope, held, [])
     with_group(group => {
@@ -81,8 +81,8 @@ async test "Concurrent requests: each caller receives only its own reply" {
 }
 
 ///|
-async test "Duplicate or late reply: the duplicate reports expired and the actor goes on" {
-  let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn request_duplicate_or_late_reply_the_duplicate_reports_expired_and_the_actor_goes_on() -> Unit {
+  let held : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let log = []
   @actors.scope(scope => {
     let actor = clerk(scope, held, log)
@@ -93,8 +93,8 @@ async test "Duplicate or late reply: the duplicate reports expired and the actor
 }
 
 ///|
-async test "Different replies in one protocol: an Int and a String" {
-  let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn request_different_replies_in_one_protocol_an_int_and_a_string() -> Unit {
+  let held : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   @actors.scope(scope => {
     let actor = clerk(scope, held, [])
     let number : Int32 = actor.ask(reply => Number(reply))
@@ -104,8 +104,8 @@ async test "Different replies in one protocol: an Int and a String" {
 }
 
 ///|
-async test "Explicit indefinite wait: the ask wakes with closed" {
-  let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn request_explicit_indefinite_wait_the_ask_wakes_with_closed() -> Unit {
+  let held : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let outcome = @actors.scope(scope => {
     let actor = clerk(scope, held, [])
     try {
@@ -126,10 +126,10 @@ suberror Fault {
 }
 
 ///|
-async test "Actor fails before replying: every caller wakes with the cause" {
-  let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let ready : @aio.Queue[@actors.ActorRef[@actors.Reply[Int32]]] = @aio.Queue(
+pub async fn request_actor_fails_before_replying_every_caller_wakes_with_the_cause() -> Unit {
+  let started : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let ready : @runtime.Queue[@actors.ActorRef[@actors.Reply[Int32]]] = @runtime.Queue(
     kind=Unbounded,
   )
   let outcomes = with_group(group => {
@@ -159,7 +159,7 @@ async test "Actor fails before replying: every caller wakes with the cause" {
     started.get()
     let second = group.spawn(ask)
     while actor.queued_count() == 0 {
-      @aio.pause()
+      @runtime.pause()
     }
     gate.put(())
     [first.wait(), second.wait()]
@@ -168,8 +168,8 @@ async test "Actor fails before replying: every caller wakes with the cause" {
 }
 
 ///|
-async test "Cancel a caller: the request changes the state and its reply expires" {
-  let held : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn request_cancel_a_caller_the_request_changes_the_state_and_its_reply_expires() -> Unit {
+  let held : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   @actors.scope(scope => {
     let actor = clerk(scope, held, [])
     with_group(group => {
@@ -184,7 +184,7 @@ async test "Cancel a caller: the request changes the state and its reply expires
 }
 
 ///|
-async test "Map an event to a protocol: the event enters the same mailbox" {
+pub async fn request_map_an_event_to_a_protocol_the_event_enters_the_same_mailbox() -> Unit {
   @actors.scope(scope => {
     let totals = scope.start(0, (
       sum,
@@ -209,7 +209,7 @@ async test "Map an event to a protocol: the event enters the same mailbox" {
 }
 
 ///|
-async test "Ask a custom destination: the ask returns the typed response" {
+pub async fn request_ask_a_custom_destination_the_ask_returns_the_typed_response() -> Unit {
   let custom : @actors.Subject[@actors.Reply[String]] = @actors.Subject::new(
     send=reply => {
       ignore(reply.send("custom"))

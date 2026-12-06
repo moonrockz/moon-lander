@@ -1,7 +1,7 @@
 ///|
-async test "Fan-out to actors: each actor gets one event without waiting for handlers" {
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let got : @aio.Queue[String] = @aio.Queue(kind=Unbounded)
+pub async fn topic_fan_out_to_actors_each_actor_gets_one_event_without_waiting_for_handlers() -> Unit {
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let got : @runtime.Queue[String] = @runtime.Queue(kind=Unbounded)
   let events = @actors.scope(scope => {
     let topic : @actors.Topic[Int32] = @actors.Topic::new()
     let slow = scope.start((), (_, event : Int32) => {
@@ -25,7 +25,7 @@ async test "Fan-out to actors: each actor gets one event without waiting for han
 }
 
 ///|
-async test "Scope removes subscriptions: a later publication excludes the subscriber" {
+pub async fn topic_scope_removes_subscriptions_a_later_publication_excludes_the_subscriber() -> Unit {
   let log = []
   @actors.scope(_ => {
     let topic : @actors.Topic[String] = @actors.Topic::new()

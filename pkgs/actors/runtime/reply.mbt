@@ -54,12 +54,12 @@ priv enum ReplyState[R] {
 /// A one-shot destination for the response to one request.
 pub struct Reply[R] {
   priv mut state : ReplyState[R]
-  priv changed : @cond_var.Cond
+  priv changed : @lander_runtime.Cond
 }
 
 ///|
 fn[R] Reply::new() -> Reply[R] {
-  { state: Waiting, changed: @cond_var.Cond(), }
+  { state: Waiting, changed: @lander_runtime.Cond(), }
 }
 
 ///|

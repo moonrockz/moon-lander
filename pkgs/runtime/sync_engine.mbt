@@ -67,7 +67,7 @@ pub fn Mutex::Mutex() -> Mutex {
 
 ///|
 /// Wait until the mutex is free and take it.
-pub async fn Mutex::acquire(self : Mutex) -> Unit {
+pub async fn Mutex::acquire(self : Mutex) -> Unit noraise {
   engine_wait(
     () => {
       if self.locked {
@@ -117,7 +117,7 @@ pub fn Cond::Cond() -> Cond {
 
 ///|
 /// Wait for a signal or a broadcast.
-pub async fn Cond::wait(self : Cond) -> Unit {
+pub async fn Cond::wait(self : Cond) -> Unit noraise {
   engine_wait(() => None, wake => self.waiters.add(wake))
 }
 
@@ -157,7 +157,7 @@ pub fn Semaphore::Semaphore(max : Int32, initial_value? : Int32) -> Semaphore {
 
 ///|
 /// Wait for a free permit and take it.
-pub async fn Semaphore::acquire(self : Semaphore) -> Unit {
+pub async fn Semaphore::acquire(self : Semaphore) -> Unit noraise {
   engine_wait(
     () => {
       if self.value > 0 {

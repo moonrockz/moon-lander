@@ -35,8 +35,8 @@ pub extend ActorError with @debug.Debug::{to_repr}
 /// takes effect. Reporting `Closed` there would fail the owner scope with an
 /// error that only the teardown caused, so `pause` raises the cancellation.
 async fn[T] fail_unless_cancelled(error : ActorError) -> T raise ActorError {
-  if @aio.is_being_cancelled() {
-    @aio.pause()
+  if @lander_runtime.is_being_cancelled() {
+    @lander_runtime.pause()
   }
   raise error
 }

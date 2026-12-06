@@ -62,7 +62,7 @@ priv enum WaitOutcome[T] {
 async fn[T] engine_wait(
   poll : () -> T?,
   register : ((T) -> Unit) -> () -> Unit,
-) -> T {
+) -> T noraise {
   if poll() is Some(value) {
     return value
   }
@@ -104,7 +104,7 @@ async fn[T] engine_wait(
 ///|
 /// Yield: the task continues after each task that is ready now. A
 /// cancellation arrives at this wait.
-pub async fn pause() -> Unit {
+pub async fn pause() -> Unit noraise {
   engine_wait(() => None, wake => {
     wake(())
     () => ()
@@ -114,7 +114,7 @@ pub async fn pause() -> Unit {
 ///|
 /// Wait `millis` milliseconds on the clock of the engine. A cancellation
 /// arrives at this wait and drops the timer.
-pub async fn sleep(millis : Int32) -> Unit {
+pub async fn sleep(millis : Int32) -> Unit noraise {
   engine_wait(() => None, wake => {
     let timer = scheduler.wake_after(millis.to_int64(), () => wake(()))
     () => timer.cancel()
@@ -129,10 +129,11 @@ pub fn now() -> Int64 {
 }
 
 ///|
-/// Whether the current task got a cancellation. Outside a task the result is
-/// false.
+/// Whether the current task got a cancellation. Inside `protect_from_cancel`
+/// the result is false, like the shielded check of core async. Outside a
+/// task the result is false.
 pub fn is_being_cancelled() -> Bool {
-  active_task() is Some(state) && state.cancelled
+  active_task() is Some(state) && state.cancelled && state.protection == 0
 }
 
 ///|

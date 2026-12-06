@@ -1,7 +1,9 @@
 ///|
-async test "Wait for Ended: a test observes the end event instead of polling status" {
+pub async fn events_wait_for_ended_a_test_observes_the_end_event_instead_of_polling_status() -> Unit {
   let events = @actors.RuntimeEvents::new()
-  let probe : @aio.Queue[@actors.ActorEvent] = @aio.Queue(kind=Unbounded)
+  let probe : @runtime.Queue[@actors.ActorEvent] = @runtime.Queue(
+    kind=Unbounded,
+  )
   @actors.scope(events~, scope => {
     ignore(events.subscribe(scope, @actors.Subject::from_queue(probe)))
     let worker = scope.start((), (_, message : Int32) => {
@@ -25,8 +27,10 @@ async test "Wait for Ended: a test observes the end event instead of polling sta
 }
 
 ///|
-async test "Opt-in channel: two scopes share one RuntimeEvents value" {
-  let probe : @aio.Queue[@actors.ActorEvent] = @aio.Queue(kind=Unbounded)
+pub async fn events_opt_in_channel_two_scopes_share_one_runtimeevents_value() -> Unit {
+  let probe : @runtime.Queue[@actors.ActorEvent] = @runtime.Queue(
+    kind=Unbounded,
+  )
   let events = @actors.RuntimeEvents::new()
   @actors.scope(events~, first => {
     ignore(events.subscribe(first, @actors.Subject::from_queue(probe)))

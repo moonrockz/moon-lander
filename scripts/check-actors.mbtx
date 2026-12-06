@@ -15,9 +15,12 @@ import {
 /// skips a package that does not support a target. Such a leg MUST NOT count as a pass, so this
 /// check runs each actor path for each target and requires a test count above zero.
 ///
-/// Each path has its own target list. The portable policy root runs on wasm, wasm-gc, js and
-/// native. The runtime and its acceptance suite run on wasm, js and native, because
-/// `moonbitlang/async` has no wasm-gc test entry.
+/// Each path has its own target list. The portable policy root and the acceptance suite run on
+/// wasm, wasm-gc, js and native: the acceptance scenarios run on the async-test harness on wasm,
+/// js and native, and on the kernel harness under the virtual-time driver on wasm-gc. The runtime
+/// package tests run on wasm, js and native, because an async test has no wasm-gc entry.
+/// The runtime event tests must also be nonzero on each of the four targets
+/// (spec actor-runtime-events, "Event acceptance matrix").
 ///
 /// Usage: `mise run check:actors [-- <target>...]`, or `moonx scripts/toolchain.mbtx scripts/check-actors.mbtx`.
 /// With no target, it checks wasm, wasm-gc, js and native. A path does not run on a target that is
@@ -36,8 +39,25 @@ let runtime_targets : Array[String] = ["wasm", "js", "native"]
 let paths : Array[(String, Array[String])] = [
   ("pkgs/actors", all_targets),
   ("pkgs/actors/runtime", runtime_targets),
-  ("tests/actors-acceptance", runtime_targets),
+  ("tests/actors-acceptance", all_targets),
 ]
+
+///|
+/// The runtime event test file of each target: the async-test harness on
+/// wasm, js and native, and the kernel harness on wasm-gc.
+fn event_file(target : String) -> String {
+  if target == "wasm-gc" {
+    "tests/actors-acceptance/kernel_events_wbtest.mbt"
+  } else {
+    "tests/actors-acceptance/events_wbtest.mbt"
+  }
+}
+
+///|
+/// The `(file, target)` runtime event legs for `targets`.
+fn event_legs(targets : Array[String]) -> Array[(String, String)] {
+  targets.map(target => (event_file(target), target))
+}
 
 ///|
 /// The `(path, target)` legs to run for `targets`, target by target, in path order. A path runs
@@ -108,26 +128,60 @@ async fn main {
       }
     }
   }
+  for leg in event_legs(targets) {
+    let (file, target) = leg
+    let (code, out, err) = @process.collect_output("moon", [
+      "test", "--deny-warn", "--target", target, file,
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 else {
+      println(output)
+      println("❌ The runtime event tests failed: \{file} on \{target}")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    match test_count(output) {
+      Some(count) if count > 0 =>
+        println("✅ runtime events \{file} on \{target}: \{count} tests")
+      Some(_) | None => {
+        println(output)
+        println("❌ \{file} on \{target} ran zero runtime event tests")
+        @env.exit(1)
+      }
+    }
+  }
 }
 
 ///|
-test "legs give the policy root on four targets and the runtime paths on three" {
+test "legs give the policy root and the acceptance suite on four targets" {
   let all = legs(all_targets)
   for target in all_targets {
     assert_true(all.contains(("pkgs/actors", target)), msg=target)
+    assert_true(all.contains(("tests/actors-acceptance", target)), msg=target)
   }
   for target in runtime_targets {
     assert_true(all.contains(("pkgs/actors/runtime", target)), msg=target)
-    assert_true(all.contains(("tests/actors-acceptance", target)), msg=target)
   }
   assert_false(all.contains(("pkgs/actors/runtime", "wasm-gc")))
-  assert_false(all.contains(("tests/actors-acceptance", "wasm-gc")))
-  assert_eq(all.length(), 10)
-  assert_eq(legs(["wasm-gc"]), [("pkgs/actors", "wasm-gc")])
+  assert_eq(all.length(), 11)
+  assert_eq(legs(["wasm-gc"]), [
+    ("pkgs/actors", "wasm-gc"),
+    ("tests/actors-acceptance", "wasm-gc"),
+  ])
   assert_eq(legs(["native"]), [
     ("pkgs/actors", "native"),
     ("pkgs/actors/runtime", "native"),
     ("tests/actors-acceptance", "native"),
+  ])
+}
+
+///|
+test "the runtime event legs use the harness file of each target" {
+  assert_eq(event_legs(["wasm-gc"]), [
+    ("tests/actors-acceptance/kernel_events_wbtest.mbt", "wasm-gc"),
+  ])
+  assert_eq(event_legs(["native", "wasm-gc"]), [
+    ("tests/actors-acceptance/events_wbtest.mbt", "native"),
+    ("tests/actors-acceptance/kernel_events_wbtest.mbt", "wasm-gc"),
   ])
 }
 
@@ -183,7 +237,7 @@ async test "a leg that runs zero tests fails the check" {
   @fs.write_file("\{dir}/pkgs/actors/runtime/moon.pkg", runtime_pkg)
   @fs.write_file("\{dir}/pkgs/actors/runtime/runtime_test.mbt", one_test)
   // The acceptance package has code but no test, so its wasm leg runs zero tests.
-  @fs.write_file("\{dir}/tests/actors-acceptance/moon.pkg", runtime_pkg)
+  @fs.write_file("\{dir}/tests/actors-acceptance/moon.pkg", "")
   @fs.write_file(
     "\{dir}/tests/actors-acceptance/acceptance.mbt",
     "///|\npub fn answer() -> Int {\n  42\n}\n",
@@ -200,6 +254,11 @@ async test "a leg that runs zero tests fails the check" {
     msg=output,
   )
   @fs.write_file("\{dir}/tests/actors-acceptance/acceptance_test.mbt", one_test)
+  @fs.write_file("\{dir}/tests/actors-acceptance/events_wbtest.mbt", one_test)
+  @fs.write_file(
+    "\{dir}/tests/actors-acceptance/kernel_events_wbtest.mbt",
+    one_test,
+  )
   let (code, out, err) = @process.collect_output(
     "moonx",
     [script, "wasm"],
@@ -212,10 +271,17 @@ async test "a leg that runs zero tests fails the check" {
     msg=output,
   )
   assert_true(
-    output.contains("tests/actors-acceptance on wasm: 1 tests"),
+    output.contains("tests/actors-acceptance on wasm: 3 tests"),
     msg=output,
   )
-  // On wasm-gc only the portable root runs.
+  assert_true(
+    output.contains(
+      "runtime events tests/actors-acceptance/events_wbtest.mbt on wasm: 1 tests",
+    ),
+    msg=output,
+  )
+  // On wasm-gc the portable root and the acceptance suite run, with the
+  // kernel harness of the runtime events, and the runtime package does not.
   let (code, out, err) = @process.collect_output(
     "moonx",
     [script, "wasm-gc"],
@@ -224,8 +290,17 @@ async test "a leg that runs zero tests fails the check" {
   let output = out.text() + err.text()
   assert_eq(code, 0, msg=output)
   assert_true(output.contains("pkgs/actors on wasm-gc: 1 tests"), msg=output)
-  assert_false(output.contains("actors/runtime"), msg=output)
-  assert_false(output.contains("actors-acceptance"), msg=output)
+  assert_false(output.contains("actors/runtime on wasm-gc"), msg=output)
+  assert_true(
+    output.contains("tests/actors-acceptance on wasm-gc: 3 tests"),
+    msg=output,
+  )
+  assert_true(
+    output.contains(
+      "runtime events tests/actors-acceptance/kernel_events_wbtest.mbt on wasm-gc: 1 tests",
+    ),
+    msg=output,
+  )
   // An unknown target fails before any leg runs.
   let (code, out, err) = @process.collect_output(
     "moonx",
@@ -297,9 +372,11 @@ async test "external consumers cannot take a message outside a receive or break 
   copy_api_package("\{root}/pkgs/core", "\{dir}/core")
   copy_api_package("\{root}/pkgs/actors", "\{dir}/actors")
   copy_api_package("\{root}/pkgs/actors/runtime", "\{dir}/actors/runtime")
+  copy_api_package("\{root}/pkgs/runtime", "\{dir}/runtime")
+  copy_api_package("\{root}/pkgs/runtime/kernel", "\{dir}/runtime/kernel")
   @fs.write_file(
     "\{dir}/moon.work",
-    "members = [\".\", \"core\", \"actors\"]\n",
+    "members = [\".\", \"core\", \"actors\", \"runtime\"]\n",
   )
   let manifest = @fs.read_file("\{root}/pkgs/actors/moon.mod").text()
   let version = manifest_version(manifest)
@@ -317,7 +394,7 @@ async test "external consumers cannot take a message outside a receive or break 
   )
   @fs.write_file(
     "\{dir}/moon.pkg",
-    "import {\n  \"moonrockz/moon-lander-actors/runtime\" @actors,\n  \"moonrockz/moon-lander-actors\" @policy,\n}\nsupported_targets = \"wasm+js+native\"\nwarnings = \"-unused_type_declaration-unused_constructor-unused_package\"\n",
+    "import {\n  \"moonrockz/moon-lander-actors/runtime\" @actors,\n  \"moonrockz/moon-lander-actors\" @policy,\n}\nwarnings = \"-unused_type_declaration-unused_constructor-unused_package\"\n",
   )
   let valid =
     #|async fn probe(scope : @actors.Scope) -> Int raise {
@@ -328,7 +405,9 @@ async test "external consumers cannot take a message outside a receive or break 
     #|  count
     #|}
   @fs.write_file("\{dir}/probe.mbt", probe_prelude + valid)
-  for target in runtime_targets {
+  // A consumer without a target limit compiles on every target: the actor
+  // runtime runs on the runtime contract, with wasm-gc under a driver.
+  for target in all_targets {
     let (code, out, err) = @process.collect_output(
       "moon",
       ["check", "--target", target, "."],
@@ -336,24 +415,6 @@ async test "external consumers cannot take a message outside a receive or break 
     )
     assert_eq(code, 0, msg=out.text() + err.text())
   }
-  // A consumer without a target limit cannot use the runtime on wasm-gc: the
-  // build rejects the package instead of giving operations that abort.
-  @fs.write_file(
-    "\{dir}/moon.pkg",
-    "import {\n  \"moonrockz/moon-lander-actors/runtime\" @actors,\n  \"moonrockz/moon-lander-actors\" @policy,\n}\nwarnings = \"-unused_type_declaration-unused_constructor-unused_package\"\n",
-  )
-  let (code, out, err) = @process.collect_output(
-    "moon",
-    ["check", "--target", "wasm-gc", "."],
-    cwd=dir,
-  )
-  let output = out.text() + err.text()
-  assert_true(code != 0, msg="The runtime compiled on wasm-gc")
-  assert_true(output.contains("wasm-gc"), msg=output)
-  @fs.write_file(
-    "\{dir}/moon.pkg",
-    "import {\n  \"moonrockz/moon-lander-actors/runtime\" @actors,\n  \"moonrockz/moon-lander-actors\" @policy,\n}\nsupported_targets = \"wasm+js+native\"\nwarnings = \"-unused_type_declaration-unused_constructor-unused_package\"\n",
-  )
   for
     (source, diagnostic) in [
       // A reference has no lifecycle control.
@@ -531,9 +592,11 @@ async test "portable policies reject missing codecs, raising encoders and privat
   defer @fs.rmdir(dir, recursive=true)
   copy_api_package("\{root}/pkgs/core", "\{dir}/core")
   copy_api_package("\{root}/pkgs/actors", "\{dir}/actors")
+  copy_api_package("\{root}/pkgs/runtime", "\{dir}/runtime")
+  copy_api_package("\{root}/pkgs/runtime/kernel", "\{dir}/runtime/kernel")
   @fs.write_file(
     "\{dir}/moon.work",
-    "members = [\".\", \"core\", \"actors\"]\n",
+    "members = [\".\", \"core\", \"actors\", \"runtime\"]\n",
   )
   let manifest = @fs.read_file("\{root}/pkgs/actors/moon.mod").text()
   let version = manifest_version(manifest)

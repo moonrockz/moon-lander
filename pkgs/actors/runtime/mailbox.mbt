@@ -63,9 +63,9 @@ priv struct Mailbox[M] {
   /// True after the first close.
   mut closed : Bool
   /// The runner waits here for an arrival or for close.
-  arrivals : @cond_var.Cond
+  arrivals : @lander_runtime.Cond
   /// Producers wait here for free space or for close.
-  space : @cond_var.Cond
+  space : @lander_runtime.Cond
   /// The number of producers that wait for space now.
   mut waiting_producers : Int32
   /// Publish an undelivered event for a message, when the owner scope has a
@@ -90,8 +90,8 @@ fn[M] Mailbox::new(policy : @policy.MailboxPolicy, clock : Clock) -> Mailbox[M] 
     limit,
     admitting: true,
     closed: false,
-    arrivals: @cond_var.Cond(),
-    space: @cond_var.Cond(),
+    arrivals: @lander_runtime.Cond(),
+    space: @lander_runtime.Cond(),
     waiting_producers: 0,
     undelivered: None,
     clock,
@@ -110,8 +110,8 @@ fn[M] Mailbox::fixed(messages : Array[M], admitting~ : Bool) -> Mailbox[M] {
     limit: None,
     admitting,
     closed: false,
-    arrivals: @cond_var.Cond(),
-    space: @cond_var.Cond(),
+    arrivals: @lander_runtime.Cond(),
+    space: @lander_runtime.Cond(),
     waiting_producers: 0,
     undelivered: None,
     clock: Real,
@@ -199,8 +199,8 @@ async fn[M] Mailbox::admit_when_space(
         // Free space can wake a producer that is cancelled before it runs.
         // The wait then ends normally, so check here: a cancelled producer
         // admits nothing. Every producer wakes, so the space is not lost.
-        if @aio.is_being_cancelled() {
-          @aio.pause()
+        if @lander_runtime.is_being_cancelled() {
+          @lander_runtime.pause()
         }
       }
     }

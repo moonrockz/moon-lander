@@ -13,7 +13,7 @@ fn one() -> @actors.MailboxPolicy {
 }
 
 ///|
-async test "Receive order: three receives give A, B and C" {
+pub async fn mailbox_receive_order_three_receives_give_a_b_and_c() -> Unit {
   let three = @actors.scope(scope => {
     let actor = scope.spawn(_ => {
       @actors.receive()
@@ -29,8 +29,8 @@ async test "Receive order: three receives give A, B and C" {
 }
 
 ///|
-async test "Timeout preserves the mailbox: a later message is the next receive" {
-  let expired : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn mailbox_timeout_preserves_the_mailbox_a_later_message_is_the_next_receive() -> Unit {
+  let expired : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let log = @actors.scope(scope => {
     let actor = scope.spawn(_ => {
       @actors.receive()
@@ -48,7 +48,7 @@ async test "Timeout preserves the mailbox: a later message is the next receive" 
 }
 
 ///|
-async test "Poll after close: a poll on a closed empty mailbox continues as closed" {
+pub async fn mailbox_poll_after_close_a_poll_on_a_closed_empty_mailbox_continues_as_closed() -> Unit {
   let polled = @actors.poll(on_empty=() => @actors.done("empty")).on_closed(() => {
     @actors.done("closed")
   })
@@ -56,7 +56,7 @@ async test "Poll after close: a poll on a closed empty mailbox continues as clos
 }
 
 ///|
-async test "Skip an earlier message: select B, then receive A and C" {
+pub async fn mailbox_skip_an_earlier_message_select_b_then_receive_a_and_c() -> Unit {
   let log = @actors.scope(scope => {
     let actor = scope.spawn(_ => {
       @actors.select(message => {
@@ -78,7 +78,7 @@ async test "Skip an earlier message: select B, then receive A and C" {
 }
 
 ///|
-async test "Non-matches still occupy capacity, and a timed select keeps them" {
+pub async fn mailbox_non_matches_still_occupy_capacity_and_a_timed_select_keeps_them() -> Unit {
   let log = @actors.scope(scope => {
     let actor = scope.spawn(mailbox=one(), _ => {
       @actors.select(message => {
@@ -104,9 +104,9 @@ async test "Non-matches still occupy capacity, and a timed select keeps them" {
 }
 
 ///|
-async test "Full mailbox: the producer waits until the actor takes the queued message" {
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn mailbox_full_mailbox_the_producer_waits_until_the_actor_takes_the_queued_message() -> Unit {
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let started : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let events = []
   @actors.scope(scope => {
     let actor = scope.start((), mailbox=one(), (_, _ : Int32) => {
@@ -122,7 +122,7 @@ async test "Full mailbox: the producer waits until the actor takes the queued me
         actor.send(3)
         events.push("admitted")
       })
-      @aio.pause()
+      @runtime.pause()
       events.push("waiting")
       gate.put(())
     })
@@ -133,8 +133,8 @@ async test "Full mailbox: the producer waits until the actor takes the queued me
 }
 
 ///|
-async test "Unbounded opt-in: more than 128 messages without a wait" {
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn mailbox_unbounded_opt_in_more_than_128_messages_without_a_wait() -> Unit {
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   @actors.scope(scope => {
     let actor = scope.start((), mailbox=Unbounded, (_, _ : Int32) => {
       gate.get()
@@ -150,7 +150,7 @@ async test "Unbounded opt-in: more than 128 messages without a wait" {
 }
 
 ///|
-async test "Reenqueue keeps FIFO order: B then C" {
+pub async fn mailbox_reenqueue_keeps_fifo_order_b_then_c() -> Unit {
   let log = @actors.scope(scope => {
     let actor = scope.spawn(context => {
       @actors.receive().bind(a => {
@@ -166,7 +166,7 @@ async test "Reenqueue keeps FIFO order: B then C" {
 }
 
 ///|
-async test "Unit test of a protocol: the test runner keeps the noise in order" {
+pub async fn mailbox_unit_test_of_a_protocol_the_test_runner_keeps_the_noise_in_order() -> Unit {
   let receive = @actors.select(message => {
     if message == "hello" {
       Some(1)

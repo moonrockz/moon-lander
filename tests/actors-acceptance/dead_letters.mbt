@@ -1,7 +1,7 @@
 ///|
 /// The protocol of a dead-letter counter: it observes runtime events and
 /// answers how many undelivered messages it saw for each reason.
-enum DeadLetters {
+priv enum DeadLetters {
   Observe(@actors.ActorEvent)
   Totals(@actors.Reply[(Int32, Int32, Int32)])
 }
@@ -28,10 +28,10 @@ fn count_dead_letters(
 }
 
 ///|
-async test "Dead-letter counter: an actor counts undelivered messages by reason" {
+pub async fn dead_letters_dead_letter_counter_an_actor_counts_undelivered_messages_by_reason() -> Unit {
   let events = @actors.RuntimeEvents::new()
-  let ready : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+  let ready : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let totals = @actors.scope(events~, scope => {
     // An unbounded mailbox, so the counter never drops an event.
     let counter = scope.start((0, 0, 0), mailbox=Unbounded, (totals, message) => {
@@ -126,19 +126,19 @@ fn log_event(logger : &@logging.Logger, event : @actors.ActorEvent) -> Unit {
 ///|
 /// The bridge protocol: an event to write, or a request to confirm that all
 /// earlier events are written.
-enum Bridge {
+priv enum Bridge {
   Write(@actors.ActorEvent)
   Flush(@actors.Reply[Unit])
 }
 
 ///|
 #derive(ToJson)
-enum Order {
+priv enum Order {
   Place(String, Int32)
 }
 
 ///|
-async test "Logger bridge: an actor writes runtime events to a logger" {
+pub async fn dead_letters_logger_bridge_an_actor_writes_runtime_events_to_a_logger() -> Unit {
   let memory = @logging.MemoryLogger::new()
   let logger : &@logging.Logger = memory
   let events = @actors.RuntimeEvents::new()

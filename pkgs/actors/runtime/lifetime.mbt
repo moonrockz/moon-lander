@@ -54,7 +54,7 @@ priv struct Lifetime {
   mut outcome : ActorEnd?
   /// True after close, drain or cancel, or when processing has ended.
   mut closing : Bool
-  ended : @cond_var.Cond
+  ended : @lander_runtime.Cond
   watchers : Map[Int32, (ActorEnd) -> Unit]
   mut last_watcher : Int32
   /// Close the mailbox. Set by the actor's typed part.
@@ -87,7 +87,7 @@ fn Lifetime::new(
     ending: None,
     outcome: None,
     closing: false,
-    ended: @cond_var.Cond(),
+    ended: @lander_runtime.Cond(),
     watchers: Map([]),
     last_watcher: 0,
     close_mailbox,
@@ -185,14 +185,14 @@ async fn Cleanup::run(
   // A step can absorb the cancellation of the time limit and return. Then
   // `within` gives the result of the body, so the body gives `false` when the
   // time limit cancelled it.
-  let finished = @aio.protect_from_cancel(() => {
+  let finished = @lander_runtime.protect_from_cancel(() => {
     clock.within(self.limit.to_millis().to_int64(), () => {
       for index = self.steps.length() - 1; index >= 0; index = index - 1 {
         self.steps[index]() catch {
           error => errors.push(error)
         }
       }
-      !@aio.is_being_cancelled()
+      !@lander_runtime.is_being_cancelled()
     })
   })
   match (finished, errors) {
@@ -214,7 +214,9 @@ async fn Lifetime::run(
   body : async () -> BodyEnd,
   on_start_failure~ : (Error) -> Unit = _ => (),
 ) -> Unit {
-  let ended : Result[BodyEnd?, Error] = Ok(@aio.handle_cancellation(body)) catch {
+  let ended : Result[BodyEnd?, Error] = Ok(
+    @lander_runtime.handle_cancellation(body),
+  ) catch {
     error => Err(error)
   }
   // `primary` is the actor's own failure. `start_error` is what the creator

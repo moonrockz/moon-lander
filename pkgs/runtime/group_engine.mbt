@@ -1,5 +1,6 @@
-// Task groups on the kernel engine. `with_task_group` ends after its tasks;
-// a failure cancels the other tasks; cleanup steps run last.
+// Task groups on the kernel engine. `with_task_group` runs its body as a
+// member task and ends after every member; a failure cancels the other
+// members; cleanup steps run last.
 
 ///|
 /// The failure of a wait on a task that a cancellation marked.
@@ -23,8 +24,9 @@ struct Task[X] {
 }
 
 ///|
-/// Start `work` as a task of the engine and call `on_end` after it ends.
-fn[X] start_task(work : async () -> X, on_end : () -> Unit) -> Task[X] {
+/// Start `work` as a task of the engine. After it ends, `on_end` gets its
+/// failure, or `None` after a value or a cancellation.
+fn[X] start_task(work : async () -> X, on_end : (Error?) -> Unit) -> Task[X] {
   let state = TaskState::new()
   let task : Task[X] = { state, result: Running, waiters: WaitList::new(), }
   scheduler.spawn(() => {
@@ -38,7 +40,7 @@ fn[X] start_task(work : async () -> X, on_end : () -> Unit) -> Task[X] {
     current_task.val = None
     task.result = outcome
     task.waiters.wake_all(())
-    on_end()
+    on_end(if outcome is Failed(error) { Some(error) } else { None })
   })
   task
 }
@@ -93,12 +95,24 @@ pub fn[X] Task::try_wait(self : Task[X]) -> X? raise {
 }
 
 ///|
-/// A group of tasks. `with_task_group` makes one and ends after its tasks.
+/// How a group ends: like the group state of `moonbitlang/core/async`.
+priv enum GroupState {
+  GroupRunning
+  GroupDone
+  GroupFailed(Error)
+  GroupCancelled
+}
+
+///|
+/// A group of tasks. `with_task_group` makes one, runs its body as a member
+/// task and ends after every member.
 struct TaskGroup {
   members : Array[TaskState]
-  no_wait_members : Array[TaskState]
-  mut done : Int32
-  mut failure : Error?
+  /// The members without `no_wait` that still run.
+  mut waiting : Int32
+  /// The members that still run.
+  mut live : Int32
+  mut state : GroupState
   defers : Array[async () -> Unit]
   end_waiters : WaitList[Unit]
 }
@@ -112,34 +126,57 @@ fn TaskGroup::cancel_members(self : TaskGroup) -> Unit {
 }
 
 ///|
+/// The bookkeeping after one member ended, in the order of the core task
+/// group: a failure ends the group first, then the last waited member closes
+/// it, and the last live member wakes the caller.
+fn TaskGroup::member_ended(
+  self : TaskGroup,
+  failure : Error?,
+  no_wait~ : Bool,
+  allow_failure~ : Bool,
+) -> Unit {
+  if failure is Some(error) && !allow_failure {
+    if self.state is GroupRunning {
+      self.cancel_members()
+    }
+    self.state = GroupFailed(error)
+  }
+  if !no_wait {
+    self.waiting -= 1
+    if self.waiting == 0 && self.state is GroupRunning {
+      self.cancel_members()
+      self.state = GroupDone
+    }
+  }
+  self.live -= 1
+  if self.live == 0 {
+    self.end_waiters.wake_all(())
+  }
+}
+
+///|
 /// Start `work` as a task of the group. The result names the task. Without
 /// `allow_failure`, a failure of the task cancels the other tasks and
 /// `with_task_group` raises it. With `no_wait`, the group cancels the task
-/// when the other work ends.
+/// when the waited work ends.
 pub fn[X] TaskGroup::spawn(
   self : TaskGroup,
   work : async () -> X,
   no_wait~ : Bool = false,
   allow_failure~ : Bool = false,
 ) -> Task[X] {
-  let task = start_task(work, () => {
-    self.done += 1
-    if self.done == self.members.length() {
-      self.end_waiters.wake_all(())
-    }
-  })
-  if !allow_failure {
-    task.waiters.add(_ => {
-      if task.result is Failed(error) && self.failure is None {
-        self.failure = Some(error)
-        self.cancel_members()
-      }
-    })
-    |> ignore
+  if !no_wait {
+    self.waiting += 1
   }
+  self.live += 1
+  let task = start_task(work, failure => {
+    self.member_ended(failure, no_wait~, allow_failure~)
+  })
   self.members.push(task.state)
-  if no_wait {
-    self.no_wait_members.push(task.state)
+  if !(self.state is GroupRunning) {
+    // The group already ends; the task starts cancelled, like a spawn on a
+    // cancelled core group.
+    task.cancel()
   }
   task
 }
@@ -163,53 +200,46 @@ pub fn TaskGroup::add_defer(self : TaskGroup, step : async () -> Unit) -> Unit {
 }
 
 ///|
-/// End the group now: the group cancels every member task. When the calling
-/// task is a member, its cancellation arrives at the next wait.
-pub async fn TaskGroup::return_immediately(self : TaskGroup) -> Unit {
-  self.cancel_members()
-  pause()
+/// End the group now: the group ends as complete and cancels every member
+/// task, also the calling task when it is a member. A caller that a
+/// cancellation marked does not return: the call raises the cancellation.
+pub async fn TaskGroup::return_immediately(self : TaskGroup) -> Unit noraise {
+  if self.state is GroupRunning {
+    self.state = GroupDone
+    self.cancel_members()
+  }
+  if active_task() is Some(state) && state.cancelled && state.protection == 0 {
+    @kernel.cancel_signal()
+  }
 }
 
 ///|
 /// Wait until every member task ended.
-async fn TaskGroup::wait_members(self : TaskGroup) -> Unit {
-  engine_wait(
-    () => if self.done == self.members.length() { Some(()) } else { None },
-    wake => self.end_waiters.add(wake),
-  )
+async fn TaskGroup::wait_members(self : TaskGroup) -> Unit noraise {
+  engine_wait(() => if self.live == 0 { Some(()) } else { None }, wake => {
+    self.end_waiters.add(wake)
+  })
 }
 
 ///|
-/// Run `body` with a new task group and end after each task of the group.
-/// When a task fails, the group cancels the other tasks, waits for them and
-/// raises the failure. The cleanup steps of `add_defer` run last. A
-/// cancellation of the caller cancels the member tasks.
+/// Run `body` as a member task of a new group and end after each task of
+/// the group. When a task fails, the group cancels the other tasks, waits
+/// for them and raises the failure. The cleanup steps of `add_defer` run
+/// last. A cancellation of the caller cancels the member tasks.
 pub async fn with_task_group(body : async (TaskGroup) -> Unit) -> Unit {
   let group : TaskGroup = {
     members: [],
-    no_wait_members: [],
-    done: 0,
-    failure: None,
+    waiting: 0,
+    live: 0,
+    state: GroupRunning,
     defers: [],
     end_waiters: WaitList::new(),
   }
-  let mut cancelled = false
-  @kernel.capture_cancel(() => body(group), handler=() => {
-    cancelled = true
-    group.cancel_members()
-  }) catch {
-    error => {
-      if group.failure is None {
-        group.failure = Some(error)
-      }
-      group.cancel_members()
-    }
-  }
-  for each in group.no_wait_members {
-    each.deliver_cancel()
-  }
+  group.spawn_bg(() => body(group))
   @kernel.capture_cancel(() => group.wait_members(), handler=() => {
-    cancelled = true
+    if group.state is GroupRunning {
+      group.state = GroupCancelled
+    }
     group.cancel_members()
     // The group still waits for its tasks; the protection mark stops a
     // second cancellation of this wait.
@@ -219,14 +249,14 @@ pub async fn with_task_group(body : async (TaskGroup) -> Unit) -> Unit {
   while index >= 0 {
     let step = group.defers[index]
     protect_from_cancel(step) catch {
-      error => if group.failure is None { group.failure = Some(error) }
+      error => group.state = GroupFailed(error)
     }
     index -= 1
   }
-  if cancelled {
-    @kernel.cancel_signal()
-  }
-  if group.failure is Some(error) {
-    raise error
+  match group.state {
+    GroupDone => ()
+    GroupFailed(error) => raise error
+    GroupCancelled => @kernel.cancel_signal()
+    GroupRunning => panic()
   }
 }

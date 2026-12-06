@@ -122,3 +122,12 @@ Do not call `hosting.run_embedded` inside a driver task. The embedded host
 runs its command with no driver, on the one engine of the program: inside a
 driver task, the command cannot run the ready tasks, and its waits suspend
 the driver task. Run it from sync host code only.
+
+## The mediator and the actors use the same drivers
+
+The async mediator (`moonrockz/moon-lander-mediator/async`) and the actor
+runtime (`moonrockz/moon-lander-actors/runtime`) run on the contract. On
+wasm-gc, a publish whose handlers wait, a timeout middleware, and an actor
+`ask` that waits all need one of the drivers above. In a command of
+`hosting.run_embedded` without a driver, their work that does not wait runs,
+and a wait ends the run with `CommandSuspended`.

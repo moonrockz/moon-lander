@@ -5,9 +5,9 @@ suberror Crash {
 }
 
 ///|
-async test "Close with work in flight: close gives B and C, A replies, join waits for cleanup" {
-  let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn lifetime_close_with_work_in_flight_close_gives_b_and_c_a_replies_join_waits_for_cleanup() -> Unit {
+  let started : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let log = []
   @actors.scope(scope => {
     let actor = scope.start(
@@ -43,7 +43,7 @@ async test "Close with work in flight: close gives B and C, A replies, join wait
 }
 
 ///|
-async test "Repeated close: one snapshot and one cleanup" {
+pub async fn lifetime_repeated_close_one_snapshot_and_one_cleanup() -> Unit {
   let cleanups = Ref(0)
   @actors.scope(scope => {
     let actor = scope.start((), (_, _ : Int32) => Continue(()), on_stop=() => {
@@ -59,11 +59,11 @@ async test "Repeated close: one snapshot and one cleanup" {
 }
 
 ///|
-async test "Drain processes admitted work, then later sends fail closed" {
+pub async fn lifetime_drain_processes_admitted_work_then_later_sends_fail_closed() -> Unit {
   let log = []
   @actors.scope(scope => {
     let actor = scope.start((), (_, name : String) => {
-      @aio.pause()
+      @runtime.pause()
       log.push(name)
       Continue(())
     })
@@ -76,9 +76,9 @@ async test "Drain processes admitted work, then later sends fail closed" {
 }
 
 ///|
-async test "Cancel during a wait: queued work does not run and pending asks wake" {
-  let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let never : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn lifetime_cancel_during_a_wait_queued_work_does_not_run_and_pending_asks_wake() -> Unit {
+  let started : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let never : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let log = []
   @actors.scope(scope => {
     let actor = scope.start((), (_, message : (String, @actors.Reply[Int32]?)) => {
@@ -100,7 +100,7 @@ async test "Cancel during a wait: queued work does not run and pending asks wake
         }
       })
       while actor.queued_count() == 0 {
-        @aio.pause()
+        @runtime.pause()
       }
       actor.cancel()
       waiting.wait()
@@ -112,7 +112,7 @@ async test "Cancel during a wait: queued work does not run and pending asks wake
 }
 
 ///|
-async test "Idle actor on normal scope exit: the scope returns after its cleanup" {
+pub async fn lifetime_idle_actor_on_normal_scope_exit_the_scope_returns_after_its_cleanup() -> Unit {
   let log = []
   @actors.scope(scope => {
     ignore(
@@ -126,7 +126,7 @@ async test "Idle actor on normal scope exit: the scope returns after its cleanup
 }
 
 ///|
-async test "Parent completes normally: its child ends before the parent join" {
+pub async fn lifetime_parent_completes_normally_its_child_ends_before_the_parent_join() -> Unit {
   let log = []
   @actors.scope(scope => {
     let parent = scope.spawn((context : @actors.ActorContext[Int32]) => {
@@ -146,7 +146,7 @@ async test "Parent completes normally: its child ends before the parent join" {
 }
 
 ///|
-async test "Failure cancels siblings: the scope reports the error after cleanup" {
+pub async fn lifetime_failure_cancels_siblings_the_scope_reports_the_error_after_cleanup() -> Unit {
   let log = []
   let outcome = try {
     @actors.scope(scope => {
@@ -168,7 +168,7 @@ async test "Failure cancels siblings: the scope reports the error after cleanup"
 }
 
 ///|
-async test "Recovered receive: the scope stays live and another message is processed" {
+pub async fn lifetime_recovered_receive_the_scope_stays_live_and_another_message_is_processed() -> Unit {
   let result = @actors.scope(scope => {
     let actor = scope.spawn(_ => {
       let failing : @actors.Receive[Int32, Int32] = @actors.receive().bind(_ => {
@@ -184,7 +184,7 @@ async test "Recovered receive: the scope stays live and another message is proce
 }
 
 ///|
-async test "Escaped scope handle: a later start gets a typed closed-scope error" {
+pub async fn lifetime_escaped_scope_handle_a_later_start_gets_a_typed_closed_scope_error() -> Unit {
   let saved = @actors.scope(scope => scope)
   let outcome = try {
     ignore(saved.start((), (_, _ : Int32) => Continue(())))
@@ -197,7 +197,7 @@ async test "Escaped scope handle: a later start gets a typed closed-scope error"
 }
 
 ///|
-async test "Initialization failure: the cause is reported and the resource is released once" {
+pub async fn lifetime_initialization_failure_the_cause_is_reported_and_the_resource_is_released_once() -> Unit {
   let released = Ref(0)
   @actors.scope(scope => {
     let outcome = try {
@@ -219,7 +219,7 @@ async test "Initialization failure: the cause is reported and the resource is re
 }
 
 ///|
-async test "Cleanup exceeds its budget: the scope reports a typed cleanup timeout" {
+pub async fn lifetime_cleanup_exceeds_its_budget_the_scope_reports_a_typed_cleanup_timeout() -> Unit {
   let limit = @lander_core.TimeLimit::millis(10)
   let outcome = try {
     @actors.scope(scope => {
@@ -227,7 +227,7 @@ async test "Cleanup exceeds its budget: the scope reports a typed cleanup timeou
         scope.start(
           (),
           (_, _ : Int32) => Continue(()),
-          on_stop=() => @aio.sleep(10000),
+          on_stop=() => @runtime.sleep(10000),
           cleanup_limit=limit,
         ),
       )
@@ -241,13 +241,13 @@ async test "Cleanup exceeds its budget: the scope reports a typed cleanup timeou
 }
 
 ///|
-async test "Independent joiners: a cancelled joiner does not stop the other" {
+pub async fn lifetime_independent_joiners_a_cancelled_joiner_does_not_stop_the_other() -> Unit {
   let result = @actors.scope(scope => {
     let actor = scope.spawn(_ => @actors.receive())
     with_group(group => {
       let cancelled = group.spawn(() => actor.join())
       let kept = group.spawn(() => actor.join())
-      @aio.pause()
+      @runtime.pause()
       cancelled.cancel()
       actor.send("result")
       kept.wait()

@@ -1,6 +1,6 @@
 ///|
 /// The counter of the requirement "Start an anonymous typed actor".
-enum Counter {
+priv enum Counter {
   Increment
   Read(@actors.Reply[Int32])
 }
@@ -8,7 +8,7 @@ enum Counter {
 ///|
 /// The counter handler. It waits at `gate` when one is given.
 fn counter(
-  gate? : @aio.Queue[Unit],
+  gate? : @runtime.Queue[Unit],
 ) -> async (Int32, Counter) -> @actors.Next[Int32] {
   (state, message) => {
     match message {
@@ -27,7 +27,7 @@ fn counter(
 }
 
 ///|
-async test "Counter with default settings: the reply is one" {
+pub async fn counter_counter_with_default_settings_the_reply_is_one() -> Unit {
   let count = @actors.scope(scope => {
     let actor = scope.start(0, counter())
     actor.send(Increment)
@@ -37,8 +37,8 @@ async test "Counter with default settings: the reply is one" {
 }
 
 ///|
-async test "Concurrent producers: the second handler starts after the first ends" {
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn counter_concurrent_producers_the_second_handler_starts_after_the_first_ends() -> Unit {
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let count = @actors.scope(scope => {
     let actor = scope.start(0, counter(gate~))
     with_group(group => {
@@ -53,8 +53,8 @@ async test "Concurrent producers: the second handler starts after the first ends
 }
 
 ///|
-async test "Independent actors: one actor waits while another processes" {
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn counter_independent_actors_one_actor_waits_while_another_processes() -> Unit {
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   @actors.scope(scope => {
     let waiting = scope.start(0, counter(gate~))
     let other = scope.start(0, counter())
@@ -67,7 +67,7 @@ async test "Independent actors: one actor waits while another processes" {
 }
 
 ///|
-async test "Finite actor: join gives the total and the actor accepts no more" {
+pub async fn counter_finite_actor_join_gives_the_total_and_the_actor_accepts_no_more() -> Unit {
   @actors.scope(scope => {
     let actor = scope.spawn(_ => {
       @actors.receive()

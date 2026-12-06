@@ -1,5 +1,5 @@
 ///|
-enum Tick {
+priv enum Tick {
   Bump
   Value(@actors.Reply[Int32])
 }
@@ -32,7 +32,7 @@ fn named(text : String) -> @actors.ActorName {
 }
 
 ///|
-async test "Discover a named actor: lookup gives a counter reference" {
+pub async fn directory_discover_a_named_actor_lookup_gives_a_counter_reference() -> Unit {
   @actors.scope(scope => {
     let counter = ticker(scope, name=named("counter"))
     let directory = @actors.Directory::of(counter.to_ref())
@@ -45,7 +45,7 @@ async test "Discover a named actor: lookup gives a counter reference" {
 }
 
 ///|
-async test "Valid names and boundaries, and invalid names with their rule" {
+pub fn directory_valid_names_and_boundaries_and_invalid_names_with_their_rule() -> Unit raise {
   for text in ["a", "worker-17", "counter.total", "a".repeat(128)] {
     assert_eq(@actors.ActorName::parse(text).to_string(), text)
   }
@@ -69,7 +69,7 @@ async test "Valid names and boundaries, and invalid names with their rule" {
 }
 
 ///|
-async test "Same name in separate directories: each lookup finds its own actor" {
+pub async fn directory_same_name_in_separate_directories_each_lookup_finds_its_own_actor() -> Unit {
   let worker = named("worker")
   let (first, second) = @actors.scope(outer => {
     let first = ticker(outer, name=worker)
@@ -90,7 +90,7 @@ async test "Same name in separate directories: each lookup finds its own actor" 
 }
 
 ///|
-async test "Replacement with the same name: old directories keep the old actor" {
+pub async fn directory_replacement_with_the_same_name_old_directories_keep_the_old_actor() -> Unit {
   @actors.scope(scope => {
     let counter = named("counter")
     let a = ticker(scope, name=counter)
@@ -110,7 +110,7 @@ async test "Replacement with the same name: old directories keep the old actor" 
 }
 
 ///|
-async test "Preserve an earlier directory: add and remove give new values" {
+pub async fn directory_preserve_an_earlier_directory_add_and_remove_give_new_values() -> Unit {
   @actors.scope(scope => {
     let a = ticker(scope).to_ref()
     let b = ticker(scope).to_ref()
@@ -124,7 +124,7 @@ async test "Preserve an earlier directory: add and remove give new values" {
 }
 
 ///|
-async test "Directory difference: A minus B, A minus empty and A minus A" {
+pub async fn directory_directory_difference_a_minus_b_a_minus_empty_and_a_minus_a() -> Unit {
   @actors.scope(scope => {
     let one = ticker(scope).to_ref()
     let two = ticker(scope).to_ref()
@@ -139,7 +139,7 @@ async test "Directory difference: A minus B, A minus empty and A minus A" {
 }
 
 ///|
-async test "Compose across owner scopes: scope A ends, B's actor stays, the directory keeps both" {
+pub async fn directory_compose_across_owner_scopes_scope_a_ends_b_s_actor_stays_the_directory_keeps_both() -> Unit {
   @actors.scope(outer => {
     let kept = ticker(outer)
     let gone = @actors.scope(inner => ticker(inner).to_ref())

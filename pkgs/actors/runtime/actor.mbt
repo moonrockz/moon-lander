@@ -405,7 +405,9 @@ pub async fn[S, M] Scope::start_with(
   target.life.started = false
   let setup : Setup = { steps: [], }
   let state = Ref(None)
-  let ready : @aio.Queue[Error?] = @aio.Queue(kind=Unbounded)
+  let ready : @lander_runtime.Queue[Error?] = @lander_runtime.Queue(
+    kind=Unbounded,
+  )
   let actor = self.run_actor(
     target,
     { steps: setup.steps, limit: cleanup_limit, },
@@ -420,7 +422,7 @@ pub async fn[S, M] Scope::start_with(
     },
     _ => initialized_loop(state, handler),
   )
-  let outcome = @aio.handle_cancellation(() => ready.get())
+  let outcome = @lander_runtime.handle_cancellation(() => ready.get())
   match outcome {
     Some(None) => actor
     Some(Some(error)) => raise error
@@ -428,7 +430,7 @@ pub async fn[S, M] Scope::start_with(
       // The creator was cancelled before the actor was ready: nobody can use
       // the actor, so cancel it too.
       actor.cancel()
-      @aio.pause()
+      @lander_runtime.pause()
       raise ActorCancelled(actor.address())
     }
   }

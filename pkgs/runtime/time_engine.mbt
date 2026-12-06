@@ -10,7 +10,7 @@ pub suberror TimeoutError
 /// Run `step` as a task with a timer of `millis` milliseconds that cancels
 /// it, and wait for its end. A cancellation of the caller cancels the step.
 async fn[X] run_with_limit(millis : Int32, step : async () -> X) -> Task[X] {
-  let task = start_task(step, () => ())
+  let task = start_task(step, _ => ())
   let timer = scheduler.wake_after(millis.to_int64(), () => task.cancel())
   errdefer {
     timer.cancel()

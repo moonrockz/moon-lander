@@ -457,6 +457,11 @@ async fn main {
         // driver of the runtime module.
         ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
       }
+      if candidate.library is Actors {
+        // The runtime consumer names the contract and, on wasm-gc, the
+        // virtual-time driver.
+        ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
+      }
       if candidate.library is Hosting {
         // The public stop probe consumer runs embedded or runtime hosts.
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
@@ -788,13 +793,15 @@ fn fixture_package_files(
 ) -> Array[String] {
   match (library, fixture_package) {
     (Plugins, "native") => ["main.mbt", "moon.pkg", "plugin.c"]
+    (Actors, "runtime") =>
+      ["main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt"]
     _ => ["main.mbt", "moon.pkg"]
   }
 }
 
 ///|
 /// The targets on which the generic steps run the consumer package `fixture_package` of `library`. The
-/// actor runtime uses `moonbitlang/async`, which has no wasm-gc event loop.
+/// actor runtime runs on the runtime contract: its wasm-gc entry uses the virtual-time driver.
 fn fixture_package_targets(
   library : ReleaseLibrary,
   fixture_package : String,
@@ -802,7 +809,7 @@ fn fixture_package_targets(
   match (library, fixture_package) {
     (Runtime, "kernel") => ["wasm", "wasm-gc", "js", "native"]
     (Runtime, "driver") => ["wasm-gc"]
-    (Actors, "runtime") => ["wasm", "js", "native"]
+    (Actors, "runtime") => ["wasm", "wasm-gc", "js", "native"]
     (Moonx, "driver") => ["wasm", "native"]
     (Signalr, "server") => ["wasm", "native"]
     (Signalr, "client") => ["js", "native"]
@@ -888,7 +895,8 @@ fn moonx_graph_leaks(graph : String) -> Array[String] {
 
 ///|
 /// The modules in the `moon tree` output `graph` that a standalone actor consumer must not resolve:
-/// each release library except core and actors, and the configuration parsers.
+/// each release library except core, the runtime module and actors, and the configuration
+/// parsers.
 fn actor_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Logging,
@@ -980,9 +988,14 @@ test "a signalr graph resolves no other release library" {
 }
 
 ///|
-test "the actors runtime consumer runs on wasm, js and native only" {
+test "the actors runtime consumer runs on all four targets" {
   assert_eq(fixture_packages(Actors), ["runtime"])
-  assert_eq(fixture_package_targets(Actors, "runtime"), ["wasm", "js", "native"])
+  assert_eq(fixture_package_targets(Actors, "runtime"), [
+    "wasm", "wasm-gc", "js", "native",
+  ])
+  assert_eq(fixture_package_files(Actors, "runtime"), [
+    "main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt",
+  ])
   assert_eq(fixture_packages(Mediator), [])
   assert_eq(fixture_package_targets(Hosting, "logging"), [])
 }

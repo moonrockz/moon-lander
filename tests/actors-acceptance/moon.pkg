@@ -1,13 +1,48 @@
+// The scenarios are public async functions on the runtime contract, so one
+// source runs on the event loop of `moonbitlang/core/async` (wasm, js,
+// native) and on the scheduler kernel (wasm-gc).
+
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
   "moonrockz/moon-lander-core" @lander_core,
-  "moonbitlang/core/async" @aio,
+  "moonrockz/moon-lander-runtime" @runtime,
   "moonrockz/moon-lander-logging" @logging,
   "moonrockz/ion/ion",
   "moonrockz/ion/json" @ion_json,
   "moonrockz/ion/text" @ion_text,
-} for "test"
+}
 
-// No wasm-gc: the actor runtime needs the `moonbitlang/core/async` event loop.
+// The async-test harness runs on the event loop of core async; the import
+// enables `async test`. wasm-gc uses the kernel harness instead.
 
-supported_targets = "wasm+js+native"
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+// The kernel harness drives the scenarios with the virtual-time driver.
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+  "moonrockz/moon-lander-hosting" @hosting,
+} for "wbtest"
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+options(
+  targets: {
+    "kernel_wbtest.mbt": [ "wasm-gc" ],
+    "kernel_events_wbtest.mbt": [ "wasm-gc" ],
+    "embedded_wbtest.mbt": [ "wasm-gc" ],
+    "counter_wbtest.mbt": [ "wasm", "js", "native" ],
+    "dead_letters_wbtest.mbt": [ "wasm", "js", "native" ],
+    "directory_wbtest.mbt": [ "wasm", "js", "native" ],
+    "events_wbtest.mbt": [ "wasm", "js", "native" ],
+    "lifetime_wbtest.mbt": [ "wasm", "js", "native" ],
+    "mailbox_wbtest.mbt": [ "wasm", "js", "native" ],
+    "request_wbtest.mbt": [ "wasm", "js", "native" ],
+    "service_wbtest.mbt": [ "wasm", "js", "native" ],
+    "topic_wbtest.mbt": [ "wasm", "js", "native" ],
+  },
+)

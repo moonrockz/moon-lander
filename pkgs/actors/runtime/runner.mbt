@@ -206,7 +206,7 @@ async fn[M] Runner::yield_after_batch(self : Runner[M]) -> Unit {
     self.batch % BATCH_CHECK == 0 &&
     self.mailbox.clock.batch_is_over(self.batch_start) {
     self.batch = 0
-    @aio.pause()
+    @lander_runtime.pause()
   }
 }
 
@@ -397,7 +397,7 @@ pub async fn[M, R] run_script(
   let mailbox = Mailbox::new(Unbounded, Test(clock))
   let result = Ref(None)
   let finished = Ref(false)
-  @aio.with_task_group(group => {
+  @lander_runtime.with_task_group(group => {
     group.spawn_bg(no_wait=true, () => {
       let runner = Runner::new(mailbox, live=true, expire=false)
       ignore(

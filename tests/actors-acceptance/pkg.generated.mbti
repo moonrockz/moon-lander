@@ -1,9 +1,124 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "moonrockz/moon-lander-tests/actors-acceptance"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
+pub async fn counter_concurrent_producers_the_second_handler_starts_after_the_first_ends() -> Unit
+
+pub async fn counter_counter_with_default_settings_the_reply_is_one() -> Unit
+
+pub async fn counter_finite_actor_join_gives_the_total_and_the_actor_accepts_no_more() -> Unit
+
+pub async fn counter_independent_actors_one_actor_waits_while_another_processes() -> Unit
+
+pub async fn dead_letters_dead_letter_counter_an_actor_counts_undelivered_messages_by_reason() -> Unit
+
+pub async fn dead_letters_logger_bridge_an_actor_writes_runtime_events_to_a_logger() -> Unit
+
+pub async fn directory_compose_across_owner_scopes_scope_a_ends_b_s_actor_stays_the_directory_keeps_both() -> Unit
+
+pub async fn directory_directory_difference_a_minus_b_a_minus_empty_and_a_minus_a() -> Unit
+
+pub async fn directory_discover_a_named_actor_lookup_gives_a_counter_reference() -> Unit
+
+pub async fn directory_preserve_an_earlier_directory_add_and_remove_give_new_values() -> Unit
+
+pub async fn directory_replacement_with_the_same_name_old_directories_keep_the_old_actor() -> Unit
+
+pub async fn directory_same_name_in_separate_directories_each_lookup_finds_its_own_actor() -> Unit
+
+pub fn directory_valid_names_and_boundaries_and_invalid_names_with_their_rule() -> Unit raise
+
+pub async fn events_opt_in_channel_two_scopes_share_one_runtimeevents_value() -> Unit
+
+pub async fn events_wait_for_ended_a_test_observes_the_end_event_instead_of_polling_status() -> Unit
+
+pub async fn lifetime_cancel_during_a_wait_queued_work_does_not_run_and_pending_asks_wake() -> Unit
+
+pub async fn lifetime_cleanup_exceeds_its_budget_the_scope_reports_a_typed_cleanup_timeout() -> Unit
+
+pub async fn lifetime_close_with_work_in_flight_close_gives_b_and_c_a_replies_join_waits_for_cleanup() -> Unit
+
+pub async fn lifetime_drain_processes_admitted_work_then_later_sends_fail_closed() -> Unit
+
+pub async fn lifetime_escaped_scope_handle_a_later_start_gets_a_typed_closed_scope_error() -> Unit
+
+pub async fn lifetime_failure_cancels_siblings_the_scope_reports_the_error_after_cleanup() -> Unit
+
+pub async fn lifetime_idle_actor_on_normal_scope_exit_the_scope_returns_after_its_cleanup() -> Unit
+
+pub async fn lifetime_independent_joiners_a_cancelled_joiner_does_not_stop_the_other() -> Unit
+
+pub async fn lifetime_initialization_failure_the_cause_is_reported_and_the_resource_is_released_once() -> Unit
+
+pub async fn lifetime_parent_completes_normally_its_child_ends_before_the_parent_join() -> Unit
+
+pub async fn lifetime_recovered_receive_the_scope_stays_live_and_another_message_is_processed() -> Unit
+
+pub async fn lifetime_repeated_close_one_snapshot_and_one_cleanup() -> Unit
+
+pub async fn mailbox_full_mailbox_the_producer_waits_until_the_actor_takes_the_queued_message() -> Unit
+
+pub async fn mailbox_non_matches_still_occupy_capacity_and_a_timed_select_keeps_them() -> Unit
+
+pub async fn mailbox_poll_after_close_a_poll_on_a_closed_empty_mailbox_continues_as_closed() -> Unit
+
+pub async fn mailbox_receive_order_three_receives_give_a_b_and_c() -> Unit
+
+pub async fn mailbox_reenqueue_keeps_fifo_order_b_then_c() -> Unit
+
+pub async fn mailbox_skip_an_earlier_message_select_b_then_receive_a_and_c() -> Unit
+
+pub async fn mailbox_timeout_preserves_the_mailbox_a_later_message_is_the_next_receive() -> Unit
+
+pub async fn mailbox_unbounded_opt_in_more_than_128_messages_without_a_wait() -> Unit
+
+pub async fn mailbox_unit_test_of_a_protocol_the_test_runner_keeps_the_noise_in_order() -> Unit
+
+pub async fn request_actor_fails_before_replying_every_caller_wakes_with_the_cause() -> Unit
+
+pub async fn request_ask_a_custom_destination_the_ask_returns_the_typed_response() -> Unit
+
+pub async fn request_cancel_a_caller_the_request_changes_the_state_and_its_reply_expires() -> Unit
+
+pub async fn request_concurrent_requests_each_caller_receives_only_its_own_reply() -> Unit
+
+pub async fn request_different_replies_in_one_protocol_an_int_and_a_string() -> Unit
+
+pub async fn request_duplicate_or_late_reply_the_duplicate_reports_expired_and_the_actor_goes_on() -> Unit
+
+pub async fn request_explicit_indefinite_wait_the_ask_wakes_with_closed() -> Unit
+
+pub async fn request_map_an_event_to_a_protocol_the_event_enters_the_same_mailbox() -> Unit
+
+pub async fn service_ask_error_permits_later_calls_the_next_call_sees_the_change() -> Unit
+
+pub async fn service_close_a_service_with_queued_calls_the_queued_caller_wakes_with_closed() -> Unit
+
+pub async fn service_expected_rejection_an_error_value_goes_to_the_caller_and_the_next_request_works() -> Unit
+
+pub async fn service_heterogeneous_return_types_an_int_and_a_string_from_one_service() -> Unit
+
+pub async fn service_no_explicit_reply_plumbing_a_doubling_responder_answers_42() -> Unit
+
+pub async fn service_tell_failure_reaches_owner_the_service_ends_cleans_up_and_fails_the_scope() -> Unit
+
+pub async fn topic_fan_out_to_actors_each_actor_gets_one_event_without_waiting_for_handlers() -> Unit
+
+pub async fn topic_scope_removes_subscriptions_a_later_publication_excludes_the_subscriber() -> Unit
 
 // Errors
+#derive(@debug.Debug)
+type Crash
+
+#derive(@debug.Debug)
+type Denied
+
+#derive(@debug.Debug)
+type Fault
 
 // Types and methods
 

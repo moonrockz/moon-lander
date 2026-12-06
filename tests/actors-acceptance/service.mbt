@@ -1,5 +1,5 @@
 ///|
-struct Store {
+priv struct Store {
   mut items : Int32
 }
 
@@ -10,7 +10,7 @@ suberror Denied {
 }
 
 ///|
-async test "Heterogeneous return types: an Int and a String from one service" {
+pub async fn service_heterogeneous_return_types_an_int_and_a_string_from_one_service() -> Unit {
   @actors.scope(scope => {
     let store = scope.create({ items: 2, })
     let count : Int32 = store.ask(s => s.items)
@@ -20,7 +20,7 @@ async test "Heterogeneous return types: an Int and a String from one service" {
 }
 
 ///|
-async test "Ask error permits later calls: the next call sees the change" {
+pub async fn service_ask_error_permits_later_calls_the_next_call_sees_the_change() -> Unit {
   @actors.scope(scope => {
     let store = scope.create({ items: 2, })
     let outcome = try {
@@ -39,9 +39,9 @@ async test "Ask error permits later calls: the next call sees the change" {
 }
 
 ///|
-async test "Tell failure reaches owner: the service ends, cleans up and fails the scope" {
+pub async fn service_tell_failure_reaches_owner_the_service_ends_cleans_up_and_fails_the_scope() -> Unit {
   let log = []
-  let never : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+  let never : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let outcome = try {
     @actors.scope(scope => {
       let store = scope.create({ items: 0, }, on_stop=() => log.push("cleanup"))
@@ -57,9 +57,9 @@ async test "Tell failure reaches owner: the service ends, cleans up and fails th
 }
 
 ///|
-async test "Close a service with queued calls: the queued caller wakes with closed" {
-  let started : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
-  let gate : @aio.Queue[Unit] = @aio.Queue(kind=Unbounded)
+pub async fn service_close_a_service_with_queued_calls_the_queued_caller_wakes_with_closed() -> Unit {
+  let started : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let gate : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
   let outcomes = @actors.scope(scope => {
     let store = scope.create({ items: 0, })
     with_group(group => {
@@ -81,7 +81,7 @@ async test "Close a service with queued calls: the queued caller wakes with clos
           _ => "other"
         }
       })
-      @aio.pause()
+      @runtime.pause()
       store.close()
       let queued = queued.wait()
       gate.put(())
@@ -92,7 +92,7 @@ async test "Close a service with queued calls: the queued caller wakes with clos
 }
 
 ///|
-async test "No explicit reply plumbing: a doubling responder answers 42" {
+pub async fn service_no_explicit_reply_plumbing_a_doubling_responder_answers_42() -> Unit {
   @actors.scope(scope => {
     let doubler = scope.respond(value => value * 2)
     assert_eq(doubler.ask(21), 42)
@@ -100,7 +100,7 @@ async test "No explicit reply plumbing: a doubling responder answers 42" {
 }
 
 ///|
-async test "Expected rejection: an error value goes to the caller and the next request works" {
+pub async fn service_expected_rejection_an_error_value_goes_to_the_caller_and_the_next_request_works() -> Unit {
   @actors.scope(scope => {
     let checker = scope.respond((value : Int32) => {
       if value < 0 {

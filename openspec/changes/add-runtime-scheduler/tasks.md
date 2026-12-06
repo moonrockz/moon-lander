@@ -62,11 +62,11 @@ Bead: lander-lx3.5 (epic lander-lx3).
 
 Bead: lander-lx3.6 (epic lander-lx3).
 
-- [ ] 6.1 Import the runtime module in `pkgs/actors/moon.mod`, replace `moonbitlang/core/async` with the contract in `pkgs/actors/runtime`, and add wasm-gc to its targets. Verify that the package builds on each target, and that `pkg.generated.mbti` differs only in the package path of the queue type.
-- [ ] 6.2 Move the bodies of the tests in `tests/actors-acceptance` into public async functions, with no change of content. Keep an `async test` harness for wasm, js and native. Verify after the move that these three legs run the same number of tests as before and pass.
-- [ ] 6.3 Add the kernel harness for wasm-gc with the virtual-time driver, the runtime event tests included, and the scenario "Actor runtime on wasm-gc". Change `scripts/check-actors.mbtx` to require nonzero actor tests and runtime event tests on four legs. Verify with `mise run check:actors`.
-- [ ] 6.4 Add the wasm-gc test for the scenario "Unsupported runtime target", which is now an actor that waits with no driver in `hosting.run_embedded`. Verify with `mise run check:actors` that the run ends with the typed suspension failure.
-- [ ] 6.5 Change the actor runtime registry consumer to four targets, and describe wasm-gc and its drivers in the actors README and guide. Verify with `mise run check:framework-registry` and `mise run check`.
+- [x] 6.1 Import the runtime module in `pkgs/actors/moon.mod`, replace `moonbitlang/core/async` with the contract in `pkgs/actors/runtime`, and add wasm-gc to its targets. Verify that the package builds on each target, and that `pkg.generated.mbti` differs only in the package path of the queue type.
+- [x] 6.2 Move the bodies of the tests in `tests/actors-acceptance` into public async functions, with no change of content. Keep an `async test` harness for wasm, js and native. Verify after the move that these three legs run the same number of tests as before and pass.
+- [x] 6.3 Add the kernel harness for wasm-gc with the virtual-time driver, the runtime event tests included, and the scenario "Actor runtime on wasm-gc". Change `scripts/check-actors.mbtx` to require nonzero actor tests and runtime event tests on four legs. Verify with `mise run check:actors`.
+- [x] 6.4 Add the wasm-gc test for the scenario "Unsupported runtime target", which is now an actor that waits with no driver in `hosting.run_embedded`. Verify with `mise run check:actors` that the run ends with the typed suspension failure.
+- [x] 6.5 Change the actor runtime registry consumer to four targets, and describe wasm-gc and its drivers in the actors README and guide. Verify with `mise run check:framework-registry` and `mise run check`. Note: `mise run check` runs at task 7.1, because the task `check:plugin-abi` stops in this worktree (bug lander-gx6).
 
 ## 7. Integration
 

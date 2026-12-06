@@ -62,12 +62,14 @@ validation, and tests. Local tool overrides belong in
 `.config/mise/config.local.toml`, which is gitignored.
 
 Changes to behavior start as OpenSpec changes and are tracked in beads. See
-[the contributing guide](CONTRIBUTING.md).
+[the contributing guide](CONTRIBUTING.md). [The coding standards](CODING_STANDARDS.md)
+give the rules for code, tests and task scripts. [AGENTS.md](AGENTS.md) is the entry
+point for coding agents, with their skills in `.agents/skills/`.
 
 ## Tasks
 
 Most tasks are MoonBit scripts under `scripts/`, run through `moonx` by mise. Each task
-is a file in `.config/mise/tasks/`; `AGENTS.md` has the rules.
+is a file in `.config/mise/tasks/`; `CODING_STANDARDS.md` has the rules.
 Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbtx scripts/<name>.mbtx`.
 
 | Command | Purpose |

@@ -95,8 +95,15 @@ bd close <id>                # after its tasks are done and verified
 
 ### Implement a task group
 
-1. Claim a bead. Do the tasks of its group, then tick each one in `tasks.md` (`- [x]`).
-2. Run `mise run format` and `mise run check`.
+1. Claim a bead. Do the tasks of its group, and follow
+   [the coding standards](CODING_STANDARDS.md).
+2. Run `mise run format` and `mise run check`, and the checks of the changed area
+   that `mise run check` does not run. The
+   [test-director skill](.agents/skills/test-director/SKILL.md) lists them, with the
+   suites and the commands. Its `Strict` mode is the default. `Focused` and
+   `Rapid Prototyping` modes are for the inner loop only, when the maintainer asks
+   for one.
+3. Tick each task in `tasks.md` (`- [x]`) after its checks pass.
 
 ### Land a change
 
@@ -163,6 +170,23 @@ modules are private. The pinned toolchain refuses to publish private modules.
 Never publish from a workstation. Do not overwrite tags, releases or registry
 entries. A release retry may encounter an already uploaded version, but the
 public checksum check must prove that it is the same approved archive.
+
+## Agents and skills
+
+[AGENTS.md](AGENTS.md) is the entry point for coding agents. It is short, and it
+points to the files that an agent reads when a task needs them. The rules are in
+three places, and each one has one source:
+
+| Source | Contents |
+| --- | --- |
+| [CODING_STANDARDS.md](CODING_STANDARDS.md) | Architecture, domain types, tests, task scripts, module boundaries and the approved boundary exceptions |
+| `.agents/skills/code-review/` | The review checklist of the `code-reviewer` agents |
+| `.agents/skills/test-director/` | Verification modes, the gate before a push and the suite catalog of the `test-director` agents |
+
+The agent files in `.claude/agents/`, `.codex/agents/`, `.cursor/agents/` and
+`.github/agents/` only point to a skill. Change a rule in its source, not in an agent
+file. `.agents/skills/moonbit-agent-guide/` is the upstream MoonBit guide; do not edit
+it. `mise run openspec:setup` writes the `openspec-*` skills; do not edit them.
 
 ## Commits and pull requests
 

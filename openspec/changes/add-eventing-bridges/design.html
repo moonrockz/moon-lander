@@ -276,7 +276,25 @@ Rejected: violates <code>CODING_STANDARDS.md</code> Section 2 (no primitive obse
 <h3 id="brg-2">BRG-2. Structured telemetry observer and secret-safe logging enrichment (Call)</h3>
 <p>Every bridge emits typed <code>EventingTelemetryEvent</code> values into an immutable
 <code>EventingObserver</code> rather than hardcoding log strings or mutable global metrics:</p>
-<pre><code class="language-moonbit">pub(all) enum CommandOutcomeKind { Accepted; NoOp; Rejected }
+<pre><code class="language-moonbit">pub suberror EventCountError { Negative(value~ : Int32) }
+pub struct EventCount { /* private fields: non-negative (&gt;= 0) */ }
+pub fn EventCount::zero() -&gt; EventCount
+pub fn EventCount::parse(Int32) -&gt; EventCount raise EventCountError
+pub fn EventCount::to_int(Self) -&gt; Int32
+
+pub suberror PublishFailurePositionError {
+  NonPositiveCommittedCount(committed_count~ : Int32)
+  IndexOutOfBounds(committed_count~ : Int32, failed_event_index~ : Int32)
+}
+pub struct PublishFailurePosition { /* private fields: committed_count &gt;= 1, 0 &lt;= failed_event_index &lt; committed_count */ }
+pub fn PublishFailurePosition::parse(
+  committed_count~ : Int32,
+  failed_event_index~ : Int32,
+) -&gt; PublishFailurePosition raise PublishFailurePositionError
+pub fn PublishFailurePosition::committed_count(Self) -&gt; Int32
+pub fn PublishFailurePosition::failed_event_index(Self) -&gt; Int32
+
+pub(all) enum CommandOutcomeKind { Accepted; NoOp; Rejected }
 pub(all) enum ProjectionStopReason {
   GracefulStop
   Failed(EventStoreErrorKind)
@@ -287,7 +305,7 @@ pub(all) enum EventingTelemetryEvent {
     stream_id~ : @eventing.StreamId,
     stream_type~ : @eventing.StreamType?,
     outcome~ : CommandOutcomeKind,
-    emitted_count~ : Int32,
+    emitted_count~ : EventCount,
   )
   CommandFailed(
     stream_id~ : @eventing.StreamId,
@@ -296,12 +314,11 @@ pub(all) enum EventingTelemetryEvent {
   )
   PostCommitPublishFailed(
     stream_id~ : @eventing.StreamId,
-    committed_count~ : Int32,
-    failed_event_index~ : Int32,
+    failure~ : PublishFailurePosition,
   )
   BatchProcessed(
     projection~ : @eventing.ProjectionName,
-    events_processed~ : Int32,
+    events_processed~ : EventCount,
     last_position~ : @eventing.GlobalPosition?,
   )
   BatchFailed(

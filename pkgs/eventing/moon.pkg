@@ -1,0 +1,18 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/eventing",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/int",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/eventing",
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonbitlang/core/int",
+  "moonbitlang/core/int64",
+  "moonbitlang/core/json",
+} for "test"

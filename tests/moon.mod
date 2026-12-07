@@ -23,6 +23,7 @@ import {
   "moonrockz/signalr@0.19.0",
   "moonrockz/moon-lander-hubs@0.19.0",
   "moonrockz/moon-lander-plugins@0.19.0",
+  "moonrockz/moon-lander-eventing@0.19.0",
   "moonrockz/ion@0.8.0",
   "moonrockz/extism@0.3.1",
   "moonrockz/moonspec@0.13.0",

@@ -1,0 +1,7 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+}
+
+pkgtype(kind: "executable")

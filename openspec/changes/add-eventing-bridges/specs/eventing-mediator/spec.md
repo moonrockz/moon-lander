@@ -67,7 +67,7 @@ sequential or concurrent dispatch, and an explicit `PublishFailurePolicy`.
 #### Scenario: Post-commit publish failure under PropagateError
 
 - **WHEN** persistence succeeds and the topic raises an error under `PublishFailurePolicy::PropagateError`
-- **THEN** the sender raises `MediatorBridgeError::PostCommitPublishFailed` carrying `stream_id`, `committed_count`, `last_version`, `failed_event_index`, and the underlying cause
+- **THEN** the sender raises `MediatorBridgeError::PostCommitPublishFailed` carrying `stream_id`, `failure` (a validated `PublishFailurePosition` holding `committed_count` and `failed_event_index`), `last_version`, and the underlying cause
 
 #### Scenario: Post-commit publish failure under RecordAndContinue
 

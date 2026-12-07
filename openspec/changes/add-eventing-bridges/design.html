@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-eventing-bridges: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; --accent: #0f766e; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; --accent: #2dd4bf; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details, figure { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; margin: 1rem 0; }
+figcaption { color: var(--muted); font-size: .92rem; margin-top: .5rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; display: block; margin: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr, figure { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-eventing-bridges: design</h1>
+<p class="meta">OpenSpec change add-eventing-bridges | 2026-12-07 | proposed (Phase 4)</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#architecture">Module and package boundaries</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for motivation and scope, and the capability specs in
+<a href="specs/eventing-bridges/spec.md">eventing-bridges</a>,
+<a href="specs/eventing-mediator/spec.md">eventing-mediator</a>,
+<a href="specs/eventing-actors/spec.md">eventing-actors</a>,
+<a href="specs/eventing-hosting/spec.md">eventing-hosting</a>,
+<a href="specs/framework-modules/spec.md">framework-modules</a>, and
+<a href="specs/framework-publication/spec.md">framework-publication</a>.</p>
+
+<p>The standalone library <code>moonrockz/eventing@0.1.0</code> provides pure, zero-dependency, four-target
+(<code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, <code>native</code>) event sourcing primitives:
+<code>Decider[C, S, E, R]</code>, <code>View[S, E]</code>, <code>Reactor[E, C]</code>,
+<code>EventStore</code>, <code>CheckpointStore</code>, <code>SnapshotStore</code>,
+<code>DeciderRunner[C, S, E, R]</code>, <code>CatchUpRunner[E]</code>, <code>ProjectionHandler[E]</code>,
+<code>Clock</code>, <code>IdGenerator</code>, <code>EventCodec[E]</code>, <code>Upcaster</code>, and
+validated identifiers (<code>StreamId</code>, <code>StreamType</code>, <code>EventId</code>,
+<code>ProjectionName</code>, <code>CorrelationId</code>, <code>CausationId</code>).</p>
+
+<p>Moon-Lander already follows a clear pattern for optional external-library bridges:
+<code>pkgs/hubs</code> bridges <code>moonrockz/signalr</code> and <code>pkgs/plugins</code> bridges
+<code>moonrockz/extism</code>. In addition, <code>moonrockz/moon-lander-runtime</code> now provides a single
+four-target async contract (<code>moonbitlang/core/async</code> on native, js, and wasm; the scheduler kernel
+on wasm-gc) that both <code>moonrockz/moon-lander-mediator/async</code> and
+<code>moonrockz/moon-lander-actors/runtime</code> use.</p>
+
+<p>Labels mark decision provenance: <strong>Owner</strong> marks a direction already set by the maintainer
+or repository rules; <strong>Call</strong> marks a design choice proposed by this change.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Deliver four isolated packages under one optional module <code>moonrockz/moon-lander-eventing</code>
+so consumers pay only for the bridges they import.</li>
+<li>Compile and test every library package on all four targets (<code>wasm</code>, <code>wasm-gc</code>,
+<code>js</code>, <code>native</code>) with zero Docker dependencies and no standalone
+<code>moonbitlang/async</code>.</li>
+<li>Keep domain rules pure with smart constructors, private fields, typed <code>suberror</code> failures,
+and deterministic tests free of real sleeps.</li>
+</ul>
+<p><strong>Non-goals:</strong></p>
+<ul>
+<li>Re-exporting or wrapping <code>moonrockz/eventing</code> core types under parallel framework names.</li>
+<li>Implementing database drivers (SQLite, PostgreSQL), distributed actor sharding, or transactional
+outbox tables inside <code>moon-lander</code>.</li>
+<li>Adding <code>moonrockz/moon-lander-eventing</code> to the <code>moonrockz/moon-lander</code> umbrella.</li>
+</ul>
+
+<h2 id="architecture">Module and package boundaries</h2>
+<p>Each package inside <code>pkgs/eventing/</code> imports only the framework modules required for its role.
+<code>scripts/validate-packages.mbtx</code> enforces both module-level and package-level rules.</p>
+
+<figure>
+<svg viewBox="0 0 860 360" role="img" aria-label="Dependency graph of moonrockz/moon-lander-eventing subpackages">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g stroke="currentColor" stroke-width="1.4" fill="none">
+    <!-- Subpackage box -->
+    <rect x="20" y="16" width="820" height="170" rx="8" stroke-dasharray="6 4" />
+    <!-- Packages -->
+    <rect x="40" y="56" width="180" height="58" rx="6" />
+    <rect x="245" y="56" width="180" height="58" rx="6" />
+    <rect x="450" y="56" width="180" height="58" rx="6" />
+    <rect x="655" y="56" width="165" height="58" rx="6" />
+    <!-- Downstream dependencies -->
+    <rect x="30" y="250" width="145" height="50" rx="6" />
+    <rect x="190" y="250" width="115" height="50" rx="6" />
+    <rect x="320" y="250" width="120" height="50" rx="6" />
+    <rect x="455" y="250" width="125" height="50" rx="6" />
+    <rect x="595" y="250" width="115" height="50" rx="6" />
+    <rect x="725" y="250" width="115" height="50" rx="6" />
+    <!-- Internal arrows to root -->
+    <path d="M 245 85 L 222 85" marker-end="url(#arrow)" />
+    <path d="M 540 114 L 540 144 L 130 144 L 130 116" marker-end="url(#arrow)" />
+    <path d="M 737 114 L 737 162 L 100 162 L 100 116" marker-end="url(#arrow)" />
+    <!-- External arrows -->
+    <path d="M 80 114 L 80 248" marker-end="url(#arrow)" />
+    <path d="M 165 114 L 245 248" marker-end="url(#arrow)" />
+    <path d="M 335 114 L 380 248" marker-end="url(#arrow)" />
+    <path d="M 510 114 L 515 248" marker-end="url(#arrow)" />
+    <path d="M 700 114 L 655 248" marker-end="url(#arrow)" />
+    <path d="M 775 114 L 780 248" marker-end="url(#arrow)" />
+  </g>
+  <g fill="currentColor" font-family="ui-monospace, monospace" font-size="12" text-anchor="middle">
+    <text x="430" y="38" font-family="system-ui, sans-serif" font-weight="600" font-size="13">moonrockz/moon-lander-eventing (pkgs/eventing) — optional 13th framework module</text>
+    <text x="130" y="81">pkgs/eventing</text>
+    <text x="130" y="99" font-size="11">(root: shared bridges)</text>
+    <text x="335" y="81">pkgs/eventing/mediator</text>
+    <text x="335" y="99" font-size="11">(Sender, Topic, Reactor)</text>
+    <text x="540" y="81">pkgs/eventing/actors</text>
+    <text x="540" y="99" font-size="11">(Decider &amp; Projection)</text>
+    <text x="737" y="81">pkgs/eventing/hosting</text>
+    <text x="737" y="99" font-size="11">(EventingScope, Host)</text>
+
+    <text x="102" y="272">moonrockz/eventing</text>
+    <text x="102" y="288" font-size="11">@0.1.0 (external)</text>
+    <text x="247" y="272">core + logging</text>
+    <text x="247" y="288" font-size="11">(all subpackages)</text>
+    <text x="380" y="272">mediator</text>
+    <text x="380" y="288" font-size="11">(mediator only)</text>
+    <text x="517" y="272">actors</text>
+    <text x="517" y="288" font-size="11">(actors only)</text>
+    <text x="652" y="272">hosting</text>
+    <text x="652" y="288" font-size="11">(hosting only)</text>
+    <text x="782" y="272">runtime</text>
+    <text x="782" y="288" font-size="11">(hosting only)</text>
+
+    <text x="430" y="335" font-family="system-ui, sans-serif" font-size="12">No other framework module (including moonrockz/moon-lander umbrella) may import moonrockz/moon-lander-eventing.</text>
+  </g>
+</svg>
+<figcaption>Each bridge subpackage imports only the root package, <code>moonrockz/eventing</code>, <code>core</code>, <code>logging</code>, and its single target framework subsystem.</figcaption>
+</figure>
+
+<table>
+<thead>
+<tr><th>Package</th><th>Permitted Moon-Lander Imports</th><th>External Imports</th><th>Targets</th></tr>
+</thead>
+<tbody>
+<tr><td><code>moonrockz/moon-lander-eventing</code></td><td><code>core</code>, <code>logging</code></td><td><code>moonrockz/eventing</code></td><td>wasm, wasm-gc, js, native</td></tr>
+<tr><td><code>moonrockz/moon-lander-eventing/mediator</code></td><td>root, <code>core</code>, <code>logging</code>, <code>mediator</code>, <code>mediator/async</code></td><td><code>moonrockz/eventing</code></td><td>wasm, wasm-gc, js, native</td></tr>
+<tr><td><code>moonrockz/moon-lander-eventing/actors</code></td><td>root, <code>core</code>, <code>logging</code>, <code>actors</code>, <code>actors/runtime</code></td><td><code>moonrockz/eventing</code></td><td>wasm, wasm-gc, js, native</td></tr>
+<tr><td><code>moonrockz/moon-lander-eventing/hosting</code></td><td>root, <code>core</code>, <code>logging</code>, <code>runtime</code>, <code>hosting</code></td><td><code>moonrockz/eventing</code></td><td>wasm, wasm-gc, js, native</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Decisions</h2>
+<p>One worked example runs through the decisions below. Acme builds an <code>Order</code> domain with
+<code>OrderCommand</code> (<code>PlaceOrder</code>, <code>ConfirmOrder</code>),
+<code>OrderEvent</code> (<code>OrderPlaced</code>, <code>OrderConfirmed</code>),
+<code>OrderState</code>, and <code>OrderRejection</code>, a read model <code>OrderSummary</code> updated by a
+<code>CatchUpRunner[OrderEvent]</code>, and a <code>FulfillmentReactor : Reactor[OrderEvent, FulfillmentCommand]</code>
+that reacts to <code>OrderPlaced</code>.</p>
+
+<h3 id="mod-1">MOD-1. Optional thirteenth framework module with exact external pin (Owner)</h3>
+<p><code>moonrockz/moon-lander-eventing</code> lives in <code>pkgs/eventing/</code> as an optional module, matching
+<code>pkgs/hubs</code> (for <code>moonrockz/signalr</code>) and <code>pkgs/plugins</code> (for
+<code>moonrockz/extism</code>). Its <code>moon.mod</code> shares the workspace version via
+<code>scripts/versions.mbtx</code>, pins <code>"moonrockz/eventing@0.1.0"</code>, and sits in
+<code>external_limits</code> of <code>scripts/validate-packages.mbtx</code> so no other third-party module can enter.
+No other framework module, including the <code>moonrockz/moon-lander</code> umbrella, may import it.</p>
+<p>Alternative: put bridges inside <code>pkgs/mediator</code>, <code>pkgs/actors</code>, and
+<code>pkgs/hosting</code>. Rejected, because every Moon-Lander consumer would then pull
+<code>moonrockz/eventing</code> even when it does not use event sourcing.</p>
+
+<h3 id="mod-2">MOD-2. Strict subpackage isolation enforced by package validation (Owner)</h3>
+<p><code>scripts/validate-packages.mbtx</code> adds <code>eventing_package_errors</code> and registers
+<code>"pkgs/eventing"</code> in <code>package_rules</code>. The root package cannot import mediator, actors,
+hosting, or runtime; <code>mediator</code> cannot import actors, hosting, or runtime;
+<code>actors</code> cannot import mediator, hosting, or runtime; and <code>hosting</code> cannot import
+mediator or actors. Cross-bridge integration tests live in the unpublished <code>tests/eventing-acceptance</code>
+package so production package manifests stay strictly isolated.</p>
+<p>Alternative: allow <code>pkgs/eventing</code> root to import <code>runtime</code> for a system clock.
+Rejected, because keeping the root package pure over <code>core</code> + <code>logging</code> +
+<code>moonrockz/eventing</code> matches the zero-runtime contract of <code>pkgs/core</code> and
+<code>pkgs/logging</code>; <code>runtime_clock()</code> lives in <code>pkgs/eventing/hosting</code>.</p>
+
+<h3 id="brg-1">BRG-1. Error classification, safe clock, and pure backoff/failure policies in root (Call)</h3>
+<p>To prevent primitive obsession and string matching on error text across all three bridges, the root package
+defines explicit domain values with private fields and typed <code>suberror</code> constructors:</p>
+<pre><code class="language-moonbit">// Error classification (no string matching)
+pub(all) enum EventStoreErrorKind {
+  ConcurrencyConflict
+  DuplicateEventId
+  Codec
+  InvalidStream
+  Storage
+}
+pub(all) enum FailureDisposition {
+  TransientConflict
+  Duplicate
+  Permanent
+}
+pub fn classify_store_error(@eventing.EventStoreError) -&gt; EventStoreErrorKind
+pub fn store_error_disposition(@eventing.EventStoreError) -&gt; FailureDisposition
+pub fn format_store_error(@eventing.EventStoreError) -&gt; String
+pub fn store_error_properties(@eventing.EventStoreError) -&gt; Array[(String, @json.Json)]
+
+// Safe pure clock adapter (clamps negative readings to Timestamp::zero())
+pub fn clock_from_epoch_millis(() -&gt; Int64) -&gt; @eventing.Clock
+
+// Positive attempt count (&gt;= 1) so attempt indexing has no invalid states
+pub suberror AttemptCountError { NonPositive(value~ : Int32) }
+pub struct AttemptCount { /* private fields */ }
+pub fn AttemptCount::first() -&gt; AttemptCount
+pub fn AttemptCount::next(Self) -&gt; AttemptCount
+pub fn AttemptCount::parse(Int32) -&gt; AttemptCount raise AttemptCountError
+pub fn AttemptCount::to_int(Self) -&gt; Int32
+
+// Immutable backoff and failure policies
+pub suberror BackoffPolicyError {
+  MaxDelayBelowInitial(initial~ : @lander_core.TimeLimit, max~ : @lander_core.TimeLimit)
+  NonPositiveMultiplier(value~ : Int32)
+}
+pub struct BackoffPolicy { /* private fields */ }
+pub fn BackoffPolicy::new(
+  initial_delay~ : @lander_core.TimeLimit,
+  max_delay~ : @lander_core.TimeLimit,
+  multiplier? : Int32,
+) -&gt; BackoffPolicy raise BackoffPolicyError
+pub fn BackoffPolicy::fixed(@lander_core.TimeLimit) -&gt; BackoffPolicy
+pub fn BackoffPolicy::default() -&gt; BackoffPolicy
+pub fn BackoffPolicy::delay_for_attempt(Self, AttemptCount) -&gt; @lander_core.TimeLimit
+
+pub suberror FailureLimitError { NonPositive(value~ : Int32) }
+pub struct FailureLimit { /* private fields */ }
+pub fn FailureLimit::parse(Int32) -&gt; FailureLimit raise FailureLimitError
+
+pub(all) enum FailurePolicy {
+  RetryForever(BackoffPolicy)
+  StopAfter(max_failures~ : FailureLimit, backoff~ : BackoffPolicy)
+}
+pub(all) enum FailureDecision {
+  Retry(delay~ : @lander_core.TimeLimit)
+  Stop
+}
+pub fn FailurePolicy::decide(Self, consecutive_failures~ : AttemptCount) -&gt; FailureDecision</code></pre>
+<p><code>BackoffPolicy::delay_for_attempt</code> uses 64-bit saturating multiplication capped at
+<code>max_delay.to_millis()</code>, so large attempt numbers never overflow or abort. Negative clock values from a
+misconfigured system clock clamp to <code>@eventing.Timestamp::zero()</code> instead of aborting.</p>
+<p>Alternative: pass raw <code>Int32</code> millisecond delays and retry counts to actors and hosted services.
+Rejected: violates <code>CODING_STANDARDS.md</code> Section 2 (no primitive obsession).</p>
+
+<h3 id="brg-2">BRG-2. Structured telemetry observer and secret-safe logging enrichment (Call)</h3>
+<p>Every bridge emits typed <code>EventingTelemetryEvent</code> values into an immutable
+<code>EventingObserver</code> rather than hardcoding log strings or mutable global metrics:</p>
+<pre><code class="language-moonbit">pub(all) enum CommandOutcomeKind { Accepted; NoOp; Rejected }
+pub(all) enum ProjectionStopReason {
+  GracefulStop
+  Failed(EventStoreErrorKind)
+  Cancelled
+}
+pub(all) enum EventingTelemetryEvent {
+  CommandExecuted(
+    stream_id~ : @eventing.StreamId,
+    stream_type~ : @eventing.StreamType?,
+    outcome~ : CommandOutcomeKind,
+    emitted_count~ : Int32,
+  )
+  CommandFailed(
+    stream_id~ : @eventing.StreamId,
+    stream_type~ : @eventing.StreamType?,
+    error_kind~ : EventStoreErrorKind,
+  )
+  PostCommitPublishFailed(
+    stream_id~ : @eventing.StreamId,
+    committed_count~ : Int32,
+    failed_event_index~ : Int32,
+  )
+  BatchProcessed(
+    projection~ : @eventing.ProjectionName,
+    events_processed~ : Int32,
+    last_position~ : @eventing.GlobalPosition?,
+  )
+  BatchFailed(
+    projection~ : @eventing.ProjectionName,
+    error_kind~ : EventStoreErrorKind,
+    consecutive_failures~ : AttemptCount,
+  )
+  ProjectionStopped(
+    projection~ : @eventing.ProjectionName,
+    reason~ : ProjectionStopReason,
+  )
+}</code></pre>
+<p><code>EventingObserver::from_logger(&amp;@logging.Logger)</code> writes structured templates with typed
+identifiers (<code>eventing.stream_id</code>, <code>eventing.projection</code>, <code>eventing.correlation_id</code>,
+<code>eventing.causation_id</code>) and omits raw event payloads and arbitrary <code>EventMetadata::custom</code>
+entries by default so tokens or PII in custom headers do not leak into logs. Callers can compose observers with
+<code>EventingObserver::combine</code>.</p>
+
+<h3 id="med-1">MED-1. Async DeciderRunner command sender with StreamCommand envelope (Call)</h3>
+<p>In Acme's order service, an HTTP or CLI handler wraps <code>PlaceOrder</code> in an immutable
+<code>StreamCommand[OrderCommand]</code> carrying the validated <code>StreamId</code> and optional
+<code>EventMetadata</code>, then dispatches it through a mediator <code>@mediator_async.Sender</code> built by
+<code>decider_sender</code>:</p>
+<pre><code class="language-moonbit">pub struct StreamCommand[C] { /* private fields */ }
+pub fn[C] StreamCommand::new(
+  stream_id~ : @eventing.StreamId,
+  command~ : C,
+  metadata? : @eventing.EventMetadata,
+) -&gt; StreamCommand[C]
+pub fn[C] StreamCommand::with_metadata(Self[C], @eventing.EventMetadata) -&gt; Self[C]
+
+pub fn[Ctx, C, S, E, R] decider_sender(
+  @eventing.DeciderRunner[C, S, E, R],
+  metadata? : (Ctx, StreamCommand[C]) -&gt; @eventing.EventMetadata,
+  publish? : EventPublisher[Ctx, E],
+  observer? : @eventing_bridge.EventingObserver,
+) -&gt; @mediator_async.Sender[Ctx, StreamCommand[C], @eventing.CommandOutcome[S, E, R]]</code></pre>
+<p>The sender preserves <code>@eventing.CommandOutcome[S, E, R]</code> as its return value so domain rejections stay
+strongly typed rather than flattened into strings. Callers who prefer mediator rejection errors can attach the
+optional middleware <code>reject_on_domain_rejection((R) -&gt; String)</code>, which maps
+<code>CommandOutcome::Rejected(rejection~)</code> to <code>@mediator.MediatorError::rejected(reason)</code>.
+<code>@eventing.EventStoreError</code> propagates unchanged so upstream retry or error-reporting middleware can
+pattern-match on it.</p>
+
+<h3 id="med-2">MED-2. Post-commit Topic publication with explicit failure semantics (Call)</h3>
+<p>In-process mediator <code>Topic</code> fan-out cannot participate in an <code>EventStore</code> transaction.
+Therefore, <code>EventPublisher[Ctx, E]</code> publishes committed <code>StoredEvent[E]</code> records strictly
+<em>after</em> <code>DeciderRunner::execute</code> returns <code>CommandOutcome::Accepted</code>, and never on
+<code>NoOp</code>, <code>Rejected</code>, or <code>EventStoreError</code>:</p>
+<pre><code class="language-moonbit">pub(all) enum DispatchMode { Sequential; Concurrent }
+pub(all) enum PublishFailurePolicy {
+  PropagateError
+  RecordAndContinue
+}
+pub struct EventPublisher[Ctx, E] { /* private fields */ }
+pub fn[Ctx, E] EventPublisher::per_event(
+  @mediator_async.Topic[Ctx, @eventing.StoredEvent[E]],
+  dispatch? : DispatchMode,
+  on_failure? : PublishFailurePolicy,
+) -&gt; EventPublisher[Ctx, E]
+pub fn[Ctx, E] EventPublisher::batch(
+  @mediator_async.Topic[Ctx, ReadOnlyArray[@eventing.StoredEvent[E]]],
+  dispatch? : DispatchMode,
+  on_failure? : PublishFailurePolicy,
+) -&gt; EventPublisher[Ctx, E]
+
+pub(all) suberror MediatorBridgeError {
+  PostCommitPublishFailed(
+    stream_id~ : @eventing.StreamId,
+    committed_count~ : Int32,
+    last_version~ : @eventing.StreamVersion?,
+    failed_event_index~ : Int32,
+    cause~ : Error,
+  )
+}</code></pre>
+<p>Under <code>PropagateError</code> (the default), a subscriber failure raises
+<code>MediatorBridgeError::PostCommitPublishFailed</code> so the caller knows explicitly that the events committed
+up to <code>last_version</code> and publication failed at <code>failed_event_index</code>. Under
+<code>RecordAndContinue</code>, the bridge emits <code>PostCommitPublishFailed</code> telemetry and still returns
+<code>CommandOutcome::Accepted</code>, which fits systems where a durable <code>CatchUpRunner</code> is the
+authoritative projection path and in-process notifications are best-effort hints.</p>
+<p>Alternative: silently catch topic errors by default. Rejected, because silent failure hides broken in-process
+handlers during testing and production.</p>
+
+<h3 id="med-3">MED-3. Pure sync Decider sender and Reactor-to-Sender topic bridge (Call)</h3>
+<p>For pure synchronous pipelines (for example validation or dry-run evaluation with sync
+<code>@mediator.Middleware</code>), <code>decider_step_sender</code> wraps <code>@eventing.Decider[C, S, E, R]</code>
+as a sync <code>@mediator.Sender[Ctx, (S, C), Result[DeciderDecision[S, E], R]]</code>, where
+<code>DeciderDecision[S, E]</code> holds immutable <code>state_before</code>, <code>state_after</code>,
+<code>events</code>, and <code>is_terminal</code>. <code>publish_events_sync</code> publishes
+<code>ReadOnlyArray[@eventing.StoredEvent[E]]</code> to a sync <code>@mediator.Topic</code> in order.</p>
+<p>For reactive workflows, <code>reactor_topic_handler</code> adapts <code>@eventing.Reactor[E, C]</code> into an
+async mediator topic handler. When <code>OrderPlaced</code> arrives on the topic, the bridge runs
+<code>FulfillmentReactor::react</code>, resolves each target <code>StreamId</code> via caller-supplied routing
+<code>(C) -&gt; @eventing.StreamId</code>, carries forward <code>stored.metadata().correlation_id()</code>, sets
+<code>causation_id</code> from <code>stored.event_id().as_string()</code> (valid by construction because
+<code>EventId</code> and <code>CausationId</code> enforce identical identifier rules in
+<code>moonrockz/eventing</code>), and sends each <code>StreamCommand[C]</code> to the target async
+<code>Sender</code> in emitted order.</p>
+
+<h3 id="act-1">ACT-1. Warm single-writer DeciderActor with concurrency re-hydration (Call)</h3>
+<p>When Acme wants hot in-memory order state and serialized per-order writes without store read round-trips on
+every command, it spawns a <code>DeciderActor</code> inside an <code>@actors_rt.Scope</code>:</p>
+<pre><code class="language-moonbit">pub(all) enum DeciderMessage[C, S, E, R] {
+  Execute(
+    command~ : C,
+    metadata~ : @eventing.EventMetadata,
+    reply~ : @actors_rt.Reply[Result[@eventing.CommandOutcome[S, E, R], @eventing.EventStoreError]],
+  )
+  QueryState(reply~ : @actors_rt.Reply[S])
+  Stop
+}
+pub(all) enum TerminalBehavior {
+  KeepAlive
+  StopAfterReply
+}
+pub struct DeciderActorRef[C, S, E, R] { /* private fields */ }
+pub async fn[C, S, E, R] DeciderActorRef::execute(
+  Self[C, S, E, R],
+  C,
+  metadata? : @eventing.EventMetadata,
+  timeout? : @actors_rt.WaitPolicy,
+) -&gt; @eventing.CommandOutcome[S, E, R]
+pub async fn[C, S, E, R] DeciderActorRef::state(
+  Self[C, S, E, R],
+  timeout? : @actors_rt.WaitPolicy,
+) -&gt; S</code></pre>
+<p>Startup hydrates <code>(state : S, version : StreamVersion?, last_snapshot_version : StreamVersion?)</code>
+once via snapshot restore + forward stream fold. Each <code>Execute</code> runs <code>decider.decide(command, state)</code>
+directly against the hydrated state and appends with <code>ExpectedVersion::NoStream</code> or
+<code>ExpectedVersion::Exact(version)</code>. If an external writer advances the stream and
+<code>EventStore::append</code> raises <code>ConcurrencyConflict</code>, the actor re-hydrates from the store and
+retries up to <code>RetryPolicy::max_attempts</code>; if retries exhaust, it replies with
+<code>Err(ConcurrencyConflict)</code> while keeping its cached state synchronized with the store. If
+<code>SnapshotConfig[S]</code> is supplied, snapshot persistence follows <code>SnapshotPolicy::should_snapshot</code>.
+On <code>Accepted</code>, optional fan-out publishes committed <code>StoredEvent[E]</code> values to an
+<code>@actors_rt.Topic</code> or <code>@actors_rt.Subject</code> after commit. If
+<code>decider.is_terminal(new_state)</code> is true and <code>TerminalBehavior::StopAfterReply</code> is set, the
+actor sends the reply first and returns <code>Next::Stop</code>.</p>
+<p>To keep testing pure and fast, <code>decider_receive</code> returns an immutable
+<code>@actors_rt.Receive[DeciderMessage[C, S, E, R], S]</code> that tests can drive with
+<code>@actors_rt.run_messages</code> or <code>@actors_rt.run_test</code> against an
+<code>InMemoryEventStore</code> without creating a live actor scope.</p>
+<p>Alternative: call <code>DeciderRunner::execute</code> on every message (re-reading the stream each time).
+Rejected for the actor bridge, because warm hydrated state with single-writer serialization is the primary reason
+to place a decider inside an actor; callers who prefer stateless per-command hydration can use
+<code>decider_sender</code> in <code>pkgs/eventing/mediator</code>.</p>
+
+<h3 id="act-2">ACT-2. Timer-driven supervised ProjectionActor testable with TestClock (Call)</h3>
+<p>Acme runs <code>OrderSummary</code> inside a <code>ProjectionActor</code> that wraps
+<code>@eventing.CatchUpRunner[OrderEvent]</code> and schedules polls via <code>ActorContext::timers()</code>:</p>
+<pre><code class="language-moonbit">pub(all) enum CatchUpMode { SingleBatch; DrainAll }
+pub(all) enum CodecFailurePolicy { StopImmediately; FollowFailurePolicy }
+pub(all) enum ProjectionMessage {
+  Poll
+  Wake
+  Status(reply~ : @actors_rt.Reply[ProjectionStatus])
+  Stop(reply~ : @actors_rt.Reply[Unit]?)
+}
+pub(all) enum ProjectionActorState {
+  Running
+  BackingOff(attempt~ : @eventing_bridge.AttemptCount)
+  Stopped(reason~ : @eventing_bridge.ProjectionStopReason)
+}</code></pre>
+<p>Because timers go exclusively through <code>ActorContext::timers()</code>, all polling intervals,
+<code>Wake</code> short-circuits, exponential backoff progression under store errors, recovery resets, and
+<code>FailureLimit</code> stops are tested deterministically with <code>@actors_rt.TestClock::advance</code> and
+zero wall-clock sleeps. <code>ProjectionActorRef::wake()</code> uses non-blocking <code>try_send(Wake)</code> so a
+<code>DeciderActor</code> or external notifier never blocks on a full mailbox. A <code>CodecError</code> stops the
+actor immediately under <code>CodecFailurePolicy::StopImmediately</code> (default) because corrupted payloads rarely
+self-heal by retrying. <code>reactor_projection_handler</code> adapts <code>@eventing.Reactor[E, C]</code> into a
+<code>@eventing.ProjectionHandler[E]</code> that forwards commands with propagated correlation and causation IDs.</p>
+
+<h3 id="hst-1">HST-1. Four-target EventingScope over moonrockz/moon-lander-runtime (Call)</h3>
+<p>Like <code>with_hubs</code> in <code>pkgs/hubs/hosting</code> and <code>with_plugins</code> in
+<code>pkgs/plugins/hosting</code>, <code>moon-lander-hosting</code> hooks must return when startup finishes, so
+background catch-up workers need a structured task scope that outlives hooks. Unlike those earlier modules (which
+imported <code>moonbitlang/core/async</code> directly before <code>moonrockz/moon-lander-runtime</code> existed),
+<code>EventingScope</code> and <code>with_eventing</code> use <code>moonrockz/moon-lander-runtime</code>:</p>
+<pre><code class="language-moonbit">pub struct EventingScope { /* private fields: @runtime.TaskGroup */ }
+pub async fn[X] with_eventing(async (EventingScope) -&gt; X) -&gt; X
+pub async fn[E] EventingScope::start_projection(
+  Self,
+  @hosting.ServiceName,
+  @eventing.CatchUpRunner[E],
+  options? : ProjectionServiceOptions,
+  logger? : &amp;@logging.Logger,
+  observer? : @eventing_bridge.EventingObserver,
+  on_stop_host? : () -&gt; Unit,
+) -&gt; RunningProjection
+pub fn runtime_clock() -&gt; @eventing.Clock</code></pre>
+<p><code>with_eventing</code> protects the inner worker task group with <code>@runtime.protect_from_cancel</code>
+until <code>body</code> exits so signal-driven root cancellation (including Moonrun) allows the host's
+<code>stop</code> hook to drain active batches before workers terminate. Using
+<code>moonrockz/moon-lander-runtime</code> makes <code>pkgs/eventing/hosting</code> compile on all four targets
+(<code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, <code>native</code>) with one source file and no
+<code>#cfg</code> duplication. Because <code>@hosting.run</code> exists on <code>native</code>, <code>js</code>,
+and <code>wasm</code> while <code>wasm-gc</code> uses <code>moonrockz/moon-lander-runtime/driver</code>
+(<code>run_virtual</code> / <code>Pump</code>), exposing <code>EventingScope::start_projection</code> lets
+<code>projection_service</code> delegate cleanly to the same worker engine and lets <code>wasm-gc</code> execute the
+full catch-up worker lifecycle, wake signaling, and graceful stop under <code>run_virtual</code>.</p>
+<p>Alternative: import <code>moonbitlang/core/async</code> directly and limit <code>pkgs/eventing/hosting</code> to
+<code>native+js+wasm</code>. Rejected, because <code>moonrockz/eventing</code> and
+<code>moonrockz/moon-lander-runtime</code> are both 4-target, and keeping <code>pkgs/eventing/hosting</code>
+4-target avoids target gaps on <code>wasm-gc</code>.</p>
+
+<h3 id="hst-2">HST-2. Hosted projection_service and reactor_service with immediate stop wake (Call)</h3>
+<p>Acme registers its catch-up projection and reactor on <code>@hosting.HostBuilder[S]</code>:</p>
+<pre><code class="language-moonbit">pub(all) enum StartupMode { Background; CatchUpBeforeReady }
+pub(all) enum TerminalFailureMode { StopHost; StopServiceOnly }
+
+pub struct ProjectionServiceOptions { /* private fields + immutable builders */ }
+pub struct RunningProjection { /* private fields */ }
+pub fn RunningProjection::projection_name(Self) -&gt; @eventing.ProjectionName
+pub fn RunningProjection::service_name(Self) -&gt; @hosting.ServiceName
+pub fn RunningProjection::wake(Self) -&gt; Unit
+pub async fn RunningProjection::stop(Self) -&gt; Unit
+pub fn RunningProjection::status(Self) -&gt; ProjectionServiceStatus
+
+pub(all) suberror ProjectionServiceError {
+  BuildFailed(service~ : @hosting.ServiceName, cause~ : Error)
+  StartupFailed(
+    service~ : @hosting.ServiceName,
+    projection~ : @eventing.ProjectionName,
+    error~ : @eventing.EventStoreError,
+  )
+  WorkerFailed(
+    service~ : @hosting.ServiceName,
+    projection~ : @eventing.ProjectionName,
+    error~ : @eventing.EventStoreError,
+  )
+}</code></pre>
+<p>Between catch-up passes or during backoff, the worker waits on a bounded capacity-1 signal queue via
+<code>@runtime.with_timeout_opt(delay.to_millis(), () =&gt; signal_queue.get())</code> rather than an
+uninterruptible <code>sleep</code>:</p>
+<ol>
+<li><code>RunningProjection::wake()</code> performs a non-blocking <code>try_put(Wake)</code> that coalesces bursty
+notifications and wakes the worker immediately.</li>
+<li>The host <code>stop</code> hook sets an atomic/ref stop flag, wakes the signal queue (clearing any pending
+<code>Wake</code> if full and inserting <code>Stop</code>), and awaits <code>task.wait()</code> (with
+<code>defer task.cancel()</code> if the host's shutdown timeout cancels the stop hook).</li>
+<li>If a batch is currently running, the worker completes that batch, commits its checkpoint, checks the stop flag
+before starting another batch, and exits cleanly.</li>
+<li>On terminal failure (exhausted <code>FailurePolicy</code> or non-retryable <code>CodecError</code>), the worker
+records <code>ProjectionStopped(Failed(...))</code>, logs an error with service and projection names, and calls
+<code>context.lifetime.stop_application(exit_code=@hosting.ExitCode::failure())</code> when
+<code>TerminalFailureMode::StopHost</code> is selected (matching <code>hub_service</code> and
+<code>plugin_service</code>).</li>
+</ol>
+<p><code>reactor_service</code> builds a <code>CatchUpRunner[E]</code> from a <code>Reactor[E, C]</code>,
+<code>EventStore</code>, <code>CheckpointStore</code>, <code>EventCodec[E]</code>, and async command dispatcher,
+propagates <code>CorrelationId</code> and sets <code>CausationId</code> from <code>StoredEvent::event_id</code>, and
+delegates lifecycle management to <code>projection_service</code>.</p>
+
+<h3 id="tst-1">TST-1. Four-target verification with zero-test enforcement and no sleeps (Call)</h3>
+<p>Sync unit tests in <code>pkgs/eventing</code> (smart constructors, boundary inputs on each side of every limit,
+backoff saturation, error classification, logging enrichment, observer fan-out) and pure sync mediator tests run
+with <code>moon test</code> on all four targets. Async unit tests in <code>pkgs/eventing/mediator</code>,
+<code>pkgs/eventing/actors</code>, and <code>pkgs/eventing/hosting</code> run on <code>wasm</code>, <code>js</code>,
+and <code>native</code> (with <code>options(targets: ...)</code> matching <code>pkgs/mediator/async</code> and
+<code>pkgs/actors/runtime</code>), while <code>tests/eventing-acceptance</code> exercises the end-to-end
+mediator + actors + hosting scenarios on all four targets, using
+<code>moonrockz/moon-lander-runtime/driver::run_virtual</code> on <code>wasm-gc</code>.</p>
+<p>A dedicated mise file task <code>check:eventing</code> (<code>scripts/check-eventing.mbtx</code>) runs every target
+leg and fails if any leg executes zero tests, and is wired into <code>mise run check</code>. No test relies on
+wall-clock sleeps; ordering uses acknowledgements, <code>TestClock::advance</code>, <code>wake()</code>, and
+<code>run_virtual</code>.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead>
+<tr><th>Risk</th><th>Mitigation</th></tr>
+</thead>
+<tbody>
+<tr>
+<td><code>moonrockz/eventing@0.1.0</code> is not yet published on mooncakes.io at proposal time.</td>
+<td>This PR lands planning artifacts and Beads tracking only. Implementation Story 1 begins once
+<code>moonrockz/eventing@0.1.0</code> is live on mooncakes.io, so no local path dependency ever enters
+<code>pkgs/eventing/moon.mod</code>.</td>
+</tr>
+<tr>
+<td>In-process mediator or actor topic publication happens after <code>EventStore::append</code>, so a process crash
+between commit and publish drops the in-process notification.</td>
+<td>Document clearly that in-process <code>Topic</code> fan-out is non-transactional and best paired with a durable
+<code>CatchUpRunner</code> (hosted via <code>projection_service</code> or <code>ProjectionActor</code>) for
+authoritative read models and reactors; expose explicit <code>PublishFailurePolicy</code> and
+<code>MediatorBridgeError::PostCommitPublishFailed</code>.</td>
+</tr>
+<tr>
+<td>A slow or hung <code>ProjectionHandler</code> could exceed the host's shutdown timeout during graceful drain.</td>
+<td><code>projection_service</code> awaits <code>task.wait()</code> inside the host stop hook with
+<code>defer task.cancel()</code>, so cancellation at the host shutdown timeout aborts the stuck task cleanly
+without hanging shutdown.</td>
+</tr>
+<tr>
+<td><code>pkgs/eventing/hosting</code> adds a new module allowed to import <code>moonrockz/moon-lander-runtime</code>.</td>
+<td><code>scripts/validate-packages.mbtx</code> restricts the runtime import strictly to
+<code>pkgs/eventing/hosting/moon.pkg</code> and rejects it in root, <code>mediator</code>, and <code>actors</code>,
+preserving clean layering.</td>
+</tr>
+<tr>
+<td>External writers modifying a stream owned by a warm <code>DeciderActor</code> could cause stale state if cached
+state were trusted blindly.</td>
+<td><code>DeciderActor</code> always passes <code>ExpectedVersion::Exact</code> (or <code>NoStream</code>) on append,
+re-hydrates from the <code>EventStore</code> on <code>ConcurrencyConflict</code> up to <code>RetryPolicy</code>,
+and never mutates cached state before commit succeeds.</td>
+</tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>This change is strictly additive. Existing Moon-Lander applications require no code or manifest updates.
+Once <code>moonrockz/eventing@0.1.0</code> is published on mooncakes.io, Stories 1 through 4 land sequentially on
+<code>main</code>, updating the workspace module count from twelve to thirteen and the release publication allowlist
+from sixteen to seventeen libraries before the next owner-approved release.</p>
+
+</main>
+</body>
+</html>

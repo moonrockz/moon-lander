@@ -82,12 +82,12 @@ Other packages of the module SHALL be below it, for example
 
 ### Requirement: Dependency direction
 
-Config and logging-hosting-async SHALL import only core and logging; mediator only
+Config SHALL import only core and logging; logging-hosting-async and mediator only
 core, logging and runtime; actors only core and runtime; hosting only core, logging,
 config and logging-hosting-async; the umbrella only those eight modules. Core and
 logging MUST import only core standard packages. Actors MUST use no external package
-except `moonrockz/ion/ion`. Moonx MUST import no framework module or canonical async.
-Other framework modules MUST NOT import moonx.
+except `moonrockz/ion/ion`. Moonx MUST import no framework module or canonical async,
+and no framework module MAY import moonx.
 
 #### Scenario: Mediator without configuration parsers
 
@@ -126,13 +126,18 @@ Other framework modules MUST NOT import moonx.
 
 #### Scenario: Standalone async sinks do not resolve the application host
 
-- **WHEN** an isolated consumer imports `moonrockz/moon-lander-logging-hosting-async/runtime`
+- **WHEN** an isolated consumer imports `moonrockz/moon-lander-logging-hosting-async/runtime` or `moonrockz/moon-lander-logging-hosting-async/session`
 - **THEN** its resolved dependencies contain neither `moonrockz/moon-lander-config` nor `moonrockz/moon-lander-hosting`
 
 #### Scenario: Logging runtime imports against the direction
 
 - **WHEN** the `moon.mod` of `pkgs/logging-hosting-async` imports configuration or hosting
 - **THEN** `mise run validate` fails and names both modules
+
+#### Scenario: Logging runtime imports the runtime module
+
+- **WHEN** the `moon.mod` of `pkgs/logging-hosting-async` imports `moonrockz/moon-lander-runtime`
+- **THEN** `mise run validate` accepts the import
 
 #### Scenario: Hosting uses the standalone logging runtime
 
@@ -330,25 +335,31 @@ import `moonrockz/extism`. No other framework module MAY import plugins.
 The runtime module SHALL import no module except the MoonBit core library. Its kernel
 package MUST NOT import `moonbitlang/core/async`. Its root package SHALL import
 `moonbitlang/core/async` only on native, js and wasm. No framework module except
-mediator, actors and the umbrella SHALL import the runtime module.
+mediator, logging-hosting-async, actors and the umbrella SHALL import the runtime
+module.
 
 #### Scenario: Runtime has no third-party dependency
+
 - **WHEN** a consumer module imports only `moonrockz/moon-lander-runtime`
 - **THEN** its resolved dependencies hold no module except `moonrockz/moon-lander-runtime`
 
 #### Scenario: Runtime imports a framework module
+
 - **WHEN** the `moon.mod` of `pkgs/runtime` imports `moonrockz/moon-lander-core`
 - **THEN** `mise run validate` fails and names both modules
 
 #### Scenario: The kernel imports the core async library
+
 - **WHEN** the kernel package of `pkgs/runtime` imports `moonbitlang/core/async`
 - **THEN** `mise run validate` fails and names the package and the import
 
 #### Scenario: The root package imports the core async library on wasm-gc
+
 - **WHEN** the root package of `pkgs/runtime` imports `moonbitlang/core/async` without a target condition that excludes wasm-gc
 - **THEN** `mise run validate` fails and names the package and the import
 
 #### Scenario: A module above imports the runtime module
+
 - **WHEN** the `moon.mod` of `pkgs/hosting` imports `moonrockz/moon-lander-runtime`
 - **THEN** `mise run validate` fails and names both modules
 

@@ -28,6 +28,7 @@ pub suberror SettingsError {
   InvalidRecordByteLimit(bytes~ : Int64)
   RecordLimitAboveQueueLimit(record~ : Int64, queue~ : Int64)
   InvalidLogDirectory(path~ : String, rule~ : LogDirectoryRule)
+  InvalidCustomSinkName(name~ : String, rule~ : CustomSinkNameRule)
   DuplicateFileSet(directory~ : String, name~ : String)
 }
 pub fn SettingsError::message(Self) -> String
@@ -82,6 +83,28 @@ pub fn ConsoleStream::output(Self, &Logger) -> Unit
 pub fn ConsoleStream::to_repr(Self) -> @debug.Repr
 pub fn ConsoleStream::to_string(Self) -> String
 pub impl Show for ConsoleStream
+
+#derive(Eq, @debug.Debug)
+pub struct CustomSinkName {
+  // private fields
+}
+pub fn CustomSinkName::equal(Self, Self) -> Bool
+pub fn CustomSinkName::not_equal(Self, Self) -> Bool
+pub fn CustomSinkName::output(Self, &Logger) -> Unit
+pub fn CustomSinkName::parse(String) -> Self raise SettingsError
+pub fn CustomSinkName::to_repr(Self) -> @debug.Repr
+pub fn CustomSinkName::to_string(Self) -> String
+pub impl Show for CustomSinkName
+
+#derive(Eq, @debug.Debug)
+pub enum CustomSinkNameRule {
+  Empty
+  NulCharacter
+  ControlCharacter
+}
+pub fn CustomSinkNameRule::equal(Self, Self) -> Bool
+pub fn CustomSinkNameRule::not_equal(Self, Self) -> Bool
+pub fn CustomSinkNameRule::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct DestinationReport {
@@ -260,6 +283,7 @@ pub impl Show for SinkOperation
 pub(all) enum SinkTarget {
   Console(ConsoleStream)
   Files(LogDirectory, @rolling.FileSet)
+  Custom(CustomSinkName)
 }
 pub fn SinkTarget::equal(Self, Self) -> Bool
 pub fn SinkTarget::not_equal(Self, Self) -> Bool

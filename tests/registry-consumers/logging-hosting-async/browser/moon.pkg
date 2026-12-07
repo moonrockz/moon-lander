@@ -1,0 +1,8 @@
+import {
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-logging-hosting-async/browser" @log_browser,
+}
+
+supported_targets = "js+wasm-gc"
+
+pkgtype(kind: "executable")

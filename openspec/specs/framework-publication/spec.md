@@ -55,6 +55,11 @@ local paths.
 - **WHEN** the candidate archive gate checks `moonrockz/moon-lander-runtime` outside the checkout with isolated caches
 - **THEN** its kernel consumer and its contract consumer build on wasm, wasm-gc, js and native, and its driver consumer builds on wasm-gc, without workspace overrides
 
+#### Scenario: Logging session and browser candidate consumers
+
+- **WHEN** the candidate archive gate checks `moonrockz/moon-lander-logging-hosting-async` outside the checkout with isolated caches
+- **THEN** its settings and `session` consumers build on wasm, wasm-gc, js and native, its `browser` consumer builds on js and wasm-gc, and its OS `runtime` consumer builds on native, wasm and js without workspace overrides
+
 ### Requirement: Exclude tooling and test modules
 
 The release SHALL use an explicit publication allowlist. The workspace root, tests, docs tool and generated consumer or fixture modules MUST be private and MUST NOT publish.

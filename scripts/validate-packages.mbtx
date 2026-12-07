@@ -76,7 +76,9 @@ let framework : Array[(String, String, Array[String])] = [
   (
     "pkgs/logging-hosting-async",
     "moonrockz/moon-lander-logging-hosting-async",
-    ["moonrockz/moon-lander-core", "moonrockz/moon-lander-logging"],
+    [
+      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-runtime",
+    ],
   ),
   (
     "pkgs/actors",
@@ -1079,13 +1081,13 @@ test "the runtime module imports no module, and only mediator, actors and the um
     1,
   )
   let runtime_import = "import {\n  \"moonrockz/moon-lander-runtime@0.18.0\",\n}\n"
-  for path in ["pkgs/mediator", "pkgs/actors", "pkgs/lander"] {
-    assert_eq(dependency_errors(path, runtime_import), [], msg=path)
-  }
   for
     path in [
-      "pkgs/config", "pkgs/logging-hosting-async", "pkgs/hosting", "pkgs/hubs", "pkgs/plugins",
+      "pkgs/mediator", "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/lander",
     ] {
+    assert_eq(dependency_errors(path, runtime_import), [], msg=path)
+  }
+  for path in ["pkgs/config", "pkgs/hosting", "pkgs/hubs", "pkgs/plugins"] {
     assert_eq(dependency_errors(path, runtime_import), [
       "\{names_of(path)} imports moonrockz/moon-lander-runtime, against the dependency direction of the framework modules",
     ])

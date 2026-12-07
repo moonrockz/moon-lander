@@ -456,3 +456,39 @@ test "include_context defaults to false and can be opted in on console and file 
     @sinks.FileSink::new(dir, stem, include_context=true).include_context(),
   )
 }
+
+///|
+test "CustomSinkName parses valid names and rejects empty, whitespace, NUL and control characters" {
+  let name = @sinks.CustomSinkName::parse("browser-console")
+  assert_eq(name.to_string(), "browser-console")
+  assert_eq(@sinks.CustomSinkName::parse("a").to_string(), "a")
+  assert_eq(@sinks.CustomSinkName::parse("my sink").to_string(), "my sink")
+  let target : @sinks.SinkTarget = Custom(name)
+  assert_eq(target.to_string(), "custom browser-console")
+  let failure = @sinks.SinkFailure::new(Write, target, "blocked")
+  assert_eq(
+    failure.message(),
+    "logging: write failed for custom browser-console: blocked",
+  )
+  for empty in ["", " ", "   "] {
+    guard attempt(() => @sinks.CustomSinkName::parse(empty))
+      is Some(InvalidCustomSinkName(name=found, rule=Empty)) else {
+      fail("accepted empty custom sink name \{empty.escape()}")
+    }
+    assert_eq(found, empty)
+  }
+  guard attempt(() => @sinks.CustomSinkName::parse("bad\u{0}name"))
+    is Some(InvalidCustomSinkName(rule=NulCharacter, ..) as nul_err) else {
+    fail("accepted NUL in custom sink name")
+  }
+  assert_true(nul_err.message().contains("NUL character"))
+  for
+    bad in [
+      "bad\nname", "bad\rname", "bad\tname", "bad\u{1b}name", "bad\u{7f}name",
+    ] {
+    guard attempt(() => @sinks.CustomSinkName::parse(bad))
+      is Some(InvalidCustomSinkName(rule=ControlCharacter, ..)) else {
+      fail("accepted control character in \{bad.escape()}")
+    }
+  }
+}

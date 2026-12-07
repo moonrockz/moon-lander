@@ -7,13 +7,28 @@ fn sample_time() -> @formatting.LogTimestamp {
 }
 
 ///|
-/// A test output: it keeps each payload, can wait before each write until it
-/// is released, and can fail from a given write on.
+/// The target of the file set `acme` in `/logs`.
+fn files_target() -> @sinks.SinkTarget {
+  let logs = @sinks.LogDirectory::from_absolute(
+    @lander_core.AbsolutePath::parse("/logs"),
+  ) catch {
+    _ => abort("a valid directory")
+  }
+  let acme = @rolling.LogFileStem::parse("acme") catch {
+    _ => abort("a valid stem")
+  }
+  @sinks.FileSink::new(logs, acme).target()
+}
+
+///|
+/// A test output: it keeps each payload and captured level, can wait before
+/// each write until it is released, and can fail from a given write on.
 priv struct Recorder {
   target : @sinks.SinkTarget
   written : Array[String]
+  levels : Array[@logging.Level]
   mut stalled : Bool
-  released : @async.Cond
+  released : @lander_runtime.Cond
   mut fail_from : Int32
   mut writes : Int32
   mut closes : Int32
@@ -24,8 +39,9 @@ fn Recorder::new(target : @sinks.SinkTarget) -> Recorder {
   {
     target,
     written: [],
+    levels: [],
     stalled: false,
-    released: @async.Cond(),
+    released: @lander_runtime.Cond(),
     fail_from: -1,
     writes: 0,
     closes: 0,
@@ -43,37 +59,39 @@ fn Recorder::sink(
   self : Recorder,
   minimum~ : @logging.Level = Trace,
   filter? : @logging.FilterRules,
-  switch? : @logging.FilterSwitch,
-) -> Sink {
-  let accepts : (String?, @logging.Level) -> Bool = match (switch, filter) {
-    (Some(sw), _) => (category, level) => sw.allows(category, level)
-    (None, Some(rules)) => (category, level) => rules.allows(category, level)
-    (None, None) => (_, level) => level >= minimum
+  use_session_filter~ : Bool = false,
+) -> Destination {
+  let sink_filter : @sinks.SinkFilter = if use_session_filter {
+    Inherit
+  } else {
+    match filter {
+      Some(rules) => Rules(rules)
+      None => Rules(@logging.FilterRules::from_level(minimum))
+    }
   }
-  Sink::new(
+  Destination::new(
     self.target,
-    accepts,
     record => "\{record.timestamp()} \{record.message()}\n",
-    {
-      write: async fn(text) {
-        while self.stalled {
-          self.released.wait()
-          // A cancelled writer stops here, as a production adapter does.
-          if @async.is_being_cancelled() {
-            fail("cancelled")
-          }
+    async fn(record, text) {
+      while self.stalled {
+        self.released.wait()
+        // A cancelled writer stops here, as a production adapter does.
+        if @lander_runtime.is_being_cancelled() {
+          fail("cancelled")
         }
-        self.writes += 1
-        if self.fail_from >= 0 && self.writes > self.fail_from {
-          return Some(@sinks.SinkFailure::new(Write, self.target, "disk full"))
-        }
-        self.written.push(text)
-        None
-      },
-      close: fn() {
-        self.closes += 1
-        []
-      },
+      }
+      self.writes += 1
+      if self.fail_from >= 0 && self.writes > self.fail_from {
+        return Some(@sinks.SinkFailure::new(Write, self.target, "disk full"))
+      }
+      self.levels.push(record.level())
+      self.written.push(text)
+      None
+    },
+    filter=sink_filter,
+    close=fn() {
+      self.closes += 1
+      []
     },
   )
 }
@@ -84,8 +102,10 @@ fn settings(
   byte_limit~ : Int64 = 8L * 1024L * 1024L,
   record_limit~ : Int64 = 1024L * 1024L,
   drain_millis~ : Int32 = 5000,
+  filter_switch? : @logging.FilterSwitch,
 ) -> @sinks.SessionSettings raise {
   @sinks.SessionSettings::new(
+    filter_switch?,
     event_limit=@sinks.QueueEventLimit::count(event_limit),
     byte_limit=@sinks.QueueByteLimit::bytes(byte_limit),
     record_limit=@sinks.RecordByteLimit::bytes(record_limit),
@@ -94,14 +114,13 @@ fn settings(
 }
 
 ///|
-/// Run `body` with a session over `sinks`, a fixed clock and `observer`.
 async fn[X] with_test_session(
   settings : @sinks.SessionSettings,
-  sinks : Array[Sink],
+  sinks : Array[Destination],
   body : async (Session) -> X,
   observer? : (@sinks.SinkFailure) -> Unit,
 ) -> X {
-  run_session(settings, (_, _, _) => sinks, sample_time, observer, body)
+  with_outputs(settings, sinks, body, clock=sample_time, observer?)
 }
 
 ///|
@@ -114,7 +133,54 @@ fn info(
 }
 
 ///|
-async test "accepted events reach each destination in order with one captured time" {
+suberror LoudError {
+  Loud(SessionLogger)
+}
+
+///|
+impl Show for LoudError with fn output(self, logger) {
+  let Loud(session_logger) = self
+  info(session_logger, "from show", [])
+  logger.write_string("loud")
+}
+
+///|
+async fn case_custom_destination_receives_record_and_text() -> Unit {
+  let seen : Array[(@logging.Level, String, Array[(String, Json)])] = []
+  let target : @sinks.SinkTarget = Custom(
+    @sinks.CustomSinkName::parse("devtools"),
+  )
+  let dest = Destination::new(
+    target,
+    record => "\{record.timestamp()} \{record.message()}",
+    fn(record, text) {
+      seen.push((record.level(), text, record.properties()))
+      None
+    },
+  )
+  let report = with_outputs(
+    @sinks.SessionSettings::new(),
+    [dest],
+    clock=sample_time,
+    session => {
+      let logger : &@logging.Logger = session.logger()
+      logger.info("Loaded {Count} widgets", [4])
+      logger.warn("Slow render", [])
+      session.close()
+    },
+  )
+  assert_eq(seen, [
+    (Information, "2026-10-27T14:23:07.024Z Loaded 4 widgets", [("Count", 4)]),
+    (Warning, "2026-10-27T14:23:07.024Z Slow render", []),
+  ])
+  assert_eq(report.accepted(), 2L)
+  assert_eq(report.destinations()[0].target(), target)
+  assert_eq(report.destinations()[0].written(), 2L)
+  assert_false(report.delivery_failed())
+}
+
+///|
+async fn case_accepted_events_reach_destinations_in_order() -> Unit {
   let console = Recorder::new(Console(StandardError))
   let file = Recorder::new(files_target())
   let report = with_test_session(settings(), [console.sink(), file.sink()], session => {
@@ -128,6 +194,7 @@ async test "accepted events reach each destination in order with one captured ti
   ]
   assert_eq(console.written, expected)
   assert_eq(file.written, expected)
+  assert_eq(console.levels, [Information, Information])
   assert_eq(report.accepted(), 2L)
   assert_eq(report.destinations().map(d => d.written()), [2L, 2L])
   assert_false(report.delivery_failed())
@@ -135,7 +202,7 @@ async test "accepted events reach each destination in order with one captured ti
 }
 
 ///|
-async test "each destination writes only the levels at or above its minimum" {
+async fn case_destination_minimum_levels() -> Unit {
   let console = Recorder::new(Console(StandardError))
   let file = Recorder::new(files_target())
   ignore(
@@ -158,7 +225,7 @@ async test "each destination writes only the levels at or above its minimum" {
 }
 
 ///|
-async test "a stalled writer bounds the queue by count and keeps the order" {
+async fn case_stalled_writer_bounds_queue_by_count() -> Unit {
   let output = Recorder::new(Console(StandardError))
   output.stalled = true
   let report = with_test_session(settings(event_limit=3), [output.sink()], session => {
@@ -182,7 +249,7 @@ async test "a stalled writer bounds the queue by count and keeps the order" {
 }
 
 ///|
-async test "the byte limit counts every destination and the in-flight record" {
+async fn case_byte_limit_counts_every_destination_and_in_flight() -> Unit {
   let first = Recorder::new(Console(StandardError))
   let second = Recorder::new(files_target())
   first.stalled = true
@@ -197,7 +264,7 @@ async test "the byte limit counts every destination and the in-flight record" {
         info(logger, "abcd", [])
       }
       // The writer took the first record, but it is still counted.
-      @async.sleep(10)
+      @lander_runtime.sleep(10)
       info(logger, "abcd", [])
       first.release()
       session.close()
@@ -208,7 +275,7 @@ async test "the byte limit counts every destination and the in-flight record" {
 }
 
 ///|
-async test "an oversized record is counted and does not evict earlier records" {
+async fn case_oversized_record_counted_without_eviction() -> Unit {
   let output = Recorder::new(Console(StandardError))
   let report = with_test_session(
     settings(record_limit=40L, byte_limit=1000L),
@@ -227,14 +294,14 @@ async test "an oversized record is counted and does not evict earlier records" {
 }
 
 ///|
-async test "a failed destination stops, counts undelivered records, and the others continue" {
+async fn case_failed_destination_stops_and_others_continue() -> Unit {
   let console = Recorder::new(Console(StandardError))
-  let file = Recorder::new(files_target())
-  file.fail_from = 1
+  let custom = Recorder::new(Custom(@sinks.CustomSinkName::parse("telemetry")))
+  custom.fail_from = 1
   let observed = []
   let report = with_test_session(
     settings(),
-    [console.sink(), file.sink()],
+    [console.sink(), custom.sink()],
     session => {
       let logger = session.logger()
       for i in 0..<4 {
@@ -245,8 +312,8 @@ async test "a failed destination stops, counts undelivered records, and the othe
     observer=failure => observed.push(failure.operation()),
   )
   assert_eq(console.written.length(), 4)
-  assert_eq(file.written.length(), 1)
-  assert_eq(file.writes, 2)
+  assert_eq(custom.written.length(), 1)
+  assert_eq(custom.writes, 2)
   let destinations = report.destinations()
   assert_eq(destinations[1].written(), 1L)
   assert_eq(destinations[1].undelivered(), 3L)
@@ -254,15 +321,14 @@ async test "a failed destination stops, counts undelivered records, and the othe
   assert_true(report.delivery_failed())
   assert_eq(observed, [Write])
   assert_eq(report.failure_messages(), [
-    "logging: write failed for files /logs/acme.log.lock: disk full",
+    "logging: write failed for custom telemetry: disk full",
   ])
 }
 
 ///|
-async test "a log call from the observer is dropped as reentrant" {
+async fn case_log_call_from_observer_is_reentrant() -> Unit {
   let output = Recorder::new(Console(StandardError))
   output.fail_from = 0
-  // A healthy second destination keeps the level enabled.
   let healthy = Recorder::new(files_target())
   let calls = []
   let logger_ref : Ref[SessionLogger?] = { val: None, }
@@ -272,7 +338,6 @@ async test "a log call from the observer is dropped as reentrant" {
     session => {
       logger_ref.val = Some(session.logger())
       info(session.logger(), "first", [])
-      // The observer runs while the session is open.
       ignore(session.drain())
       session.close()
     },
@@ -289,20 +354,7 @@ async test "a log call from the observer is dropped as reentrant" {
 }
 
 ///|
-suberror LoudError {
-  Loud(SessionLogger)
-}
-
-///|
-/// The text of the error logs through the session.
-impl Show for LoudError with fn output(self, logger) {
-  let Loud(session_logger) = self
-  info(session_logger, "from show", [])
-  logger.write_string("loud")
-}
-
-///|
-async test "a log call from the Show of an error is dropped as reentrant" {
+async fn case_log_call_from_error_show_is_reentrant() -> Unit {
   let output = Recorder::new(Console(StandardError))
   let report = with_test_session(settings(), [output.sink()], session => {
     let logger : &@logging.Logger = session.logger()
@@ -314,7 +366,7 @@ async test "a log call from the Show of an error is dropped as reentrant" {
 }
 
 ///|
-async test "close is idempotent and a late event is counted as closed" {
+async fn case_close_idempotent_and_late_event_closed() -> Unit {
   let output = Recorder::new(Console(StandardError))
   let logger_ref : Ref[SessionLogger?] = { val: None, }
   let (first, second) = with_test_session(settings(), [output.sink()], session => {
@@ -341,15 +393,15 @@ async test "close is idempotent and a late event is counted as closed" {
 }
 
 ///|
-async test "cancelling hosted close still drains once and concurrent finalization waits" {
+async fn case_cancelling_hosted_close_drains_once() -> Unit {
   let output = Recorder::new(Console(StandardError))
   output.stalled = true
   let report = with_test_session(settings(), [output.sink()], session => {
     info(session.logger(), "accepted before close", [])
-    @async.with_task_group(group => {
+    @lander_runtime.with_task_group(group => {
       let hosted_close = group.spawn(() => session.close())
       while !session.status().closed() {
-        @async.pause()
+        @lander_runtime.pause()
       }
       hosted_close.cancel()
       let final_close = group.spawn(() => session.close())
@@ -366,18 +418,18 @@ async test "cancelling hosted close still drains once and concurrent finalizatio
 }
 
 ///|
-async test "drain waits for its barrier while producers continue" {
+async fn case_drain_waits_for_barrier_while_producers_continue() -> Unit {
   let output = Recorder::new(Console(StandardError))
   let report = with_test_session(settings(), [output.sink()], session => {
     let logger = session.logger()
     for i in 0..<5 {
       info(logger, "early {N}", [Json(i)])
     }
-    @async.with_task_group(group => {
+    @lander_runtime.with_task_group(group => {
       group.spawn_bg(() => {
         for i in 0..<200 {
           info(logger, "late {N}", [Json(i)])
-          @async.pause()
+          @lander_runtime.pause()
         }
       })
       assert_true(session.drain())
@@ -390,7 +442,7 @@ async test "drain waits for its barrier while producers continue" {
 }
 
 ///|
-async test "a drain timeout ends close and counts the records it did not write" {
+async fn case_drain_timeout_ends_close_and_counts_undelivered() -> Unit {
   let output = Recorder::new(Console(StandardError))
   output.stalled = true
   let report = with_test_session(settings(drain_millis=50), [output.sink()], session => {
@@ -407,7 +459,7 @@ async test "a drain timeout ends close and counts the records it did not write" 
 }
 
 ///|
-async test "with_session closes the session when the body raises" {
+async fn case_with_outputs_closes_when_body_raises() -> Unit {
   let output = Recorder::new(Console(StandardError))
   let result : Result[Unit, Error] = Ok(
     with_test_session(settings(), [output.sink()], session => {
@@ -423,25 +475,19 @@ async test "with_session closes the session when the body raises" {
 }
 
 ///|
-/// The target of the file set `acme` in `/logs`.
-fn files_target() -> @sinks.SinkTarget {
-  @sinks.FileSink::new(logs(), acme()).target()
-}
-
-///|
-async test "a drain after a drain timeout returns false at once" {
+async fn case_drain_after_timeout_returns_false() -> Unit {
   let output = Recorder::new(Console(StandardError))
   output.stalled = true
   let drained = with_test_session(settings(drain_millis=50), [output.sink()], session => {
     info(session.logger(), "stuck", [])
     ignore(session.close())
-    @async.with_timeout_opt(1000, () => session.drain())
+    @lander_runtime.with_timeout_opt(1000, () => session.drain())
   })
   assert_eq(drained, Some(false))
 }
 
 ///|
-async test "a timeout at the second destination counts the front record once" {
+async fn case_timeout_at_second_destination_counts_front_once() -> Unit {
   let first = Recorder::new(Console(StandardError))
   let second = Recorder::new(files_target())
   second.stalled = true
@@ -460,14 +506,13 @@ async test "a timeout at the second destination counts the front record once" {
   assert_eq(destinations[0].undelivered(), 1L)
   assert_eq(destinations[1].written(), 0L)
   assert_eq(destinations[1].undelivered(), 2L)
-  // A cancelled writer reports no failure for a healthy destination.
   assert_eq(destinations[0].failure(), None)
   assert_eq(destinations[1].failure(), None)
   assert_eq(second.closes, 1)
 }
 
 ///|
-async test "per-sink FilterRules route categories differently and enabled_for short-circuits" {
+async fn case_per_sink_filter_rules_route_categories() -> Unit {
   let console = Recorder::new(Console(StandardError))
   let file = Recorder::new(files_target())
   let console_rules = @logging.FilterRules::from_level(Warning)
@@ -498,43 +543,45 @@ async test "per-sink FilterRules route categories differently and enabled_for sh
 }
 
 ///|
-async test "live FilterSwitch updates active session destinations without restart" {
+async fn case_live_filter_switch_updates_active_session() -> Unit {
   let switch = @logging.FilterSwitch::new(
     initial=@logging.FilterRules::from_level(Warning),
   )
   let output = Recorder::new(Console(StandardError))
-  let report = with_test_session(settings(), [output.sink(switch~)], session => {
-    let build = @logging.with_category(session.logger(), "morphir.build")
-    build.debug("before switch", [])
-    switch.set(
-      @logging.FilterRules::from_level(Warning).with_rule(
-        @logging.CategoryPrefix::parse("morphir.build"),
-        AtLeast(Debug),
-      ),
-    )
-    build.debug("after switch", [])
-    session.close()
-  })
+  let report = with_test_session(
+    settings(filter_switch=switch),
+    [output.sink(use_session_filter=true)],
+    session => {
+      let build = @logging.with_category(session.logger(), "morphir.build")
+      build.debug("before switch", [])
+      switch.set(
+        @logging.FilterRules::from_level(Warning).with_rule(
+          @logging.CategoryPrefix::parse("morphir.build"),
+          AtLeast(Debug),
+        ),
+      )
+      build.debug("after switch", [])
+      session.close()
+    },
+  )
   assert_eq(output.written, ["2026-10-27T14:23:07.024Z after switch\n"])
   assert_eq(report.accepted(), 1L)
   assert_eq(output.closes, 1)
 }
 
 ///|
-async test "filter switch mutation during clock capture cannot admit a zero-destination record" {
+async fn case_filter_switch_mutation_during_clock_capture() -> Unit {
   let switch = @logging.FilterSwitch::new(
     initial=@logging.FilterRules::from_level(Information),
   )
   let output = Recorder::new(Console(StandardError))
-  let report = run_session(
-    settings(),
-    (_, _, _) => [output.sink(switch~)],
-    () => {
-      // Mutate the switch while capturing the timestamp.
+  let report = with_outputs(
+    settings(filter_switch=switch),
+    [output.sink(use_session_filter=true)],
+    clock=() => {
       switch.set(@logging.FilterRules::off())
       sample_time()
     },
-    None,
     session => {
       (session.logger() : &@logging.Logger).info("captured before flip", [])
       session.close()

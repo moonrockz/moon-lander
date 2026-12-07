@@ -8,30 +8,9 @@ fn process_color_hints() -> @sinks.ColorHints {
 }
 
 ///|
-fn sink_acceptor(
-  settings : @sinks.SessionSettings,
-  filter : @sinks.SinkFilter,
-) -> (String?, @logging.Level) -> Bool {
-  match filter {
-    Rules(rules) => (category, level) => rules.allows(category, level)
-    Inherit =>
-      match settings.filter_switch() {
-        Some(switch) => (category, level) => switch.allows(category, level)
-        None => {
-          let rules = settings.filter()
-          (category, level) => rules.allows(category, level)
-        }
-      }
-  }
-}
-
-///|
 /// The destination of a console sink. It selects its theme one time, from the
 /// color mode, the terminal of the stream and the environment hints.
-fn console_destination(
-  settings : @sinks.SessionSettings,
-  console : @sinks.ConsoleSink,
-) -> Sink {
+fn console_destination(console : @sinks.ConsoleSink) -> @session.Destination {
   let stream = console.stream()
   let target : @sinks.SinkTarget = Console(stream)
   let theme = console.render_theme(
@@ -39,18 +18,15 @@ fn console_destination(
     process_color_hints(),
   )
   let include_context = console.include_context()
-  Sink::new(
+  @session.Destination::new(
     target,
-    sink_acceptor(settings, console.filter()),
     record => @formatting.format_console_with(record, theme, include_context~),
-    {
-      write: async fn(text) {
-        write_console(stream, text).map(detail => {
-          @sinks.SinkFailure::new(Write, target, detail)
-        })
-      },
-      close: fn() { [] },
+    async fn(_record, text) {
+      write_console(stream, text).map(detail => {
+        @sinks.SinkFailure::new(Write, target, detail)
+      })
     },
+    filter=console.filter(),
   )
 }
 
@@ -121,7 +97,6 @@ priv struct FileOutput {
   sink : @sinks.FileSink
   target : @sinks.SinkTarget
   clock : () -> @formatting.LogTimestamp
-  warn : (@sinks.SinkFailure) -> Unit
   io : FileIo
   mut ownership : Ownership?
   mut state : @rolling.RollingState
@@ -132,14 +107,12 @@ priv struct FileOutput {
 fn FileOutput::new(
   sink : @sinks.FileSink,
   clock : () -> @formatting.LogTimestamp,
-  warn : (@sinks.SinkFailure) -> Unit,
   io : FileIo,
 ) -> FileOutput {
   {
     sink,
     target: sink.target(),
     clock,
-    warn,
     io,
     ownership: None,
     state: @rolling.RollingState::new(sink.files()),
@@ -182,13 +155,14 @@ async fn FileOutput::acquire(self : FileOutput) -> @sinks.SinkFailure? {
 async fn FileOutput::retain(
   self : FileOutput,
   active : @rolling.LogFileName,
+  warn : (@sinks.SinkFailure) -> Unit,
 ) -> Unit {
   guard self.sink.retention() is KeepNewest(_) else { return }
   let directory = self.sink.directory()
   let listing = match (self.io.list_directory)(directory.path().to_string()) {
     Ok(listing) => listing
     Err(detail) => {
-      (self.warn)(
+      warn(
         self.failure(
           ListDirectory,
           subject=directory.path().to_string(),
@@ -201,7 +175,7 @@ async fn FileOutput::retain(
   for
     name in self.sink.files().retention(self.sink.retention(), listing, active) {
     if (self.io.remove_file)(directory.file(name)) is Some(detail) {
-      (self.warn)(self.failure(DeleteOldFile, subject=name.to_string(), detail))
+      warn(self.failure(DeleteOldFile, subject=name.to_string(), detail))
     }
   }
 }
@@ -212,6 +186,7 @@ async fn FileOutput::retain(
 async fn FileOutput::open(
   self : FileOutput,
   name : @rolling.LogFileName,
+  warn : (@sinks.SinkFailure) -> Unit,
 ) -> @sinks.SinkFailure? {
   let path = self.sink.directory().file(name)
   match (self.io.open_append)(path) {
@@ -220,7 +195,7 @@ async fn FileOutput::open(
     Ok((handle, size)) => {
       self.handle = Some(handle)
       self.state = self.state.opened(name, size)
-      self.retain(name)
+      self.retain(name, warn)
       None
     }
   }
@@ -232,6 +207,7 @@ async fn FileOutput::open(
 async fn FileOutput::write(
   self : FileOutput,
   text : String,
+  warn : (@sinks.SinkFailure) -> Unit,
 ) -> @sinks.SinkFailure? {
   if self.acquire() is Some(failure) {
     return Some(failure)
@@ -255,7 +231,7 @@ async fn FileOutput::write(
   match plan {
     Append(_) => ()
     Open(name, ..) =>
-      if self.open(name) is Some(failure) {
+      if self.open(name, warn) is Some(failure) {
         return Some(failure)
       }
     Roll(name, ..) => {
@@ -265,7 +241,7 @@ async fn FileOutput::write(
           return Some(self.failure(CloseFile, detail))
         }
       }
-      if self.open(name) is Some(failure) {
+      if self.open(name, warn) is Some(failure) {
         return Some(failure)
       }
     }
@@ -309,11 +285,9 @@ async fn FileOutput::close(self : FileOutput) -> Array[@sinks.SinkFailure] {
 fn file_destination(
   file : @sinks.FileSink,
   clock : () -> @formatting.LogTimestamp,
-  warn : (@sinks.SinkFailure) -> Unit,
-  settings~ : @sinks.SessionSettings = @sinks.SessionSettings::standard(),
   io~ : FileIo = system_io(),
-) -> Sink {
-  let output = FileOutput::new(file, clock, warn, io)
+) -> @session.Destination {
+  let output = FileOutput::new(file, clock, io)
   let include_context = file.include_context()
   let render : (@formatting.LogRecord) -> String = match file.files().format() {
     Text => record => @formatting.format_text_with(record, include_context~)
@@ -323,28 +297,27 @@ fn file_destination(
         NamedObject => @formatting.format_json_object_line
       }
   }
-  Sink::new(output.target, sink_acceptor(settings, file.filter()), render, {
-    write: async fn(text) { output.write(text) },
-    close: async fn() { output.close() },
-  })
+  @session.Destination::with_warnings(
+    output.target,
+    render,
+    async fn(_record, text, warn) { output.write(text, warn) },
+    filter=file.filter(),
+    close=async fn() { output.close() },
+  )
 }
 
 ///|
 /// The destinations of `settings`: the console first, then the files in order.
-fn production_sinks(
+fn production_destinations(
   settings : @sinks.SessionSettings,
   clock : () -> @formatting.LogTimestamp,
-  warn : (Int32, @sinks.SinkFailure) -> Unit,
-) -> Array[Sink] {
-  let sinks = []
+) -> Array[@session.Destination] {
+  let destinations = []
   if settings.console() is Some(console) {
-    sinks.push(console_destination(settings, console))
+    destinations.push(console_destination(console))
   }
   for file in settings.files() {
-    let index = sinks.length()
-    sinks.push(
-      file_destination(file, clock, failure => warn(index, failure), settings~),
-    )
+    destinations.push(file_destination(file, clock))
   }
-  sinks
+  destinations
 }

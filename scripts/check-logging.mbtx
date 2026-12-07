@@ -23,12 +23,19 @@ let all_targets : Array[String] = ["wasm", "wasm-gc", "js", "native"]
 
 ///|
 /// The portable logging packages and the acceptance suite, relative to the workspace root: the
-/// root, formatting and rolling packages of the logging module, and the settings root of the
-/// optional logging runtime module. Each supports all four targets.
+/// root, formatting and rolling packages of the logging module, and the settings root and bounded
+/// session of the optional logging runtime module. Each supports all four targets.
 let paths : Array[String] = [
   "pkgs/logging", "pkgs/logging/formatting", "pkgs/logging/rolling", "pkgs/logging-hosting-async",
-  "tests/logging-acceptance",
+  "pkgs/logging-hosting-async/session", "tests/logging-acceptance",
 ]
+
+///|
+/// Browser-only logging packages, supported on js and wasm-gc.
+let browser_paths : Array[String] = ["pkgs/logging-hosting-async/browser"]
+
+///|
+let browser_targets : Array[String] = ["js", "wasm-gc"]
 
 ///|
 /// The `(path, target)` legs to run for `targets`, target by target, in path order.
@@ -37,6 +44,11 @@ fn legs(targets : Array[String]) -> Array[(String, String)] {
   for target in targets {
     for path in paths {
       result.push((path, target))
+    }
+    if browser_targets.contains(target) {
+      for path in browser_paths {
+        result.push((path, target))
+      }
     }
   }
   result
@@ -98,15 +110,19 @@ async fn main {
 }
 
 ///|
-test "legs give each portable path on each target" {
-  assert_eq(legs(all_targets).length(), 20)
+test "legs give each portable path on each target and browser on js and wasm-gc" {
+  assert_eq(legs(all_targets).length(), 26)
   assert_eq(legs(["wasm-gc"]), [
     ("pkgs/logging", "wasm-gc"),
     ("pkgs/logging/formatting", "wasm-gc"),
     ("pkgs/logging/rolling", "wasm-gc"),
     ("pkgs/logging-hosting-async", "wasm-gc"),
+    ("pkgs/logging-hosting-async/session", "wasm-gc"),
     ("tests/logging-acceptance", "wasm-gc"),
+    ("pkgs/logging-hosting-async/browser", "wasm-gc"),
   ])
+  assert_eq(legs(["wasm"]).length(), 6)
+  assert_eq(legs(["native"]).length(), 6)
 }
 
 ///|

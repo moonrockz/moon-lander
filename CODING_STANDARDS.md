@@ -215,9 +215,9 @@ names are provisional.
 - `logging` imports only the MoonBit core library.
 - `runtime` imports only the MoonBit core library: its kernel package never imports
   `moonbitlang/core/async`, its root package imports it only outside wasm-gc, and only
-  mediator, actors and the umbrella import the runtime module.
-- `logging-hosting-async` imports core, logging and `moonbitlang/core/async`, never
-  config, mediator or hosting.
+  mediator, logging-hosting-async, actors and the umbrella import the runtime module.
+- `logging-hosting-async` imports core, logging, runtime and `moonbitlang/core/async`,
+  never config, mediator or hosting.
 - `actors` imports only core, `moonbitlang/core/async` and `moonrockz/ion`, with only
   the `moonrockz/ion/ion` package from Ion.
 - `hubs` imports only core, logging, actors, hosting and `moonrockz/signalr`, with
@@ -255,6 +255,15 @@ Do not use one for work that its paragraph does not name.
   terminal check, `mkdir`, exclusive create, append, write, close, `readdir`, `lstat`
   and `unlink`, because `moonbitlang/core/async` has no js `fs` or `stdio`; native and
   wasm use `moonbitlang/core/async`. Do not use it for other Node.js I/O.
+- **Browser logging.** The opt-in browser console package
+  `moonrockz/moon-lander-logging-hosting-async/browser` (`js` and `wasm-gc`) uses a
+  TypeScript adapter in `pkgs/logging-hosting-async/adapters/browser/`, bundled with
+  Bun through `scripts/build-browser-logging-adapter.mbtx`. It uses only
+  `globalThis.console` and `Date.now()`, imports no `node:*` module and no DOM API,
+  and provides both the inline `js` FFI (`browser.generated.js.mbt`) and the
+  zero-dependency `wasm-gc` host import helper (`wasm_host.generated.mjs`) for
+  `moonlander_browser_console`. `mise run check:browser-logging-adapter` rejects
+  stale files.
 - **SignalR client.** The js WebSocket of `moonrockz/signalr/client` uses a TypeScript
   adapter in `pkgs/signalr/adapters/websocket/`, because
   `moonbitlang/core/async/websocket` has no js client. It uses only the global

@@ -182,8 +182,28 @@ async fn answer(
   if path != "/" &&
     path != "/fixture.js" &&
     path != "/favicon.ico" &&
-    path != "/parity-reference.txt" {
+    path != "/parity-reference.txt" &&
+    path != "/logging" &&
+    path != "/logging-js.js" &&
+    path != "/wasm_host.generated.mjs" &&
+    path != "/logging-wasm-gc.wasm" {
     state.paths.push(path)
+  }
+  if path == "/logging-wasm-gc.wasm" {
+    let wasm = @fs.read_file("_build/browser/logging-wasm-gc.wasm").binary()
+    conn.send_response(
+      200,
+      "OK",
+      extra_headers=Map::from_array([
+        (@http.CaseInsensitiveString("Content-Type"), "application/wasm"),
+        (
+          @http.CaseInsensitiveString("Content-Length"),
+          wasm.length().to_string(),
+        ),
+      ]),
+    )
+    conn.write(wasm)
+    return
   }
   if path.has_prefix("/stream/") {
     conn.send_response(200, "OK")
@@ -242,6 +262,20 @@ async fn answer(
   }
   let (status, content_type, text) = match request.path {
     "/" => (200, "text/html", @fs.read_file("tests/browser/index.html").text())
+    "/logging" =>
+      (200, "text/html", @fs.read_file("tests/browser/logging.html").text())
+    "/logging-js.js" =>
+      (
+        200,
+        "text/javascript",
+        @fs.read_file("_build/browser/logging-js.js").text(),
+      )
+    "/wasm_host.generated.mjs" =>
+      (
+        200,
+        "text/javascript",
+        @fs.read_file("_build/browser/wasm_host.generated.mjs").text(),
+      )
     "/example" =>
       (
         200, "text/html", "<!doctype html><meta charset='utf-8'><title>Hosted example</title><script type='module' src='/example.js'></script><input type='file' id='files' multiple><input type='file' id='directory' webkitdirectory multiple>",

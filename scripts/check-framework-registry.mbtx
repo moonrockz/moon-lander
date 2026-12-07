@@ -290,7 +290,11 @@ async fn main {
           [
             "node.generated.js.mbt", "console/node.generated.js.mbt", "console/signal_stub.c",
           ]
-        LoggingHostingAsync => ["runtime/node.generated.js.mbt"]
+        LoggingHostingAsync =>
+          [
+            "runtime/node.generated.js.mbt", "session/session.mbt", "browser/browser.generated.js.mbt",
+            "adapters/browser/wasm_host.generated.mjs",
+          ]
         Sigstore => sigstore_archive_files
         Signalr => ["client/websocket.generated.js.mbt", "client/README.mbt.md"]
         Hubs => ["runtime/runtime.mbt", "hosting/hosting.mbt"]
@@ -462,6 +466,12 @@ async fn main {
         // virtual-time driver.
         ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
       }
+      if candidate.library is LoggingHostingAsync {
+        // The session and browser consumers name the logging module and, on
+        // wasm-gc, the virtual-time driver directly.
+        ignore(run(["add", "moonrockz/moon-lander-logging@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
+      }
       if candidate.library is Hosting {
         // The public stop probe consumer runs embedded or runtime hosts.
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
@@ -595,6 +605,18 @@ async fn main {
             "Registry consumer PASS \{candidate.library.name()}@\{version} \{fixture_package}: \{target}",
           )
         }
+      }
+      if candidate.library is LoggingHostingAsync {
+        // Browser wasm-gc uses the host-provided `moonlander_browser_console`
+        // import module rather than Moonrun, so verify release linking here.
+        ignore(
+          run([
+            "build", "--release", "--deny-warn", "--target", "wasm-gc", "browser",
+          ]),
+        )
+        println(
+          "Registry consumer PASS \{candidate.library.name()}@\{version} browser: wasm-gc (build)",
+        )
       }
       if candidate.library is Hosting {
         for target in ["js", "native"] {
@@ -775,6 +797,7 @@ fn fixture_packages(library : ReleaseLibrary) -> Array[String] {
   match library {
     Hosting => ["logging", "completion"]
     Runtime => ["kernel", "driver"]
+    LoggingHostingAsync => ["session", "browser"]
     Actors => ["runtime"]
     Moonx => ["driver"]
     Signalr => ["server", "client"]
@@ -793,7 +816,7 @@ fn fixture_package_files(
 ) -> Array[String] {
   match (library, fixture_package) {
     (Plugins, "native") => ["main.mbt", "moon.pkg", "plugin.c"]
-    (Actors, "runtime") =>
+    (Actors, "runtime") | (LoggingHostingAsync, "session") =>
       ["main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt"]
     _ => ["main.mbt", "moon.pkg"]
   }
@@ -809,6 +832,8 @@ fn fixture_package_targets(
   match (library, fixture_package) {
     (Runtime, "kernel") => ["wasm", "wasm-gc", "js", "native"]
     (Runtime, "driver") => ["wasm-gc"]
+    (LoggingHostingAsync, "session") => ["wasm", "wasm-gc", "js", "native"]
+    (LoggingHostingAsync, "browser") => ["js"]
     (Actors, "runtime") => ["wasm", "wasm-gc", "js", "native"]
     (Moonx, "driver") => ["wasm", "native"]
     (Signalr, "server") => ["wasm", "native"]
@@ -1244,6 +1269,18 @@ test "archive digests require exactly 64 lower-case hex digits" {
   }
   let digest = ArchiveDigest::of_archive(b"candidate")
   assert_true(ArchiveDigest::parse(digest.to_string()) == digest)
+}
+
+///|
+test "the logging-hosting-async consumers cover session on four targets and browser on js" {
+  assert_eq(fixture_packages(LoggingHostingAsync), ["session", "browser"])
+  assert_eq(fixture_package_files(LoggingHostingAsync, "session"), [
+    "main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt",
+  ])
+  assert_eq(fixture_package_targets(LoggingHostingAsync, "session"), [
+    "wasm", "wasm-gc", "js", "native",
+  ])
+  assert_eq(fixture_package_targets(LoggingHostingAsync, "browser"), ["js"])
 }
 
 ///|

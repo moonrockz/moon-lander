@@ -1,4 +1,12 @@
 ///|
+/// 2026-10-27T14:23:07.024Z.
+fn sample_time() -> @formatting.LogTimestamp {
+  @formatting.LogTimestamp::from_epoch_millis(1793110987024L) catch {
+    _ => abort("a valid sample time")
+  }
+}
+
+///|
 priv enum FakeKind {
   Regular
   Folder
@@ -194,25 +202,10 @@ async fn[X] with_files(
   clock~ : () -> @formatting.LogTimestamp = sample_time,
 ) -> X {
   let settings = @sinks.SessionSettings::new(files~, filter_switch?)
-  run_session(
-    settings,
-    (settings, clock, warn) => {
-      settings
-      .files()
-      .mapi((index, file) => {
-        file_destination(
-          file,
-          clock,
-          failure => warn(index, failure),
-          settings~,
-          io=fs.io(),
-        )
-      })
-    },
-    clock,
-    None,
-    body,
-  )
+  let destinations = settings
+    .files()
+    .map(file => file_destination(file, clock, io=fs.io()))
+  @session.with_outputs(settings, destinations, body, clock~)
 }
 
 ///|

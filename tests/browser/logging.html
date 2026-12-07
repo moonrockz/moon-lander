@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Moon-Lander browser logging</title>
+<script type="module" src="/logging-js.js"></script>
+<script type="module">
+  import { createBrowserConsoleImports } from "/wasm_host.generated.mjs";
+
+  const ready = (async () => {
+    const response = await fetch("/logging-wasm-gc.wasm");
+    if (!response.ok) {
+      throw new Error(`Failed to fetch logging-wasm-gc.wasm: ${response.status}`);
+    }
+    const bytes = await response.arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(
+      bytes,
+      createBrowserConsoleImports(),
+    );
+    return instance.exports;
+  })();
+
+  globalThis.landerLoggingWasmGc = {
+    async ready() {
+      await ready;
+      return true;
+    },
+    async runSyncLevels() {
+      const exports = await ready;
+      return exports.run_sync_levels();
+    },
+    async runSession() {
+      const exports = await ready;
+      exports.start_session();
+      let now = 0;
+      let steps = 0;
+      while (steps < 256) {
+        const state = exports.step_session(now);
+        steps += 1;
+        const code = exports.session_result();
+        if (code !== -1) {
+          return { steps, code };
+        }
+        if (state >= 0) {
+          now = Math.max(now, state);
+        } else if (state === -2) {
+          break;
+        }
+      }
+      return { steps, code: exports.session_result() };
+    },
+  };
+</script>
+</html>

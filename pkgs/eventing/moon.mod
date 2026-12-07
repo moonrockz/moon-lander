@@ -6,6 +6,7 @@ import {
   "moonrockz/moon-lander-core@0.19.0",
   "moonrockz/moon-lander-logging@0.19.0",
   "moonrockz/moon-lander-mediator@0.19.0",
+  "moonrockz/moon-lander-actors@0.19.0",
   "moonrockz/eventing@0.1.0",
 }
 

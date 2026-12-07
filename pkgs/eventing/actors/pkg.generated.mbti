@@ -1,0 +1,181 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-eventing/actors"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/eventing",
+  "moonrockz/moon-lander-actors",
+  "moonrockz/moon-lander-actors/runtime",
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-eventing",
+}
+
+// Values
+pub fn[C, S, E, R, ES : @eventing.EventStore] decider_receive(stream_id~ : @eventing.StreamId, store~ : ES, decider~ : @eventing.Decider[C, S, E, R], codec~ : @eventing.EventCodec[E], id_generator~ : @eventing.IdGenerator, upcaster? : @eventing.Upcaster, stream_type? : @eventing.StreamType, read_batch_size? : @eventing.BatchSize, retry_policy? : @eventing.RetryPolicy, snapshots? : SnapshotConfig[S], terminal_behavior? : TerminalBehavior, fan_out? : EventFanOut[E], observer? : @moon-lander-eventing.EventingObserver) -> @runtime.Receive[DeciderMessage[C, S, E, R], S]
+
+pub fn[E, C] reactor_projection_handler(@eventing.Reactor[E, C], async (C, @eventing.EventMetadata) -> Unit raise @eventing.EventStoreError) -> @eventing.ProjectionHandler[E]
+
+pub fn[E, C, M] reactor_subject_projection_handler(@eventing.Reactor[E, C], @runtime.Subject[M], (C, @eventing.EventMetadata) -> M) -> @eventing.ProjectionHandler[E]
+
+// Errors
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum CatchUpMode {
+  SingleBatch
+  DrainAll
+}
+pub fn CatchUpMode::equal(Self, Self) -> Bool
+pub fn CatchUpMode::hash(Self) -> Int32
+pub fn CatchUpMode::hash_combine(Self, Hasher) -> Unit
+pub fn CatchUpMode::not_equal(Self, Self) -> Bool
+pub fn CatchUpMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum CodecFailurePolicy {
+  StopImmediately
+  FollowFailurePolicy
+}
+pub fn CodecFailurePolicy::equal(Self, Self) -> Bool
+pub fn CodecFailurePolicy::hash(Self) -> Int32
+pub fn CodecFailurePolicy::hash_combine(Self, Hasher) -> Unit
+pub fn CodecFailurePolicy::not_equal(Self, Self) -> Bool
+pub fn CodecFailurePolicy::to_repr(Self) -> @debug.Repr
+
+pub struct DeciderActor[C, S, E, R] {
+  // private fields
+}
+pub fn[C, S, E, R] DeciderActor::address(Self[C, S, E, R]) -> @runtime.ActorAddress
+pub fn[C, S, E, R] DeciderActor::cancel(Self[C, S, E, R]) -> Unit
+pub async fn[C, S, E, R] DeciderActor::drain(Self[C, S, E, R]) -> Unit
+pub async fn[C, S, E, R] DeciderActor::execute(Self[C, S, E, R], C, metadata? : @eventing.EventMetadata, timeout? : @runtime.WaitPolicy) -> @eventing.CommandOutcome[S, E, R]
+pub async fn[C, S, E, R] DeciderActor::join(Self[C, S, E, R]) -> S
+pub async fn[C, S, E, R, ES : @eventing.EventStore] DeciderActor::spawn(@runtime.Scope, stream_id~ : @eventing.StreamId, store~ : ES, decider~ : @eventing.Decider[C, S, E, R], codec~ : @eventing.EventCodec[E], id_generator~ : @eventing.IdGenerator, upcaster? : @eventing.Upcaster, stream_type? : @eventing.StreamType, read_batch_size? : @eventing.BatchSize, retry_policy? : @eventing.RetryPolicy, snapshots? : SnapshotConfig[S], terminal_behavior? : TerminalBehavior, fan_out? : EventFanOut[E], observer? : @moon-lander-eventing.EventingObserver, mailbox? : @moon-lander-actors.MailboxPolicy, name? : @moon-lander-actors.ActorName, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit) -> Self[C, S, E, R]
+pub async fn[C, S, E, R] DeciderActor::state(Self[C, S, E, R], timeout? : @runtime.WaitPolicy) -> S
+pub fn[C, S, E, R] DeciderActor::status(Self[C, S, E, R]) -> @runtime.ActorStatus
+pub async fn[C, S, E, R] DeciderActor::stop(Self[C, S, E, R]) -> Unit raise @runtime.ActorError
+pub fn[C, S, E, R] DeciderActor::stream_id(Self[C, S, E, R]) -> @eventing.StreamId
+pub fn[C, S, E, R] DeciderActor::to_ref(Self[C, S, E, R]) -> DeciderActorRef[C, S, E, R]
+
+pub struct DeciderActorRef[C, S, E, R] {
+  // private fields
+}
+pub fn[C, S, E, R] DeciderActorRef::actor_ref(Self[C, S, E, R]) -> @runtime.ActorRef[DeciderMessage[C, S, E, R]]
+pub fn[C, S, E, R] DeciderActorRef::address(Self[C, S, E, R]) -> @runtime.ActorAddress
+pub async fn[C, S, E, R] DeciderActorRef::execute(Self[C, S, E, R], C, metadata? : @eventing.EventMetadata, timeout? : @runtime.WaitPolicy) -> @eventing.CommandOutcome[S, E, R]
+pub async fn[C, S, E, R] DeciderActorRef::state(Self[C, S, E, R], timeout? : @runtime.WaitPolicy) -> S
+pub async fn[C, S, E, R] DeciderActorRef::stop(Self[C, S, E, R]) -> Unit raise @runtime.ActorError
+pub fn[C, S, E, R] DeciderActorRef::stream_id(Self[C, S, E, R]) -> @eventing.StreamId
+pub fn[C, S, E, R] DeciderActorRef::to_subject(Self[C, S, E, R]) -> @runtime.Subject[DeciderMessage[C, S, E, R]]
+pub fn[C, S, E, R] DeciderActorRef::try_stop(Self[C, S, E, R]) -> @moon-lander-actors.Admission
+
+pub(all) enum DeciderMessage[C, S, E, R] {
+  Execute(command~ : C, metadata~ : @eventing.EventMetadata, reply~ : @runtime.Reply[Result[@eventing.CommandOutcome[S, E, R], @eventing.EventStoreError]])
+  QueryState(reply~ : @runtime.Reply[S])
+  Stop
+}
+
+pub(all) enum EventFanOut[E] {
+  Topic(@runtime.Topic[@eventing.StoredEvent[E]])
+  Subject(@runtime.Subject[@eventing.StoredEvent[E]])
+}
+
+pub struct ProjectionActor {
+  // private fields
+}
+pub fn ProjectionActor::actor_status(Self) -> @runtime.ActorStatus
+pub fn ProjectionActor::address(Self) -> @runtime.ActorAddress
+pub fn ProjectionActor::cancel(Self) -> Unit
+pub async fn ProjectionActor::drain(Self) -> Unit
+pub async fn ProjectionActor::join(Self) -> ProjectionStatus
+pub fn ProjectionActor::projection_name(Self) -> @eventing.ProjectionName
+pub fn[E] ProjectionActor::spawn(@runtime.Scope, @eventing.CatchUpRunner[E], options? : ProjectionOptions, observer? : @moon-lander-eventing.EventingObserver, on_failure? : (@eventing.EventStoreError) -> Unit, mailbox? : @moon-lander-actors.MailboxPolicy, name? : @moon-lander-actors.ActorName, on_stop? : async () -> Unit, cleanup_limit? : @moon-lander-core.TimeLimit) -> Self raise @runtime.ActorError
+pub async fn ProjectionActor::status(Self, timeout? : @runtime.WaitPolicy) -> ProjectionStatus
+pub async fn ProjectionActor::stop(Self, timeout? : @runtime.WaitPolicy) -> Unit
+pub fn ProjectionActor::to_ref(Self) -> ProjectionActorRef
+pub fn ProjectionActor::wake(Self) -> @moon-lander-actors.Admission
+
+pub struct ProjectionActorRef {
+  // private fields
+}
+pub fn ProjectionActorRef::actor_ref(Self) -> @runtime.ActorRef[ProjectionMessage]
+pub fn ProjectionActorRef::address(Self) -> @runtime.ActorAddress
+pub fn ProjectionActorRef::projection_name(Self) -> @eventing.ProjectionName
+pub fn ProjectionActorRef::request_stop(Self) -> @moon-lander-actors.Admission
+pub async fn ProjectionActorRef::status(Self, timeout? : @runtime.WaitPolicy) -> ProjectionStatus
+pub async fn ProjectionActorRef::stop(Self, timeout? : @runtime.WaitPolicy) -> Unit
+pub fn ProjectionActorRef::to_subject(Self) -> @runtime.Subject[ProjectionMessage]
+pub fn ProjectionActorRef::wake(Self) -> @moon-lander-actors.Admission
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectionActorState {
+  Running
+  BackingOff(attempt~ : @moon-lander-eventing.AttemptCount)
+  Stopped(reason~ : @moon-lander-eventing.ProjectionStopReason)
+}
+pub fn ProjectionActorState::equal(Self, Self) -> Bool
+pub fn ProjectionActorState::not_equal(Self, Self) -> Bool
+pub fn ProjectionActorState::to_repr(Self) -> @debug.Repr
+
+pub(all) enum ProjectionMessage {
+  Poll
+  Wake
+  Status(reply~ : @runtime.Reply[ProjectionStatus])
+  Stop(reply~ : @runtime.Reply[Unit]?)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ProjectionOptions {
+  // private fields
+}
+pub fn ProjectionOptions::catch_up_mode(Self) -> CatchUpMode
+pub fn ProjectionOptions::codec_failure_policy(Self) -> CodecFailurePolicy
+pub fn ProjectionOptions::default() -> Self
+pub fn ProjectionOptions::equal(Self, Self) -> Bool
+pub fn ProjectionOptions::failure_policy(Self) -> @moon-lander-eventing.FailurePolicy
+pub fn ProjectionOptions::not_equal(Self, Self) -> Bool
+pub fn ProjectionOptions::poll_interval(Self) -> @moon-lander-core.TimeLimit
+pub fn ProjectionOptions::poll_on_start(Self) -> Bool
+pub fn ProjectionOptions::to_repr(Self) -> @debug.Repr
+pub fn ProjectionOptions::with_catch_up_mode(Self, CatchUpMode) -> Self
+pub fn ProjectionOptions::with_codec_failure_policy(Self, CodecFailurePolicy) -> Self
+pub fn ProjectionOptions::with_failure_policy(Self, @moon-lander-eventing.FailurePolicy) -> Self
+pub fn ProjectionOptions::with_poll_interval(Self, @moon-lander-core.TimeLimit) -> Self
+pub fn ProjectionOptions::with_poll_on_start(Self, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ProjectionStatus {
+  // private fields
+}
+pub fn ProjectionStatus::consecutive_failures(Self) -> @moon-lander-eventing.AttemptCount?
+pub fn ProjectionStatus::equal(Self, Self) -> Bool
+pub fn ProjectionStatus::last_batch_events(Self) -> @moon-lander-eventing.EventCount
+pub fn ProjectionStatus::last_error(Self) -> @moon-lander-eventing.EventStoreErrorKind?
+pub fn ProjectionStatus::last_position(Self) -> @eventing.GlobalPosition?
+pub fn ProjectionStatus::not_equal(Self, Self) -> Bool
+pub fn ProjectionStatus::projection_name(Self) -> @eventing.ProjectionName
+pub fn ProjectionStatus::state(Self) -> ProjectionActorState
+pub fn ProjectionStatus::to_repr(Self) -> @debug.Repr
+pub fn ProjectionStatus::total_events_processed(Self) -> @moon-lander-eventing.EventCount
+
+pub struct SnapshotConfig[S] {
+  // private fields
+}
+pub fn[S, SS : @eventing.SnapshotStore] SnapshotConfig::new(store~ : SS, codec~ : @eventing.SnapshotCodec[S], clock~ : @eventing.Clock, policy? : @eventing.SnapshotPolicy) -> Self[S]
+pub fn[S] SnapshotConfig::policy(Self[S]) -> @eventing.SnapshotPolicy
+pub fn[S, SS : @eventing.SnapshotStore] SnapshotConfig::read_only(store~ : SS, codec~ : @eventing.SnapshotCodec[S]) -> Self[S]
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum TerminalBehavior {
+  KeepAlive
+  StopAfterReply
+}
+pub fn TerminalBehavior::equal(Self, Self) -> Bool
+pub fn TerminalBehavior::hash(Self) -> Int32
+pub fn TerminalBehavior::hash_combine(Self, Hasher) -> Unit
+pub fn TerminalBehavior::not_equal(Self, Self) -> Bool
+pub fn TerminalBehavior::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

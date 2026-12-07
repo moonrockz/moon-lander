@@ -1,0 +1,84 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-eventing/mediator"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/eventing",
+  "moonrockz/moon-lander-eventing",
+  "moonrockz/moon-lander-mediator",
+  "moonrockz/moon-lander-mediator/async",
+}
+
+// Values
+pub fn[Ctx, C, S, E, R] decider_sender(@eventing.DeciderRunner[C, S, E, R], metadata? : (Ctx, StreamCommand[C]) -> @eventing.EventMetadata, publish? : EventPublisher[Ctx, E], observer? : @moon-lander-eventing.EventingObserver) -> @async.Sender[Ctx, StreamCommand[C], @eventing.CommandOutcome[S, E, R]]
+
+pub fn[Ctx, C, S, E, R] decider_step_sender(@eventing.Decider[C, S, E, R]) -> @moon-lander-mediator.Sender[Ctx, (S, C), Result[DeciderDecision[S, E], R]]
+
+pub fn[Ctx, E] publish_events_sync(@moon-lander-mediator.Topic[Ctx, @eventing.StoredEvent[E]], Ctx, ReadOnlyArray[@eventing.StoredEvent[E]]) -> Unit raise
+
+pub fn[Ctx, E, C, Res] reactor_topic_handler(@eventing.Reactor[E, C], route~ : (C) -> @eventing.StreamId, sender~ : @async.Sender[Ctx, StreamCommand[C], Res]) -> async (Ctx, @eventing.StoredEvent[E]) -> Unit
+
+pub fn[Ctx, Req, S, E, R] reject_on_domain_rejection((R) -> String) -> @async.Middleware[Ctx, Req, @eventing.CommandOutcome[S, E, R]]
+
+pub fn[Ctx, Req, S, E, R] reject_on_domain_rejection_sync((R) -> String) -> @moon-lander-mediator.Middleware[Ctx, Req, @eventing.CommandOutcome[S, E, R]]
+
+// Errors
+pub suberror MediatorBridgeError {
+  PostCommitPublishFailed(stream_id~ : @eventing.StreamId, failure~ : @moon-lander-eventing.PublishFailurePosition, last_version~ : @eventing.StreamVersion, cause~ : Error)
+}
+pub fn MediatorBridgeError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct DeciderDecision[S, E] {
+  // private fields
+}
+pub fn[S, E] DeciderDecision::events(Self[S, E]) -> ReadOnlyArray[E]
+pub fn[S, E] DeciderDecision::is_no_op(Self[S, E]) -> Bool
+pub fn[S, E] DeciderDecision::is_terminal(Self[S, E]) -> Bool
+pub fn[S, E] DeciderDecision::state_after(Self[S, E]) -> S
+pub fn[S, E] DeciderDecision::state_before(Self[S, E]) -> S
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum DispatchMode {
+  Sequential
+  Concurrent
+}
+pub fn DispatchMode::equal(Self, Self) -> Bool
+pub fn DispatchMode::hash(Self) -> Int32
+pub fn DispatchMode::hash_combine(Self, Hasher) -> Unit
+pub fn DispatchMode::not_equal(Self, Self) -> Bool
+pub fn DispatchMode::to_repr(Self) -> @debug.Repr
+
+pub struct EventPublisher[Ctx, E] {
+  // private fields
+}
+pub fn[Ctx, E] EventPublisher::batch(@async.Topic[Ctx, ReadOnlyArray[@eventing.StoredEvent[E]]], dispatch? : DispatchMode, on_failure? : PublishFailurePolicy) -> Self[Ctx, E]
+pub fn[Ctx, E] EventPublisher::dispatch_mode(Self[Ctx, E]) -> DispatchMode
+pub fn[Ctx, E] EventPublisher::failure_policy(Self[Ctx, E]) -> PublishFailurePolicy
+pub fn[Ctx, E] EventPublisher::per_event(@async.Topic[Ctx, @eventing.StoredEvent[E]], dispatch? : DispatchMode, on_failure? : PublishFailurePolicy) -> Self[Ctx, E]
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PublishFailurePolicy {
+  PropagateError
+  RecordAndContinue
+}
+pub fn PublishFailurePolicy::equal(Self, Self) -> Bool
+pub fn PublishFailurePolicy::hash(Self) -> Int32
+pub fn PublishFailurePolicy::hash_combine(Self, Hasher) -> Unit
+pub fn PublishFailurePolicy::not_equal(Self, Self) -> Bool
+pub fn PublishFailurePolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct StreamCommand[C] {
+  // private fields
+}
+pub fn[C] StreamCommand::command(Self[C]) -> C
+pub fn[C] StreamCommand::metadata(Self[C]) -> @eventing.EventMetadata
+pub fn[C] StreamCommand::new(stream_id~ : @eventing.StreamId, command~ : C, metadata? : @eventing.EventMetadata) -> Self[C]
+pub fn[C] StreamCommand::stream_id(Self[C]) -> @eventing.StreamId
+pub fn[C] StreamCommand::with_metadata(Self[C], @eventing.EventMetadata) -> Self[C]
+
+// Type aliases
+
+// Traits

@@ -23,10 +23,10 @@ Bead: lander-9u3.1
 
 Bead: lander-9u3.2
 
-- [ ] 2.1 Add `pkgs/eventing/mediator` with `StreamCommand[C]`, async `decider_sender`, context metadata extractor support, and `EventingObserver` telemetry hooks (MED-1). Verify unit tests covering `Accepted`, `NoOp`, `Rejected`, `EventStoreError`, and context metadata extraction against `InMemoryEventStore` on `wasm`, `js`, and `native` and `moon check --deny-warn` on `wasm-gc`.
-- [ ] 2.2 Add post-commit `EventPublisher[Ctx, E]` (`per_event` and `batch`, `DispatchMode::Sequential` and `Concurrent`), `PublishFailurePolicy` (`PropagateError` and `RecordAndContinue`), and `MediatorBridgeError::PostCommitPublishFailed` (MED-2). Verify unit tests confirm publication occurs strictly after commit, skips `NoOp`/`Rejected`/`EventStoreError`, and honors both failure policies.
-- [ ] 2.3 Add pure synchronous `decider_step_sender` returning `Result[DeciderDecision[S, E], R]`, `publish_events_sync`, optional `reject_on_domain_rejection` middleware (sync and async), and `reactor_topic_handler` with `CorrelationId` and `CausationId` propagation (MED-3). Verify pure sync tests run on all four targets and async reactor tests verify causal lineage and zero-command silence.
-- [ ] 2.4 Write `pkgs/eventing/mediator/README.mbt.md`, commit `pkgs/eventing/mediator/pkg.generated.mbti`, and verify subpackage isolation and full checks with `mise run format`, `mise run lint`, `mise run validate`, and `mise run check`.
+- [x] 2.1 Add `pkgs/eventing/mediator` with `StreamCommand[C]`, async `decider_sender`, context metadata extractor support, and `EventingObserver` telemetry hooks (MED-1). Verify unit tests covering `Accepted`, `NoOp`, `Rejected`, `EventStoreError`, and context metadata extraction against `InMemoryEventStore` on `wasm`, `js`, and `native` and `moon check --deny-warn` on `wasm-gc`.
+- [x] 2.2 Add post-commit `EventPublisher[Ctx, E]` (`per_event` and `batch`, `DispatchMode::Sequential` and `Concurrent`), `PublishFailurePolicy` (`PropagateError` and `RecordAndContinue`), and `MediatorBridgeError::PostCommitPublishFailed` (MED-2). Verify unit tests confirm publication occurs strictly after commit, skips `NoOp`/`Rejected`/`EventStoreError`, and honors both failure policies.
+- [x] 2.3 Add pure synchronous `decider_step_sender` returning `Result[DeciderDecision[S, E], R]`, `publish_events_sync`, optional `reject_on_domain_rejection` middleware (sync and async), and `reactor_topic_handler` with `CorrelationId` and `CausationId` propagation (MED-3). Verify pure sync tests run on all four targets and async reactor tests verify causal lineage and zero-command silence.
+- [x] 2.4 Write `pkgs/eventing/mediator/README.mbt.md`, commit `pkgs/eventing/mediator/pkg.generated.mbti`, and verify subpackage isolation and full checks with `mise run format`, `mise run lint`, `mise run validate`, and `mise run check`.
 
 ## 3. Actors bridge
 

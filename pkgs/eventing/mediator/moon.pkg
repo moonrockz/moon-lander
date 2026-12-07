@@ -1,0 +1,32 @@
+import {
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonrockz/moon-lander-mediator" @lander_mediator,
+  "moonrockz/moon-lander-mediator/async" @mediator_async,
+  "moonrockz/eventing",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "moonrockz/eventing",
+  "moonrockz/eventing/memory" @eventing_memory,
+  "moonrockz/eventing/testing" @eventing_testing,
+  "moonrockz/moon-lander-eventing/mediator" @eventing_mediator,
+  "moonrockz/moon-lander-mediator" @lander_mediator,
+  "moonrockz/moon-lander-mediator/async" @mediator_async,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+} for "test"
+
+// Async tests run on the core async event loop on wasm, js, and native.
+// All production code and pure synchronous tests compile and run on wasm-gc.
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+} for "test"
+
+options(
+  targets: { "async_test.mbt": [ "wasm", "js", "native" ] },
+)

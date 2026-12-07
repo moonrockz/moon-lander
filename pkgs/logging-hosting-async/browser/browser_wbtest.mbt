@@ -90,8 +90,11 @@ test "structured metadata preserves JSON types, include_context, and duplicatePr
   let parsed_ctx = @json.parse(ctx_json)
   guard parsed_ctx
     is {
-      "Target": String("wasm-gc"),
-      "RequestId": String("req-9"),
+      "properties": {
+        "Target": String("wasm-gc"),
+        "RequestId": String("req-9"),
+        ..
+      },
       "duplicateProperties": {
         "Target": [String("browser"), String("wasm-gc")],
         ..
@@ -99,6 +102,38 @@ test "structured metadata preserves JSON types, include_context, and duplicatePr
       ..
     } else {
     fail("unexpected with-context metadata: \{ctx_json}")
+  }
+}
+
+///|
+test "user property named duplicateProperties is preserved alongside repeated names" {
+  let emitted : Array[(Int32, String, String?)] = []
+  let logger = BrowserConsoleLogger::with_emitter(
+    (code, text, data) => emitted.push((code, text, data)),
+    clock=sample_time,
+    include_context=true,
+  )
+  let enriched = (logger : &@logging.Logger)
+    |> @logging.with_property("RequestId", "outer")
+  enriched.info("Req {RequestId} meta={duplicateProperties}", [
+    "inner", "payload",
+  ])
+  guard emitted[0].2 is Some(json_text) else { fail("expected metadata") }
+  let parsed = @json.parse(json_text)
+  guard parsed
+    is {
+      "properties": {
+        "RequestId": String("inner"),
+        "duplicateProperties": String("payload"),
+        ..
+      },
+      "duplicateProperties": {
+        "RequestId": [String("outer"), String("inner")],
+        ..
+      },
+      ..
+    } else {
+    fail("user duplicateProperties key was lost: \{json_text}")
   }
 }
 
@@ -159,4 +194,32 @@ async fn case_browser_destination_in_session() -> Unit {
   assert_eq(emitted[1].0, 3)
   assert_true(emitted[0].2.unwrap().contains("\"Env\":\"browser\""))
   assert_true(emitted[1].2.unwrap().contains("\"Env\":\"browser\""))
+}
+
+///|
+async fn case_browser_destination_accounts_metadata_bytes() -> Unit {
+  let emitted : Array[(Int32, String, String?)] = []
+  let dest = browser_console_destination_with(
+    (code, text, data) => emitted.push((code, text, data)),
+    include_context=true,
+  )
+  let settings = @sinks.SessionSettings::new(
+    record_limit=@sinks.RecordByteLimit::bytes(128L),
+    byte_limit=@sinks.QueueByteLimit::bytes(256L),
+  )
+  let huge = "x".repeat(512)
+  let report = @session.with_outputs(settings, [dest], clock=sample_time, session => {
+    let base : &@logging.Logger = session.logger()
+    let oversized = base |> @logging.with_property("Blob", Json::string(huge))
+    // Short message text, but structured context exceeds RecordByteLimit.
+    oversized.info("Ready", [])
+    base.info("Small", [])
+    session.close()
+  })
+  assert_eq(report.accepted(), 1L)
+  assert_eq(report.dropped().oversized(), 1L)
+  assert_eq(report.destinations()[0].written(), 1L)
+  assert_eq(emitted.length(), 1)
+  assert_true(emitted[0].1.contains("Small"))
+  assert_eq(emitted[0].2, None)
 }

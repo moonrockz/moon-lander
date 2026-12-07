@@ -71,8 +71,11 @@ fn write_safe_json(out : StringBuilder, value : Json) -> Unit {
 /// property is emitted, or `None` when there are no emitted properties.
 ///
 /// When `include_context` is true, outer-to-inner context properties appear
-/// before template-bound properties. Repeated names use last-wins values plus a
-/// `duplicateProperties` entry holding all occurrences in order.
+/// before template-bound properties. When every emitted property name is unique,
+/// the object holds those fields directly. When any name repeats, user fields
+/// are separated under `properties` (last-wins) alongside `duplicateProperties`
+/// (all occurrences in order) so user property names such as
+/// `duplicateProperties` are never overwritten.
 fn format_browser_metadata(
   record : @formatting.LogRecord,
   include_context~ : Bool,
@@ -104,26 +107,45 @@ fn format_browser_metadata(
     }
   }
   let out = StringBuilder()
-  out.write_char('{')
-  let mut first = true
-  for name, value in values {
-    if !first {
-      out.write_char(',')
-    }
-    first = false
-    out.write_string(Json::string(name).stringify())
-    out.write_char(':')
-    write_safe_json(out, value)
-  }
-  if !duplicates.is_empty() {
-    if !first {
-      out.write_char(',')
-    }
-    out.write_string("\"duplicateProperties\":")
+  if duplicates.is_empty() {
+    write_safe_json(out, Json::object(values))
+  } else {
+    out.write_string("{\"properties\":")
+    write_safe_json(out, Json::object(values))
+    out.write_string(",\"duplicateProperties\":")
     write_safe_json(out, Json::object(duplicates))
+    out.write_char('}')
   }
-  out.write_char('}')
   Some(out.to_string())
+}
+
+///|
+/// Encode both the rendered console line and optional JSON metadata into one
+/// payload string at admission time so `record_limit` and `byte_limit` account
+/// for the complete emitted bytes.
+///
+/// `format_browser_line` escapes NUL to `\x00` and compact JSON escapes NUL to
+/// `\u0000`, so a literal NUL unambiguously separates text from metadata.
+fn encode_browser_payload(
+  record : @formatting.LogRecord,
+  include_context~ : Bool,
+) -> String {
+  let line = format_browser_line(record)
+  match format_browser_metadata(record, include_context~) {
+    Some(metadata) => "\{line}\u{0000}\{metadata}"
+    None => line
+  }
+}
+
+///|
+/// Split a payload produced by `encode_browser_payload` back into the console
+/// line and optional JSON metadata string.
+fn decode_browser_payload(payload : String) -> (String, String?) {
+  match payload.find("\u{0000}") {
+    Some(index) =>
+      (payload[:index].to_owned(), Some(payload[index + 1:].to_owned()))
+    None => (payload, None)
+  }
 }
 
 ///|
@@ -266,9 +288,9 @@ fn browser_console_destination_with(
   let target : @sinks.SinkTarget = Custom(sink_name)
   @session.Destination::new(
     target,
-    format_browser_line,
-    fn(record, text) {
-      let metadata = format_browser_metadata(record, include_context~)
+    record => encode_browser_payload(record, include_context~),
+    fn(record, payload) {
+      let (text, metadata) = decode_browser_payload(payload)
       emit(level_code(record.level()), text, metadata)
       None
     },

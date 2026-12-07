@@ -88,11 +88,11 @@ test("js BrowserConsoleLogger maps levels, escapes control chars, preserves Unic
     retries: 2,
   });
 
-  // Context enrichment + duplicateProperties handling.
+  // Context enrichment + collision-free duplicateProperties separation.
   expect(messages[4].args).toHaveLength(2);
-  expect(String(messages[4].args[0])).toContain("js-error-ctx inner");
+  expect(String(messages[4].args[0])).toContain("js-error-ctx inner payload");
   expect(messages[4].args[1]).toEqual({
-    req: "inner",
+    properties: { req: "inner", duplicateProperties: "payload" },
     duplicateProperties: { req: ["outer", "inner"] },
   });
 });
@@ -178,9 +178,11 @@ test("wasm-gc BrowserConsoleLogger logs synchronously without Pump via scalar ho
   });
 
   expect(messages[4].args).toHaveLength(2);
-  expect(String(messages[4].args[0])).toContain("gc-error-ctx gc-inner");
+  expect(String(messages[4].args[0])).toContain(
+    "gc-error-ctx gc-inner gc-payload",
+  );
   expect(messages[4].args[1]).toEqual({
-    req: "gc-inner",
+    properties: { req: "gc-inner", duplicateProperties: "gc-payload" },
     duplicateProperties: { req: ["gc-outer", "gc-inner"] },
   });
 });

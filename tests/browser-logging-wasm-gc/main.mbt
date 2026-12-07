@@ -34,7 +34,9 @@ pub fn run_sync_levels() -> Int32 {
   )
   let ctx_logger = (with_ctx : &@logging.Logger)
     |> @logging.with_property("req", "gc-outer")
-  ctx_logger.error("gc-error-ctx {req}", ["gc-inner"])
+  ctx_logger.error("gc-error-ctx {req} {duplicateProperties}", [
+    "gc-inner", "gc-payload",
+  ])
   plain_logger.critical("gc-critical-plain", [])
   let now = @browser.browser_clock().epoch_millis()
   if now > 1_700_000_000_000L {

@@ -32,7 +32,9 @@ fn run_sync_levels() -> Bool {
   )
   let ctx_logger = (with_ctx : &@logging.Logger)
     |> @logging.with_property("req", "outer")
-  ctx_logger.error("js-error-ctx {req}", ["inner"])
+  ctx_logger.error("js-error-ctx {req} {duplicateProperties}", [
+    "inner", "payload",
+  ])
   plain_logger.critical("js-critical-plain", [])
   let now = @browser.browser_clock().epoch_millis()
   now > 1_700_000_000_000L

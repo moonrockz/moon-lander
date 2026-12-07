@@ -1,0 +1,275 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+/// Fail when a target leg of the eventing bridge tests runs zero tests.
+///
+/// `moon test` exits with 0 when a package has no test entry for a target, and
+/// the workspace run skips a package that does not support a target. This
+/// check runs every eventing package and the cross-package acceptance suite on
+/// each requested target and requires a non-zero test count on every leg.
+///
+/// Usage: `mise run check:eventing [-- <target>...]`, or
+/// `moonx scripts/toolchain.mbtx scripts/check-eventing.mbtx [<target>...]`.
+/// With no target, checks `wasm`, `wasm-gc`, `js`, and `native`.
+
+///|
+#derive(Eq, Debug)
+priv enum Target {
+  Wasm
+  WasmGc
+  Js
+  Native
+}
+
+///|
+fn Target::as_string(self : Target) -> String {
+  match self {
+    Wasm => "wasm"
+    WasmGc => "wasm-gc"
+    Js => "js"
+    Native => "native"
+  }
+}
+
+///|
+suberror CliError {
+  UnknownFlag(flag~ : String)
+  UnknownTarget(input~ : String)
+}
+
+///|
+fn CliError::message(self : CliError) -> String {
+  match self {
+    UnknownFlag(flag~) =>
+      "Unknown flag: \{flag}. Usage: check-eventing.mbtx [wasm|wasm-gc|js|native]..."
+    UnknownTarget(input~) =>
+      "Unknown target: \{input}. Use wasm, wasm-gc, js, or native."
+  }
+}
+
+///|
+fn Target::parse(input : String) -> Target raise CliError {
+  match input {
+    "wasm" => Wasm
+    "wasm-gc" => WasmGc
+    "js" => Js
+    "native" => Native
+    _ => raise UnknownTarget(input~)
+  }
+}
+
+///|
+let all_targets : Array[Target] = [Wasm, WasmGc, Js, Native]
+
+///|
+let eventing_paths : Array[String] = [
+  "pkgs/eventing", "pkgs/eventing/mediator", "pkgs/eventing/actors", "pkgs/eventing/hosting",
+  "tests/eventing-acceptance",
+]
+
+///|
+/// Parse command-line arguments after the script name into deduplicated targets.
+/// Rejects unknown flags and unknown target names.
+fn parse_targets(args : ArrayView[String]) -> Array[Target] raise CliError {
+  let parsed : Array[Target] = []
+  let mut after_double_dash = false
+  for arg in args {
+    if !after_double_dash && arg == "--" {
+      after_double_dash = true
+      continue
+    }
+    if !after_double_dash && arg.has_prefix("-") {
+      raise UnknownFlag(flag=arg)
+    }
+    let target = Target::parse(arg)
+    if !parsed.contains(target) {
+      parsed.push(target)
+    }
+  }
+  if parsed.is_empty() {
+    all_targets
+  } else {
+    parsed
+  }
+}
+
+///|
+/// Build the `(path, target)` legs in target-major, path order.
+fn legs(targets : Array[Target]) -> Array[(String, Target)] {
+  let result = []
+  for target in targets {
+    for path in eventing_paths {
+      result.push((path, target))
+    }
+  }
+  result
+}
+
+///|
+/// Parse the count from the last `Total tests: N, ...` line of `moon test`
+/// output, or `None` when absent.
+fn test_count(output : String) -> Int32? {
+  let mut count = None
+  for line in output.split("\n") {
+    let line = line.trim(chars=" \t\r")
+    guard line.strip_prefix("Total tests: ") is Some(rest) else { continue }
+    guard rest.split(",").next() is Some(number) else { continue }
+    count = Some(@string.parse_int(number) catch { _ => continue })
+  }
+  count
+}
+
+///|
+async fn main {
+  let targets = parse_targets(@env.args()[1:]) catch {
+    err => {
+      println("❌ \{err.message()}")
+      @env.exit(1)
+    }
+  }
+  for leg in legs(targets) {
+    let (path, target) = leg
+    let target_name = target.as_string()
+    let (code, out, err) = @process.collect_output("moon", [
+      "test", "--deny-warn", "--target", target_name, path,
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 else {
+      println(output)
+      println("❌ The eventing tests failed: \{path} on \{target_name}")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    match test_count(output) {
+      Some(count) if count > 0 =>
+        println("✅ \{path} on \{target_name}: \{count} tests")
+      Some(_) | None => {
+        println(output)
+        println("❌ \{path} on \{target_name} ran zero tests")
+        @env.exit(1)
+      }
+    }
+  }
+}
+
+///|
+test "parse_targets accepts defaults, valid targets, and rejects unknown args" {
+  assert_eq(parse_targets([][:]), all_targets)
+  assert_eq(parse_targets(["wasm-gc", "native", "wasm-gc"][:]), [WasmGc, Native])
+  assert_eq(parse_targets(["--", "js"][:]), [Js])
+  let bad_flag : Result[Array[Target], CliError] = Ok(
+    parse_targets(["--bogus"][:]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(bad_flag is Err(UnknownFlag(flag="--bogus")))
+  let bad_target : Result[Array[Target], CliError] = Ok(
+    parse_targets(["wasm-gcc"][:]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(bad_target is Err(UnknownTarget(input="wasm-gcc")))
+}
+
+///|
+test "legs include all five eventing paths on every requested target" {
+  let all = legs(all_targets)
+  assert_eq(all.length(), 20)
+  for target in all_targets {
+    for path in eventing_paths {
+      assert_true(all.contains((path, target)))
+    }
+  }
+  assert_eq(legs([WasmGc]), [
+    ("pkgs/eventing", WasmGc),
+    ("pkgs/eventing/mediator", WasmGc),
+    ("pkgs/eventing/actors", WasmGc),
+    ("pkgs/eventing/hosting", WasmGc),
+    ("tests/eventing-acceptance", WasmGc),
+  ])
+}
+
+///|
+test "test_count parses positive, zero, and missing test summaries" {
+  assert_eq(test_count("Total tests: 13, passed: 13, failed: 0.\n"), Some(13))
+  assert_eq(
+    test_count("Warning: no test entry found.\nTotal tests: 0, passed: 0.\n"),
+    Some(0),
+  )
+  assert_eq(test_count("Finished. moon: no work to do\n"), None)
+}
+
+///|
+async test "a leg that runs zero tests fails the eventing check" {
+  let script = @fs.realpath("check-eventing.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-eventing")
+  defer @fs.rmdir(dir, recursive=true)
+  @fs.write_file(
+    "\{dir}/moon.mod",
+    "name = \"fixture/root\"\nprivate = true\nversion = \"0.0.1\"\n",
+  )
+  for
+    path in [
+      "pkgs", "pkgs/eventing", "pkgs/eventing/mediator", "pkgs/eventing/actors",
+      "pkgs/eventing/hosting", "tests", "tests/eventing-acceptance",
+    ] {
+    @fs.mkdir("\{dir}/\{path}")
+  }
+  let one_test = "///|\ntest \"one\" {\n  assert_eq(1, 1)\n}\n"
+  for
+    path in [
+      "pkgs/eventing", "pkgs/eventing/mediator", "pkgs/eventing/actors", "pkgs/eventing/hosting",
+    ] {
+    @fs.write_file("\{dir}/\{path}/moon.pkg", "")
+    @fs.write_file("\{dir}/\{path}/ok_test.mbt", one_test)
+  }
+  // Leave acceptance suite with code and zero tests.
+  @fs.write_file("\{dir}/tests/eventing-acceptance/moon.pkg", "")
+  @fs.write_file(
+    "\{dir}/tests/eventing-acceptance/acceptance.mbt",
+    "///|\npub fn answer() -> Int {\n  42\n}\n",
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "wasm-gc"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_true(code != 0, msg=output)
+  assert_true(
+    output.contains("tests/eventing-acceptance on wasm-gc ran zero tests"),
+    msg=output,
+  )
+  // Adding one test makes the target leg pass.
+  @fs.write_file(
+    "\{dir}/tests/eventing-acceptance/acceptance_test.mbt",
+    one_test,
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "wasm-gc"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_eq(code, 0, msg=output)
+  assert_true(
+    output.contains("tests/eventing-acceptance on wasm-gc: 1 tests"),
+    msg=output,
+  )
+  // Unknown flag fails cleanly.
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "--unknown"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_true(code != 0, msg=output)
+  assert_true(output.contains("Unknown flag: --unknown"), msg=output)
+}

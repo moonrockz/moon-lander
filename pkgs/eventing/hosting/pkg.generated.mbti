@@ -1,0 +1,142 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-eventing/hosting"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/eventing",
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-eventing",
+  "moonrockz/moon-lander-hosting",
+  "moonrockz/moon-lander-logging",
+}
+
+// Values
+pub fn[S, E] projection_service(@moon-lander-hosting.HostBuilder[S], EventingScope, &@moon-lander-hosting.IntoServiceName, async (@moon-lander-hosting.Context[S]) -> @eventing.CatchUpRunner[E], options? : ProjectionServiceOptions, logger? : &@moon-lander-logging.Logger, observer? : @moon-lander-eventing.EventingObserver, started? : (RunningProjection) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
+pub fn[S, E, C, ES : @eventing.EventStore, CS : @eventing.CheckpointStore] reactor_service(@moon-lander-hosting.HostBuilder[S], EventingScope, &@moon-lander-hosting.IntoServiceName, projection_name~ : @eventing.ProjectionName, store~ : ES, checkpoints~ : CS, codec~ : @eventing.EventCodec[E], reactor~ : @eventing.Reactor[E, C], dispatch~ : async (@moon-lander-hosting.Context[S], C, @eventing.EventMetadata) -> Unit raise @eventing.EventStoreError, batch_size? : @eventing.BatchSize, upcaster? : @eventing.Upcaster, stream_type? : @eventing.StreamType, options? : ProjectionServiceOptions, logger? : &@moon-lander-logging.Logger, observer? : @moon-lander-eventing.EventingObserver, started? : (RunningProjection) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
+pub fn runtime_clock() -> @eventing.Clock
+
+pub async fn[X] with_eventing(async (EventingScope) -> X) -> X
+
+// Errors
+pub(all) suberror ProjectionServiceError {
+  BuildFailed(service~ : @moon-lander-hosting.ServiceName, cause~ : Error)
+  StartupFailed(service~ : @moon-lander-hosting.ServiceName, projection~ : @eventing.ProjectionName, error~ : @eventing.EventStoreError)
+  WorkerFailed(service~ : @moon-lander-hosting.ServiceName, projection~ : @eventing.ProjectionName, error~ : @eventing.EventStoreError)
+}
+pub fn ProjectionServiceError::message(Self) -> String
+pub fn ProjectionServiceError::output(Self, &Logger) -> Unit
+pub fn ProjectionServiceError::to_string(Self) -> String
+pub impl Show for ProjectionServiceError
+
+// Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum CatchUpMode {
+  SingleBatch
+  DrainAll
+}
+pub fn CatchUpMode::equal(Self, Self) -> Bool
+pub fn CatchUpMode::hash(Self) -> Int32
+pub fn CatchUpMode::hash_combine(Self, Hasher) -> Unit
+pub fn CatchUpMode::not_equal(Self, Self) -> Bool
+pub fn CatchUpMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum CodecFailurePolicy {
+  StopImmediately
+  FollowFailurePolicy
+}
+pub fn CodecFailurePolicy::equal(Self, Self) -> Bool
+pub fn CodecFailurePolicy::hash(Self) -> Int32
+pub fn CodecFailurePolicy::hash_combine(Self, Hasher) -> Unit
+pub fn CodecFailurePolicy::not_equal(Self, Self) -> Bool
+pub fn CodecFailurePolicy::to_repr(Self) -> @debug.Repr
+
+pub struct EventingScope {
+  // private fields
+}
+pub async fn[E] EventingScope::start_projection(Self, @moon-lander-hosting.ServiceName, @eventing.CatchUpRunner[E], options? : ProjectionServiceOptions, logger? : &@moon-lander-logging.Logger, observer? : @moon-lander-eventing.EventingObserver, on_stop_host? : () -> Unit) -> RunningProjection
+
+#derive(Eq, @debug.Debug)
+pub struct ProjectionServiceOptions {
+  // private fields
+}
+pub fn ProjectionServiceOptions::catch_up_mode(Self) -> CatchUpMode
+pub fn ProjectionServiceOptions::codec_failure_policy(Self) -> CodecFailurePolicy
+pub fn ProjectionServiceOptions::default() -> Self
+pub fn ProjectionServiceOptions::equal(Self, Self) -> Bool
+pub fn ProjectionServiceOptions::failure_policy(Self) -> @moon-lander-eventing.FailurePolicy
+pub fn ProjectionServiceOptions::not_equal(Self, Self) -> Bool
+pub fn ProjectionServiceOptions::poll_interval(Self) -> @moon-lander-core.TimeLimit
+pub fn ProjectionServiceOptions::startup_mode(Self) -> StartupMode
+pub fn ProjectionServiceOptions::terminal_failure_mode(Self) -> TerminalFailureMode
+pub fn ProjectionServiceOptions::to_repr(Self) -> @debug.Repr
+pub fn ProjectionServiceOptions::with_catch_up_mode(Self, CatchUpMode) -> Self
+pub fn ProjectionServiceOptions::with_codec_failure_policy(Self, CodecFailurePolicy) -> Self
+pub fn ProjectionServiceOptions::with_failure_policy(Self, @moon-lander-eventing.FailurePolicy) -> Self
+pub fn ProjectionServiceOptions::with_poll_interval(Self, @moon-lander-core.TimeLimit) -> Self
+pub fn ProjectionServiceOptions::with_startup_mode(Self, StartupMode) -> Self
+pub fn ProjectionServiceOptions::with_terminal_failure_mode(Self, TerminalFailureMode) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectionServiceState {
+  Running
+  BackingOff(attempt~ : @moon-lander-eventing.AttemptCount)
+  Stopped(reason~ : @moon-lander-eventing.ProjectionStopReason)
+}
+pub fn ProjectionServiceState::equal(Self, Self) -> Bool
+pub fn ProjectionServiceState::not_equal(Self, Self) -> Bool
+pub fn ProjectionServiceState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct ProjectionServiceStatus {
+  // private fields
+}
+pub fn ProjectionServiceStatus::consecutive_failures(Self) -> @moon-lander-eventing.AttemptCount?
+pub fn ProjectionServiceStatus::equal(Self, Self) -> Bool
+pub fn ProjectionServiceStatus::last_batch_events(Self) -> @moon-lander-eventing.EventCount
+pub fn ProjectionServiceStatus::last_error(Self) -> @moon-lander-eventing.EventStoreErrorKind?
+pub fn ProjectionServiceStatus::last_position(Self) -> @eventing.GlobalPosition?
+pub fn ProjectionServiceStatus::not_equal(Self, Self) -> Bool
+pub fn ProjectionServiceStatus::projection_name(Self) -> @eventing.ProjectionName
+pub fn ProjectionServiceStatus::service_name(Self) -> @moon-lander-hosting.ServiceName
+pub fn ProjectionServiceStatus::state(Self) -> ProjectionServiceState
+pub fn ProjectionServiceStatus::to_repr(Self) -> @debug.Repr
+pub fn ProjectionServiceStatus::total_events_processed(Self) -> @moon-lander-eventing.EventCount
+
+pub struct RunningProjection {
+  // private fields
+}
+pub fn RunningProjection::projection_name(Self) -> @eventing.ProjectionName
+pub fn RunningProjection::service_name(Self) -> @moon-lander-hosting.ServiceName
+pub fn RunningProjection::status(Self) -> ProjectionServiceStatus
+pub async fn RunningProjection::stop(Self) -> Unit
+pub fn RunningProjection::terminal_error(Self) -> @eventing.EventStoreError?
+pub fn RunningProjection::wake(Self) -> Unit
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum StartupMode {
+  Background
+  CatchUpBeforeReady
+}
+pub fn StartupMode::equal(Self, Self) -> Bool
+pub fn StartupMode::hash(Self) -> Int32
+pub fn StartupMode::hash_combine(Self, Hasher) -> Unit
+pub fn StartupMode::not_equal(Self, Self) -> Bool
+pub fn StartupMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum TerminalFailureMode {
+  StopHost
+  StopServiceOnly
+}
+pub fn TerminalFailureMode::equal(Self, Self) -> Bool
+pub fn TerminalFailureMode::hash(Self) -> Int32
+pub fn TerminalFailureMode::hash_combine(Self, Hasher) -> Unit
+pub fn TerminalFailureMode::not_equal(Self, Self) -> Bool
+pub fn TerminalFailureMode::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

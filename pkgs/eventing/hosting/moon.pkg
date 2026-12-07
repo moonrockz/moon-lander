@@ -1,0 +1,50 @@
+// The hosting eventing bridge builds on all four targets (`wasm`, `wasm-gc`,
+// `js`, and `native`) using `moonrockz/moon-lander-runtime`,
+// `moonrockz/moon-lander-hosting`, and `moonrockz/eventing`.
+
+import {
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-hosting" @lander_hosting,
+  "moonrockz/eventing",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/int",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonrockz/moon-lander-eventing/hosting" @eventing_hosting,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-hosting" @lander_hosting,
+  "moonrockz/eventing",
+  "moonrockz/eventing/memory" @eventing_mem,
+  "moonbitlang/core/json",
+} for "test"
+
+// Async unit tests run on the core async event loop on wasm, js, and native,
+// and on the runtime virtual-time driver on wasm-gc.
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonbitlang/core/async" @aio,
+} for "test"
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime/driver",
+} for "test"
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+options(
+  targets: {
+    "hosting_test.mbt": [ "wasm", "js", "native" ],
+    "hosting_gc_test.mbt": [ "wasm-gc" ],
+  },
+)

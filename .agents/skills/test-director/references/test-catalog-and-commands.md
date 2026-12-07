@@ -62,6 +62,7 @@ above zero. No other area has such a task.
 | `check:runtime` | `pkgs/runtime/kernel`, `tests/runtime-conformance`. It also compiles `tests/runtime-probe` with warnings denied on each target, checks that the wasm-gc build of `pkgs/runtime` holds no core async package, and runs the programs of `tests/runtime-drivers` on wasm-gc | All four |
 | `check:mediator` | `pkgs/mediator`, `pkgs/mediator/async`, `tests/mediator-acceptance`, `tests/mediator-async-acceptance`, `tests/mediator-composition-acceptance` | All four; the async-test suite on wasm, js and native |
 | `check:actors` | `pkgs/actors`, `pkgs/actors/runtime`, `tests/actors-acceptance` | All four; the runtime package tests on wasm, js and native |
+| `check:eventing` | `pkgs/eventing`, `pkgs/eventing/mediator`, `pkgs/eventing/actors`, `pkgs/eventing/hosting`, `tests/eventing-acceptance` | All four |
 | `check:logging` | `pkgs/logging`, `pkgs/logging/formatting`, `pkgs/logging/rolling`, `pkgs/logging-hosting-async`, `tests/logging-acceptance` | All four |
 | `check:sigstore` | `pkgs/sigstore` and its internal packages | All four |
 
@@ -75,6 +76,7 @@ above zero. No other area has such a task.
 | `tests/binding-acceptance` | Typed configuration binding | All four |
 | `tests/config-acceptance` | Merge, helpers and a complete pure load across the file formats | All four |
 | `tests/config-conventions-acceptance` | The Morphir preset: discovery, precedence, members and merge rules | js, native |
+| `tests/eventing-acceptance` | Cross-package mediator, actors, and hosting eventing scenarios (`@hosting.run` on wasm/js/native; `run_virtual` on wasm-gc) | All four |
 | `tests/hosting-argparse-acceptance` | The argument-first driver, discovery flags and usage reports | js, native |
 | `tests/hosting-config-acceptance` | Hosting with configuration | js, native |
 | `tests/hosting-morphir-acceptance` | Hosting with the Morphir conventions | All four |

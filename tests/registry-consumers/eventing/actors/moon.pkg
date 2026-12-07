@@ -1,0 +1,25 @@
+import {
+  "moonrockz/eventing",
+  "moonrockz/eventing/memory" @eventing_mem,
+  "moonrockz/moon-lander-actors/runtime" @actors_rt,
+  "moonrockz/moon-lander-eventing/actors" @eventing_actors,
+  "moonbitlang/core/json",
+}
+
+// The wasm-gc entry runs the DeciderActor scenario under the virtual-time driver.
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+options(
+  targets: {
+    "main.core.mbt": [ "wasm", "js", "native" ],
+    "main.gc.mbt": [ "wasm-gc" ],
+  },
+)
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+pkgtype(kind: "executable")

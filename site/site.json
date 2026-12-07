@@ -17,6 +17,7 @@
     "hosting",
     "hubs",
     "plugins",
+    "eventing",
     "notebooks",
     "openrpc",
     "signalr"
@@ -31,13 +32,15 @@
     "pkgs/hosting",
     "pkgs/hubs",
     "pkgs/plugins",
+    "pkgs/eventing",
     "pkgs/notebooks",
     "pkgs/openrpc",
     "pkgs/signalr"
   ],
   "chapters": {
     "hosting": ["console", "moonrun", "argparse", "logging"],
-    "plugins": ["hosting", "wasm", "guest", "abi", "process", "worker"]
+    "plugins": ["hosting", "wasm", "guest", "abi", "process", "worker"],
+    "eventing": ["mediator", "actors", "hosting"]
   },
   "nav": [
     {

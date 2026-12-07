@@ -162,8 +162,8 @@ possible.
   list and run it with each harness, as `tests/runtime-conformance` and
   `tests/plugins-conformance` do.
 - **Zero tests is a failure:** a target leg that runs no test does not count as a
-  pass. `check:runtime`, `check:mediator`, `check:actors`, `check:logging` and
-  `check:sigstore` check this for their areas.
+  pass. `check:runtime`, `check:mediator`, `check:actors`, `check:eventing`,
+  `check:logging` and `check:sigstore` check this for their areas.
 - **A flaky test is a bug.** Make a bead for it and correct the test or the code. Do
   not only run the job again.
 - **Modes and commands:** follow

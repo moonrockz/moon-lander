@@ -1,11 +1,11 @@
 name = "moonrockz/moon-lander-plugins"
 
-version = "0.19.0"
+version = "0.20.0"
 
 import {
-  "moonrockz/moon-lander-core@0.19.0",
-  "moonrockz/moon-lander-logging@0.19.0",
-  "moonrockz/moon-lander-hosting@0.19.0",
+  "moonrockz/moon-lander-core@0.20.0",
+  "moonrockz/moon-lander-logging@0.20.0",
+  "moonrockz/moon-lander-hosting@0.20.0",
   "moonrockz/extism@0.3.1",
 }
 

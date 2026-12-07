@@ -33,8 +33,8 @@ The umbrella module `moonrockz/moon-lander` has the host, configuration and logg
 with good defaults. Most programs start with it:
 
 ```shell
-moon add moonrockz/moon-lander@0.19.0
-moon add moonrockz/moon-lander-config@0.19.0
+moon add moonrockz/moon-lander@0.20.0
+moon add moonrockz/moon-lander-config@0.20.0
 ```
 
 Add `moonrockz/moon-lander-config` too when your code reads configuration values, as
@@ -46,15 +46,16 @@ Add the optional modules when you need them:
 | Module | Add it for |
 | --- | --- |
 | `moonrockz/moon-lander-actors` | Typed actors with timers and schedules |
+| `moonrockz/moon-lander-eventing` | Event sourcing and decider bridges for mediator, actors and hosting |
 | `moonrockz/moon-lander-hubs` | SignalR hubs in a host |
 | `moonrockz/signalr` | A SignalR client or server without a host |
 | `moonrockz/moon-lander-plugins` | Services from plugins in MoonBit, Wasm, C, Zig or worker processes |
-| `moonrockz/moon-lander-logging-hosting-async` | Console and rolling-file log sinks |
+| `moonrockz/moon-lander-logging-hosting-async` | Console, browser and rolling-file log sinks |
 
 For example:
 
 ```shell
-moon add moonrockz/moon-lander-plugins@0.19.0
+moon add moonrockz/moon-lander-plugins@0.20.0
 ```
 
 ## Import the packages

@@ -207,7 +207,7 @@ script. Also update the assessed versions above.
 
 ## Layout and current scope
 
-- `moon.mod` holds the shared version, currently `0.19.0`.
+- `moon.mod` holds the shared version, currently `0.20.0`.
 - `moon.work` lists the workspace members.
 - `pkgs/core/` contains [`moonrockz/moon-lander-core`](pkgs/core/README.mbt.md),
   imported as `@lander_core`: the shared domain types `AppName` and `TimeLimit`.
@@ -307,11 +307,10 @@ script. Also update the assessed versions above.
   MoonBit modules, and `plugin_service` for a host. The
   [plugin guides](docs/guides/plugins/index.md) write a plugin and run it in each kind.
 - `pkgs/eventing/` contains [`moonrockz/moon-lander-eventing`](pkgs/eventing/README.mbt.md),
-  the optional framework module that bridges `moonrockz/eventing` into Moon-Lander:
-  typed store-error classification, safe epoch-millisecond clock adaptation,
-  immutable retry backoff and failure policies, secret-safe logging enrichment, and
-  composable telemetry observers across all four targets (`wasm`, `wasm-gc`, `js`,
-  and `native`).
+  the optional framework module that bridges `moonrockz/eventing` into Moon-Lander across
+  all four targets (`wasm`, `wasm-gc`, `js`, and `native`): root bridge domain types,
+  policies and observers, plus isolated `mediator`, `actors`, and `hosting` bridge
+  subpackages. See [the eventing guide](docs/guides/eventing/index.md).
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.1`. It owns the Moon-Lander landing page and content adapters.
@@ -332,6 +331,13 @@ and the published library stays UI-free. CI has read-only permissions. `.github/
 publishes releases.
 
 ## Releases
+
+The `0.20.0` release publishes `moonrockz/moon-lander-eventing` for the first time,
+bridging `moonrockz/eventing@0.1.0` deciders, projections and reactors into Moon-Lander's
+mediator, actors and hosting layers on all four targets, and adds four-target bounded
+async logging sessions and opt-in browser console logging (`js` and `wasm-gc`). See
+[the eventing guide](docs/guides/eventing/index.md) and
+[the browser logging guide](pkgs/logging-hosting-async/browser/README.mbt.md).
 
 The `0.19.0` release publishes `moonrockz/moon-lander-runtime` for the first time. It
 gives one async contract on four targets: `moonbitlang/core/async` on native, js and wasm,
@@ -416,7 +422,7 @@ listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` a
 `moonrockz/signalr` are in the publication allowlist of seventeen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
-for example `moon add moonrockz/moon-lander@0.19.0`. The workspace root, docs site, `tests`
+for example `moon add moonrockz/moon-lander@0.20.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
 

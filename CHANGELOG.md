@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.20.0 - 2026-12-07
+
+All seventeen libraries share this minor version. This release publishes the new optional
+module `moonrockz/moon-lander-eventing` for the first time, bridging
+`moonrockz/eventing@0.1.0` deciders, projections and reactors into Moon-Lander's mediator,
+actors and hosting layers on all four targets (`wasm`, `wasm-gc`, `js` and `native`). It
+also adds a four-target bounded async logging session and opt-in browser console logging
+on `js` and `wasm-gc`. The API changes only add to 0.19.0.
+
+### Added
+
+- `moonrockz/moon-lander-eventing`: the optional thirteenth framework module and
+  seventeenth published library, pinned to `moonrockz/eventing@0.1.0`. The root package
+  provides typed store-error classification (`EventStoreErrorKind`, `FailureDisposition`),
+  safe epoch-millisecond clock adaptation (`clock_from_epoch_millis`), immutable
+  `AttemptCount`, `BackoffPolicy`, `FailureLimit` / `FailurePolicy`, `EventCount`,
+  `PublishFailurePosition`, secret-safe logging enrichment and composable
+  `EventingObserver` hooks on all four targets (#188).
+- `moonrockz/moon-lander-eventing/mediator`: `StreamCommand`, async `decider_sender`,
+  post-commit `EventPublisher` (per-event and batch, sequential and concurrent, with
+  `PublishFailurePolicy`), pure sync `decider_step_sender` and `publish_events_sync`,
+  `reject_on_domain_rejection` middleware and `reactor_topic_handler` with
+  `CorrelationId` and `CausationId` propagation (#189).
+- `moonrockz/moon-lander-eventing/actors`: hydrated single-writer `DeciderActor` with
+  optimistic concurrency re-hydration and pure `decider_receive`, supervised timer-driven
+  `ProjectionActor` with wake, backoff, failure and codec policies, and
+  `reactor_projection_handler` (#190).
+- `moonrockz/moon-lander-eventing/hosting`: `EventingScope` (`with_eventing`) on
+  `moonrockz/moon-lander-runtime`, `runtime_clock`, `projection_service` and
+  `reactor_service` with coalesced wake and graceful batch drain, plus the
+  [eventing guide](docs/guides/eventing/index.md) and four-target acceptance suite (#191).
+- `moonrockz/moon-lander-logging-hosting-async/session`: four-target bounded async
+  logging session backed by `moonrockz/moon-lander-runtime`, re-exported by
+  `moonrockz/moon-lander-logging-hosting-async/runtime` (#186).
+- `moonrockz/moon-lander-logging-hosting-async/browser`: opt-in `js` and `wasm-gc`
+  browser console logging with TypeScript host adapters, `CustomSinkName`, and
+  `SinkTarget::Custom` (#186).
+
+### Fixed
+
+- `moonrockz/moon-lander-runtime`: allow 1 ms of rounding when checking a sleep on a real
+  host clock (#183).
+
 ## 0.19.0 - 2026-12-06
 
 All sixteen libraries share this minor version. This release publishes the new module

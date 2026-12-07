@@ -1,6 +1,6 @@
 name = "moonrockz/openrpc"
 
-version = "0.19.0"
+version = "0.20.0"
 
 description = "Portable OpenRPC documents with exact JSON and source-preserving syntax"
 

@@ -9,6 +9,27 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.20.0
+
+**Eventing bridges on four targets.** The new optional module
+`moonrockz/moon-lander-eventing` connects `moonrockz/eventing@0.1.0` deciders,
+projections and reactors to Moon-Lander's mediator, actors and hosting layers across
+`wasm`, `wasm-gc`, `js` and `native`.
+
+| Package | Use |
+| --- | --- |
+| `moonrockz/moon-lander-eventing` | Store-error classification, safe clock, backoff and failure policies, secret-safe logging and observers |
+| `moonrockz/moon-lander-eventing/mediator` | `decider_sender`, post-commit `EventPublisher`, `decider_step_sender` and `reactor_topic_handler` |
+| `moonrockz/moon-lander-eventing/actors` | Hydrated single-writer `DeciderActor` and supervised timer-driven `ProjectionActor` |
+| `moonrockz/moon-lander-eventing/hosting` | `with_eventing`, `projection_service` and `reactor_service` with coalesced wake and graceful drain |
+
+Start with the [eventing guide](guides/eventing/index.md).
+
+**Four-target logging sessions and browser console logging.**
+`moonrockz/moon-lander-logging-hosting-async` adds the four-target `session` package
+backed by `moonrockz/moon-lander-runtime` and the opt-in `browser` console sink package
+for `js` and `wasm-gc`.
+
 ## 0.19.0
 
 **One async runtime on four targets.** The new module `moonrockz/moon-lander-runtime`

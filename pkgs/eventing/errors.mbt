@@ -148,8 +148,9 @@ fn codec_error_kind_name(error : @eventing.CodecError) -> String {
 }
 
 ///|
-/// Format `error` as a human-readable message without leaking raw event
-/// payloads.
+/// Format `error` as a human-readable message using only typed identifiers and
+/// error classifications. Unrestricted error `reason` strings are omitted so
+/// raw event payloads or secrets never leak into formatted messages.
 pub fn format_store_error(error : @eventing.EventStoreError) -> String {
   match error {
     ConcurrencyConflict(stream_id~, expected~, actual~) =>
@@ -162,15 +163,14 @@ pub fn format_store_error(error : @eventing.EventStoreError) -> String {
           "Codec error: unknown event type '\{event_type.as_string()}'"
         PayloadMismatch(event_type~, expected~, actual~) =>
           "Codec error for event type '\{event_type.as_string()}': expected \{format_payload_kind(expected)} payload, got \{format_payload_kind(actual)}"
-        MalformedPayload(event_type~, reason~) =>
-          "Codec error for event type '\{event_type.as_string()}': malformed payload (\{reason})"
-        EncodeFailed(reason~) => "Codec error: encode failed (\{reason})"
-        UpcastFailed(event_type~, reason~) =>
-          "Codec error for event type '\{event_type.as_string()}': upcast failed (\{reason})"
+        MalformedPayload(event_type~, ..) =>
+          "Codec error for event type '\{event_type.as_string()}': malformed payload"
+        EncodeFailed(..) => "Codec error: encode failed"
+        UpcastFailed(event_type~, ..) =>
+          "Codec error for event type '\{event_type.as_string()}': upcast failed"
       }
-    InvalidStream(stream_id~, reason~) =>
-      "Invalid stream '\{stream_id.as_string()}': \{reason}"
-    StorageError(reason~) => "Event store storage error: \{reason}"
+    InvalidStream(stream_id~, ..) => "Invalid stream '\{stream_id.as_string()}'"
+    StorageError(..) => "Event store storage error"
   }
 }
 

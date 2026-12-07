@@ -1,4 +1,151 @@
 ///|
+/// Error raised when parsing an `EventCount`.
+#derive(Eq, @debug.Debug)
+pub suberror EventCountError {
+  /// The supplied event count is negative.
+  Negative(value~ : Int32)
+}
+
+///|
+pub extend EventCountError with Eq::{equal, not_equal}
+
+///|
+pub extend EventCountError with @debug.Debug::{to_repr}
+
+///|
+/// Return a human-readable description of `self`.
+pub fn EventCountError::message(self : EventCountError) -> String {
+  let Negative(value~) = self
+  "Invalid event count \{value}: event count must not be negative"
+}
+
+///|
+/// Non-negative count of events (`>= 0`) for telemetry events.
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EventCount {
+  priv value : Int32
+}
+
+///|
+pub extend EventCount with Eq::{equal, not_equal}
+
+///|
+pub extend EventCount with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+
+///|
+pub extend EventCount with Hash::{hash, hash_combine}
+
+///|
+pub extend EventCount with @debug.Debug::{to_repr}
+
+///|
+/// Return an event count of zero (`0`).
+pub fn EventCount::zero() -> EventCount {
+  { value: 0, }
+}
+
+///|
+/// Parse a non-negative integer (`>= 0`) into an `EventCount`.
+pub fn EventCount::parse(value : Int32) -> EventCount raise EventCountError {
+  guard value >= 0 else { raise Negative(value~) }
+  { value, }
+}
+
+///|
+/// Return the underlying non-negative event count.
+pub fn EventCount::to_int(self : EventCount) -> Int32 {
+  self.value
+}
+
+///|
+pub impl Show for EventCount with fn output(self, logger) {
+  logger.write_string(self.value.to_string())
+}
+
+///|
+pub extend EventCount with Show::{to_string}
+
+///|
+/// Error raised when constructing a `PublishFailurePosition`.
+#derive(Eq, @debug.Debug)
+pub suberror PublishFailurePositionError {
+  /// `committed_count` is zero or negative.
+  NonPositiveCommittedCount(committed_count~ : Int32)
+  /// `failed_event_index` is negative or greater than or equal to
+  /// `committed_count`.
+  IndexOutOfBounds(committed_count~ : Int32, failed_event_index~ : Int32)
+}
+
+///|
+pub extend PublishFailurePositionError with Eq::{equal, not_equal}
+
+///|
+pub extend PublishFailurePositionError with @debug.Debug::{to_repr}
+
+///|
+/// Return a human-readable description of `self`.
+pub fn PublishFailurePositionError::message(
+  self : PublishFailurePositionError,
+) -> String {
+  match self {
+    NonPositiveCommittedCount(committed_count~) =>
+      "Invalid committed count \{committed_count}: committed_count must be at least 1"
+    IndexOutOfBounds(committed_count~, failed_event_index~) =>
+      "Invalid failed event index \{failed_event_index} for committed count \{committed_count}: index must be in 0..<\{committed_count}"
+  }
+}
+
+///|
+/// Validated position of a post-commit publish failure within a non-empty
+/// committed batch (`committed_count >= 1`, `0 <= failed_event_index < committed_count`).
+#derive(Eq, Hash, @debug.Debug)
+pub struct PublishFailurePosition {
+  priv committed_count : Int32
+  priv failed_event_index : Int32
+}
+
+///|
+pub extend PublishFailurePosition with Eq::{equal, not_equal}
+
+///|
+pub extend PublishFailurePosition with Hash::{hash, hash_combine}
+
+///|
+pub extend PublishFailurePosition with @debug.Debug::{to_repr}
+
+///|
+/// Parse and check a post-commit publish failure position against the size of
+/// the committed batch.
+pub fn PublishFailurePosition::parse(
+  committed_count~ : Int32,
+  failed_event_index~ : Int32,
+) -> PublishFailurePosition raise PublishFailurePositionError {
+  guard committed_count >= 1 else {
+    raise NonPositiveCommittedCount(committed_count~)
+  }
+  guard failed_event_index >= 0 && failed_event_index < committed_count else {
+    raise IndexOutOfBounds(committed_count~, failed_event_index~)
+  }
+  { committed_count, failed_event_index, }
+}
+
+///|
+/// Return the positive number of committed events in the batch.
+pub fn PublishFailurePosition::committed_count(
+  self : PublishFailurePosition,
+) -> Int32 {
+  self.committed_count
+}
+
+///|
+/// Return the zero-based index of the first event whose publication failed.
+pub fn PublishFailurePosition::failed_event_index(
+  self : PublishFailurePosition,
+) -> Int32 {
+  self.failed_event_index
+}
+
+///|
 /// Typed outcome kind of a decider command execution.
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum CommandOutcomeKind {
@@ -85,7 +232,7 @@ pub(all) enum EventingTelemetryEvent {
     stream_id~ : @eventing.StreamId,
     stream_type~ : @eventing.StreamType?,
     outcome~ : CommandOutcomeKind,
-    emitted_count~ : Int32,
+    emitted_count~ : EventCount,
   )
   /// A decider command failed with an event store error.
   CommandFailed(
@@ -96,13 +243,12 @@ pub(all) enum EventingTelemetryEvent {
   /// Post-commit publication failed after events were stored.
   PostCommitPublishFailed(
     stream_id~ : @eventing.StreamId,
-    committed_count~ : Int32,
-    failed_event_index~ : Int32,
+    failure~ : PublishFailurePosition,
   )
   /// A projection catch-up batch completed.
   BatchProcessed(
     projection~ : @eventing.ProjectionName,
-    events_processed~ : Int32,
+    events_processed~ : EventCount,
     last_position~ : @eventing.GlobalPosition?,
   )
   /// A projection catch-up batch failed.
@@ -188,7 +334,7 @@ pub fn EventingObserver::from_logger(
           "Eventing command executed with outcome {outcome} ({emitted_count} events)",
           [
             @json.Json::string(outcome.as_string()),
-            @json.Json::number(emitted_count.to_double()),
+            @json.Json::number(emitted_count.to_int().to_double()),
           ],
         )
       }
@@ -202,19 +348,19 @@ pub fn EventingObserver::from_logger(
           @json.Json::string(error_kind.as_string()),
         ])
       }
-      PostCommitPublishFailed(stream_id~, committed_count~, failed_event_index~) => {
+      PostCommitPublishFailed(stream_id~, failure~) => {
         let scoped = logger_with_stream(logger, stream_id)
         scoped.error(
           "Eventing post-commit publish failed at index {failed_event_index} after committing {committed_count} events",
           [
-            @json.Json::number(failed_event_index.to_double()),
-            @json.Json::number(committed_count.to_double()),
+            @json.Json::number(failure.failed_event_index().to_double()),
+            @json.Json::number(failure.committed_count().to_double()),
           ],
         )
       }
       BatchProcessed(projection~, events_processed~, last_position~) => {
         let scoped = logger_with_projection(logger, projection)
-        let level : @logging.Level = if events_processed > 0 {
+        let level : @logging.Level = if events_processed.to_int() > 0 {
           Information
         } else {
           Debug
@@ -225,7 +371,7 @@ pub fn EventingObserver::from_logger(
               level,
               "Eventing projection batch processed {events_processed} events at position {last_position}",
               [
-                @json.Json::number(events_processed.to_double()),
+                @json.Json::number(events_processed.to_int().to_double()),
                 @json.Json::string(position.to_int64().to_string()),
               ],
             )
@@ -233,7 +379,7 @@ pub fn EventingObserver::from_logger(
             scoped.write(
               level,
               "Eventing projection batch processed {events_processed} events",
-              [@json.Json::number(events_processed.to_double())],
+              [@json.Json::number(events_processed.to_int().to_double())],
             )
         }
       }

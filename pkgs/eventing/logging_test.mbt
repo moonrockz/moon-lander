@@ -93,6 +93,83 @@ test "metadata enrichment logs correlation and causation identifiers and omits c
 }
 
 ///|
+test "EventCount and PublishFailurePosition smart constructors enforce bounds on each side of every limit" {
+  for bad in [@int.MIN_VALUE, -1] {
+    let err = try {
+      ignore(@eventing_bridge.EventCount::parse(bad))
+      None
+    } catch {
+      e => Some(e)
+    }
+    guard err is Some(Negative(value~)) else {
+      fail("expected Negative for \{bad}")
+    }
+    assert_eq(value, bad)
+    assert_true(err.unwrap().message().contains(bad.to_string()))
+  }
+  let zero = @eventing_bridge.EventCount::zero()
+  assert_eq(zero.to_int(), 0)
+  assert_eq(zero.to_string(), "0")
+  assert_eq(@eventing_bridge.EventCount::parse(0), zero)
+  let one = @eventing_bridge.EventCount::parse(1)
+  assert_eq(one.to_int(), 1)
+  assert_true(zero < one)
+  // PublishFailurePosition rejects non-positive committed_count.
+  for bad_count in [@int.MIN_VALUE, -1, 0] {
+    let err = try {
+      ignore(
+        @eventing_bridge.PublishFailurePosition::parse(
+          committed_count=bad_count,
+          failed_event_index=0,
+        ),
+      )
+      None
+    } catch {
+      e => Some(e)
+    }
+    guard err is Some(NonPositiveCommittedCount(committed_count~)) else {
+      fail("expected NonPositiveCommittedCount for \{bad_count}")
+    }
+    assert_eq(committed_count, bad_count)
+    assert_true(err.unwrap().message().contains(bad_count.to_string()))
+  }
+  // PublishFailurePosition rejects negative or out-of-range failed_event_index.
+  for pair in [(1, -1), (1, 1), (1, 5), (3, -1), (3, 3), (3, 4)] {
+    let (count, idx) = pair
+    let err = try {
+      ignore(
+        @eventing_bridge.PublishFailurePosition::parse(
+          committed_count=count,
+          failed_event_index=idx,
+        ),
+      )
+      None
+    } catch {
+      e => Some(e)
+    }
+    guard err is Some(IndexOutOfBounds(committed_count~, failed_event_index~)) else {
+      fail("expected IndexOutOfBounds for (\{count}, \{idx})")
+    }
+    assert_eq(committed_count, count)
+    assert_eq(failed_event_index, idx)
+    assert_true(err.unwrap().message().contains(idx.to_string()))
+  }
+  // Valid boundary values: (1, 0), (3, 0), and (3, 2).
+  let single = @eventing_bridge.PublishFailurePosition::parse(
+    committed_count=1,
+    failed_event_index=0,
+  )
+  assert_eq(single.committed_count(), 1)
+  assert_eq(single.failed_event_index(), 0)
+  let last = @eventing_bridge.PublishFailurePosition::parse(
+    committed_count=3,
+    failed_event_index=2,
+  )
+  assert_eq(last.committed_count(), 3)
+  assert_eq(last.failed_event_index(), 2)
+}
+
+///|
 test "EventingObserver::from_logger logs lifecycle events with expected levels and properties" {
   let memory = @logging.MemoryLogger::new()
   let observer = @eventing_bridge.EventingObserver::from_logger(memory)
@@ -105,7 +182,7 @@ test "EventingObserver::from_logger logs lifecycle events with expected levels a
       stream_id~,
       stream_type=Some(stream_type),
       outcome=@eventing_bridge.CommandOutcomeKind::Accepted,
-      emitted_count=2,
+      emitted_count=@eventing_bridge.EventCount::parse(2),
     ),
   )
   observer.record(
@@ -113,7 +190,7 @@ test "EventingObserver::from_logger logs lifecycle events with expected levels a
       stream_id~,
       stream_type=None,
       outcome=@eventing_bridge.CommandOutcomeKind::NoOp,
-      emitted_count=0,
+      emitted_count=@eventing_bridge.EventCount::zero(),
     ),
   )
   observer.record(
@@ -121,7 +198,7 @@ test "EventingObserver::from_logger logs lifecycle events with expected levels a
       stream_id~,
       stream_type=None,
       outcome=@eventing_bridge.CommandOutcomeKind::Rejected,
-      emitted_count=0,
+      emitted_count=@eventing_bridge.EventCount::zero(),
     ),
   )
   observer.record(
@@ -141,21 +218,23 @@ test "EventingObserver::from_logger logs lifecycle events with expected levels a
   observer.record(
     @eventing_bridge.EventingTelemetryEvent::PostCommitPublishFailed(
       stream_id~,
-      committed_count=3,
-      failed_event_index=1,
+      failure=@eventing_bridge.PublishFailurePosition::parse(
+        committed_count=3,
+        failed_event_index=1,
+      ),
     ),
   )
   observer.record(
     @eventing_bridge.EventingTelemetryEvent::BatchProcessed(
       projection~,
-      events_processed=0,
+      events_processed=@eventing_bridge.EventCount::zero(),
       last_position=None,
     ),
   )
   observer.record(
     @eventing_bridge.EventingTelemetryEvent::BatchProcessed(
       projection~,
-      events_processed=4,
+      events_processed=@eventing_bridge.EventCount::parse(4),
       last_position=Some(pos),
     ),
   )

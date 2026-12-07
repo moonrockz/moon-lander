@@ -163,51 +163,42 @@ test "format_store_error formats every EventStoreError and CodecError case clear
     ),
     "Codec error for event type 'OrderPlaced': expected json payload, got binary",
   )
-  assert_eq(
-    @eventing_bridge.format_store_error(
-      @eventing.EventStoreError::CodecError(
-        @eventing.CodecError::MalformedPayload(
-          event_type~,
-          reason="missing amount",
-        ),
-      ),
+  let secret = "{\"credit_card\":\"4111-1111\"}"
+  let malformed_msg = @eventing_bridge.format_store_error(
+    @eventing.EventStoreError::CodecError(
+      @eventing.CodecError::MalformedPayload(event_type~, reason=secret),
     ),
-    "Codec error for event type 'OrderPlaced': malformed payload (missing amount)",
   )
   assert_eq(
-    @eventing_bridge.format_store_error(
-      @eventing.EventStoreError::CodecError(
-        @eventing.CodecError::EncodeFailed(reason="unsupported variant"),
-      ),
+    malformed_msg, "Codec error for event type 'OrderPlaced': malformed payload",
+  )
+  assert_false(malformed_msg.contains("4111"))
+  let encode_msg = @eventing_bridge.format_store_error(
+    @eventing.EventStoreError::CodecError(
+      @eventing.CodecError::EncodeFailed(reason=secret),
     ),
-    "Codec error: encode failed (unsupported variant)",
+  )
+  assert_eq(encode_msg, "Codec error: encode failed")
+  assert_false(encode_msg.contains("4111"))
+  let upcast_msg = @eventing_bridge.format_store_error(
+    @eventing.EventStoreError::CodecError(
+      @eventing.CodecError::UpcastFailed(event_type~, reason=secret),
+    ),
   )
   assert_eq(
-    @eventing_bridge.format_store_error(
-      @eventing.EventStoreError::CodecError(
-        @eventing.CodecError::UpcastFailed(
-          event_type~,
-          reason="v1 schema removed",
-        ),
-      ),
-    ),
-    "Codec error for event type 'OrderPlaced': upcast failed (v1 schema removed)",
+    upcast_msg, "Codec error for event type 'OrderPlaced': upcast failed",
   )
-  assert_eq(
-    @eventing_bridge.format_store_error(
-      @eventing.EventStoreError::InvalidStream(
-        stream_id~,
-        reason="stream archived",
-      ),
-    ),
-    "Invalid stream 'order-42': stream archived",
+  assert_false(upcast_msg.contains("4111"))
+  let invalid_msg = @eventing_bridge.format_store_error(
+    @eventing.EventStoreError::InvalidStream(stream_id~, reason=secret),
   )
-  assert_eq(
-    @eventing_bridge.format_store_error(
-      @eventing.EventStoreError::StorageError(reason="disk full"),
-    ),
-    "Event store storage error: disk full",
+  assert_eq(invalid_msg, "Invalid stream 'order-42'")
+  assert_false(invalid_msg.contains("4111"))
+  let storage_msg = @eventing_bridge.format_store_error(
+    @eventing.EventStoreError::StorageError(reason=secret),
   )
+  assert_eq(storage_msg, "Event store storage error")
+  assert_false(storage_msg.contains("4111"))
 }
 
 ///|

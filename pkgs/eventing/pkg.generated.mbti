@@ -49,6 +49,15 @@ pub fn BackoffPolicyError::not_equal(Self, Self) -> Bool
 pub fn BackoffPolicyError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub suberror EventCountError {
+  Negative(value~ : Int32)
+}
+pub fn EventCountError::equal(Self, Self) -> Bool
+pub fn EventCountError::message(Self) -> String
+pub fn EventCountError::not_equal(Self, Self) -> Bool
+pub fn EventCountError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
 pub suberror FailureLimitError {
   NonPositive(value~ : Int32)
 }
@@ -56,6 +65,16 @@ pub fn FailureLimitError::equal(Self, Self) -> Bool
 pub fn FailureLimitError::message(Self) -> String
 pub fn FailureLimitError::not_equal(Self, Self) -> Bool
 pub fn FailureLimitError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror PublishFailurePositionError {
+  NonPositiveCommittedCount(committed_count~ : Int32)
+  IndexOutOfBounds(committed_count~ : Int32, failed_event_index~ : Int32)
+}
+pub fn PublishFailurePositionError::equal(Self, Self) -> Bool
+pub fn PublishFailurePositionError::message(Self) -> String
+pub fn PublishFailurePositionError::not_equal(Self, Self) -> Bool
+pub fn PublishFailurePositionError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -109,6 +128,26 @@ pub fn CommandOutcomeKind::to_repr(Self) -> @debug.Repr
 pub fn CommandOutcomeKind::to_string(Self) -> String
 pub impl Show for CommandOutcomeKind
 
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EventCount {
+  // private fields
+}
+pub fn EventCount::compare(Self, Self) -> Int32
+pub fn EventCount::equal(Self, Self) -> Bool
+pub fn EventCount::hash(Self) -> Int32
+pub fn EventCount::hash_combine(Self, Hasher) -> Unit
+pub fn EventCount::not_equal(Self, Self) -> Bool
+pub fn EventCount::op_ge(Self, Self) -> Bool
+pub fn EventCount::op_gt(Self, Self) -> Bool
+pub fn EventCount::op_le(Self, Self) -> Bool
+pub fn EventCount::op_lt(Self, Self) -> Bool
+pub fn EventCount::parse(Int32) -> Self raise EventCountError
+pub fn EventCount::to_int(Self) -> Int32
+pub fn EventCount::to_repr(Self) -> @debug.Repr
+pub fn EventCount::to_string(Self) -> String
+pub fn EventCount::zero() -> Self
+pub impl Show for EventCount
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum EventStoreErrorKind {
   ConcurrencyConflict
@@ -137,10 +176,10 @@ pub fn EventingObserver::record(Self, EventingTelemetryEvent) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EventingTelemetryEvent {
-  CommandExecuted(stream_id~ : @eventing.StreamId, stream_type~ : @eventing.StreamType?, outcome~ : CommandOutcomeKind, emitted_count~ : Int32)
+  CommandExecuted(stream_id~ : @eventing.StreamId, stream_type~ : @eventing.StreamType?, outcome~ : CommandOutcomeKind, emitted_count~ : EventCount)
   CommandFailed(stream_id~ : @eventing.StreamId, stream_type~ : @eventing.StreamType?, error_kind~ : EventStoreErrorKind)
-  PostCommitPublishFailed(stream_id~ : @eventing.StreamId, committed_count~ : Int32, failed_event_index~ : Int32)
-  BatchProcessed(projection~ : @eventing.ProjectionName, events_processed~ : Int32, last_position~ : @eventing.GlobalPosition?)
+  PostCommitPublishFailed(stream_id~ : @eventing.StreamId, failure~ : PublishFailurePosition)
+  BatchProcessed(projection~ : @eventing.ProjectionName, events_processed~ : EventCount, last_position~ : @eventing.GlobalPosition?)
   BatchFailed(projection~ : @eventing.ProjectionName, error_kind~ : EventStoreErrorKind, consecutive_failures~ : AttemptCount)
   ProjectionStopped(projection~ : @eventing.ProjectionName, reason~ : ProjectionStopReason)
 }
@@ -215,6 +254,19 @@ pub fn ProjectionStopReason::not_equal(Self, Self) -> Bool
 pub fn ProjectionStopReason::to_repr(Self) -> @debug.Repr
 pub fn ProjectionStopReason::to_string(Self) -> String
 pub impl Show for ProjectionStopReason
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct PublishFailurePosition {
+  // private fields
+}
+pub fn PublishFailurePosition::committed_count(Self) -> Int32
+pub fn PublishFailurePosition::equal(Self, Self) -> Bool
+pub fn PublishFailurePosition::failed_event_index(Self) -> Int32
+pub fn PublishFailurePosition::hash(Self) -> Int32
+pub fn PublishFailurePosition::hash_combine(Self, Hasher) -> Unit
+pub fn PublishFailurePosition::not_equal(Self, Self) -> Bool
+pub fn PublishFailurePosition::parse(committed_count~ : Int32, failed_event_index~ : Int32) -> Self raise PublishFailurePositionError
+pub fn PublishFailurePosition::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

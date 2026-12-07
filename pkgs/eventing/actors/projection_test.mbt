@@ -555,14 +555,18 @@ async test "ACT-2: graceful stop cancels timers, drains in-flight batch, and rep
     assert_eq(checkpoints.load_sync(proj_name), None)
 
     let calls_before_stop = store.read_all_calls.val
+    // Queue a Wake before Stop while batch 1 is in flight; Stop must skip the
+    // queued Wake rather than starting batch 2 before replying.
+    ignore(proj.wake())
     @aio.with_task_group(group => {
       let stopping = group.spawn(() => proj.stop())
-      // Wait until Stop is admitted to the mailbox before releasing batch 1.
-      while proj.to_ref().actor_ref().queued_count() == 0 {
+      // Wait until both Wake and Stop are admitted to the mailbox before
+      // releasing batch 1.
+      while proj.to_ref().actor_ref().queued_count() < 2 {
         @aio.pause()
       }
       // Release the in-flight batch so it finishes and commits its checkpoint,
-      // stopping before batch 2 even under DrainAll.
+      // stopping before batch 2 even under DrainAll with a queued Wake.
       release_batch.put(())
       stopping.wait()
     })

@@ -505,6 +505,10 @@ pub fn[E] ProjectionActor::spawn(
     let latest = Ref(initial)
     @actors_rt.receive_loop(initial, (current, message) => {
       match message {
+        Poll | Wake if stop_requested.val => {
+          cancel_projection_timers(timers)
+          @actors_rt.Next::Continue(current)
+        }
         Wake if current.state is BackingOff(_) =>
           @actors_rt.Next::Continue(current)
         Poll | Wake => {
@@ -540,7 +544,10 @@ pub fn[E] ProjectionActor::spawn(
                   last_position=pass_position,
                 ),
               )
-              if schedule_projection_timer(
+              if stop_requested.val {
+                cancel_projection_timers(timers)
+                @actors_rt.Next::Continue(next_status)
+              } else if schedule_projection_timer(
                   timers,
                   PollTimer,
                   options.poll_interval,
@@ -606,7 +613,14 @@ pub fn[E] ProjectionActor::spawn(
                     last_error: Some(error_kind),
                   }
                   latest.val = next_status
-                  if schedule_projection_timer(timers, BackoffTimer, delay) {
+                  if stop_requested.val {
+                    cancel_projection_timers(timers)
+                    @actors_rt.Next::Continue(next_status)
+                  } else if schedule_projection_timer(
+                      timers,
+                      BackoffTimer,
+                      delay,
+                    ) {
                     @actors_rt.Next::Continue(next_status)
                   } else {
                     let cancelled = @eventing_bridge.ProjectionStopReason::Cancelled

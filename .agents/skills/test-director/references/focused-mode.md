@@ -46,7 +46,7 @@ In each status report in `Focused` mode, state:
    ```shell
    mise run check:<area>
    ```
-   For the runtime, mediator, actors, logging and sigstore, the task also fails a
+   For the runtime, mediator, actors, eventing, logging and sigstore, the task also fails a
    target leg with zero tests. For each other capability, read the test count of
    each run: zero is a failure.
 5. **Scoped validators** when they apply: `mise exec -- openspec validate --all
@@ -60,6 +60,7 @@ In each status report in `Focused` mode, state:
 | Runtime | `pkgs/runtime`, `pkgs/runtime/kernel`, `pkgs/runtime/driver` (no tests of its own: `tests/runtime-drivers` runs it) | `tests/runtime-conformance`, `tests/runtime-probe`, `tests/runtime-drivers` | `mise run check:runtime` | The mediator and actor suites that use the runtime, `mise run check` |
 | Mediator | `pkgs/mediator`, `pkgs/mediator/async` | `tests/mediator-acceptance`, `tests/mediator-async-acceptance`, `tests/mediator-composition-acceptance` | `mise run check:mediator` | `check:framework-registry`, `mise run check` |
 | Actors | `pkgs/actors`, `pkgs/actors/runtime` | `tests/actors-acceptance` | `mise run check:actors` | `check:signalr` when hubs use the change, `mise run check` |
+| Eventing | `pkgs/eventing`, `pkgs/eventing/mediator`, `pkgs/eventing/actors`, `pkgs/eventing/hosting` | `tests/eventing-acceptance` | `mise run check:eventing` | `check:framework-registry`, `mise run check` |
 | Logging | `pkgs/logging`, `pkgs/logging/formatting`, `pkgs/logging/rolling`, `pkgs/logging-hosting-async` | `tests/logging-acceptance` | `mise run check:logging` | `check:logging-sinks` (child processes), `mise run check` |
 | Configuration | `pkgs/config` and its packages | `tests/config-acceptance`, `tests/binding-acceptance`, `tests/config-conventions-acceptance`, `tests/config-conventions-laws`, `tests/config-conventions-preset`, `tests/config-profiles` | `mise run check:config`, `mise run check:formats` | `test:node-adapter`, `test:browser`, `check:formats-registry` |
 | Hosting | `pkgs/hosting`, `pkgs/hosting/argparse`, `pkgs/lander` | `tests/hosting-argparse-acceptance`, `tests/hosting-config-acceptance`, `tests/hosting-morphir-acceptance`, `tests/lander-acceptance` | `mise run check:embedded` | `check:console`, `check:moonrun-host` (real signals and children) |

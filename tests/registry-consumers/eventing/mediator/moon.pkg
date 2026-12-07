@@ -1,0 +1,10 @@
+import {
+  "moonrockz/eventing",
+  "moonrockz/moon-lander-mediator" @lander_mediator,
+  "moonrockz/moon-lander-mediator/async" @lander_mediator_async,
+  "moonrockz/moon-lander-eventing/mediator" @eventing_mediator,
+}
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+pkgtype(kind: "executable")

@@ -19,6 +19,7 @@ host that runs commands and services with clear exit codes. It has no user inter
 | See what the latest release added | [What's new](whats-new.md) |
 | Run code from Wasm, C, Zig or other programs as services | [Plugin guides](guides/plugins/index.md) |
 | Run one async contract on wasm, wasm-gc, js and native | [Runtime guide](guides/runtime/index.md) |
+| Connect event sourcing deciders, projections and reactors to Moon-Lander | [Eventing bridges](guides/eventing/index.md) |
 | Let browsers and programs call my server while they are connected | [SignalR guides](guides/signalr/index.md) |
 | Understand how a run works from start to end | [Design overview](design/overview.md) |
 
@@ -34,6 +35,7 @@ host that runs commands and services with clear exit codes. It has no user inter
 | Typed actors with timers | `moonrockz/moon-lander-actors` | [Actors](../pkgs/actors/README.mbt.md) |
 | Real-time hubs that speak the SignalR protocol | `moonrockz/moon-lander-hubs` | [Hubs](../pkgs/hubs/README.mbt.md) |
 | Services from plugins in MoonBit, Wasm, C, Zig or worker processes | `moonrockz/moon-lander-plugins` | [Plugins](../pkgs/plugins/README.mbt.md) |
+| Event sourcing bridges for mediator, actors and hosting | `moonrockz/moon-lander-eventing` | [Eventing](../pkgs/eventing/README.mbt.md) |
 
 ## The layer stack
 

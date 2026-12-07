@@ -72,6 +72,8 @@ jobs:
         run: mise run check:mediator -- ${{ matrix.target }}
       - name: Check that the actor tests run on this target
         run: mise run check:actors -- ${{ matrix.target }}
+      - name: Check that the eventing tests run on this target
+        run: mise run check:eventing -- ${{ matrix.target }}
       - name: Check that the logging tests run on this target
         run: mise run check:logging -- ${{ matrix.target }}
       - name: Check that the sigstore tests run on this target

@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-tests/eventing-acceptance"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/eventing",
+}
+
+// Values
+pub fn fulfillment_codec() -> @eventing.EventCodec[FulfillmentEvent]
+
+pub fn fulfillment_decider() -> @eventing.Decider[FulfillmentCommand, FulfillmentState, FulfillmentEvent, FulfillmentRejection]
+
+pub fn fulfillment_reactor() -> @eventing.Reactor[OrderEvent, FulfillmentCommand]
+
+pub fn order_codec() -> @eventing.EventCodec[OrderEvent]
+
+pub fn order_decider() -> @eventing.Decider[OrderCommand, OrderState, OrderEvent, OrderRejection]
+
+pub async fn scenario_mediator_actor_and_hosted_projection() -> Unit
+
+pub fn scenario_sync_mediator_pipeline() -> Unit raise
+
+pub fn sequential_ids(String) -> @eventing.IdGenerator
+
+// Errors
+
+// Types and methods
+pub(all) enum FulfillmentCommand {
+  ScheduleShipment(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FulfillmentEvent {
+  ShipmentScheduled(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FulfillmentRejection {
+  AlreadyScheduled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FulfillmentState {
+  Unscheduled
+  Scheduled(Int32)
+}
+
+pub(all) enum OrderCommand {
+  PlaceOrder(Int32)
+  ConfirmOrder
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderEvent {
+  OrderPlaced(Int32)
+  OrderConfirmed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderRejection {
+  AlreadyPlaced
+  NotYetPlaced
+  AlreadyConfirmed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderState {
+  NotPlaced
+  Placed(Int32)
+  Confirmed(Int32)
+}
+
+// Type aliases
+
+// Traits

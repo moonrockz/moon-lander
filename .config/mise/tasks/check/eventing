@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fail when a target leg of the eventing tests runs zero tests (args: targets; default: all four)"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-eventing.mbtx "$@"

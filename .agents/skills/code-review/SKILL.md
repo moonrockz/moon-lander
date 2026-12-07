@@ -99,7 +99,7 @@ states unrepresentable.
   limits.
 - Two engines or two transports that must agree, with a scenario in only one
   harness instead of the shared scenario list.
-- A new package or target of the runtime, mediator, actors, logging or sigstore
+- A new package or target of the runtime, mediator, actors, eventing, logging or sigstore
   area whose path is not in the check script of the area, so a target leg with zero
   tests can pass.
 - A test on a real host clock that requires the exact time, or a raw integer or

@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-tests/registry-consumers/eventing/mediator"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cmd
+
+type Ev
+
+type Rej
+
+// Type aliases
+
+// Traits

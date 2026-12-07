@@ -312,6 +312,11 @@ async fn main {
             "LICENSE", "runtime/LICENSE", "runtime/provenance.json", "runtime/signal/received.mbt",
             "driver/driver.mbt",
           ]
+        Eventing =>
+          [
+            "mediator/sender.mbt", "actors/decider.mbt", "hosting/projection.mbt",
+            "hosting/README.mbt.md",
+          ]
         _ => []
       }
       for file in adapter_files {
@@ -498,9 +503,15 @@ async fn main {
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
       }
       if candidate.library is Eventing {
-        // The consumer exercises root bridge types with core and logging directly.
+        // The consumers exercise root, mediator, actors, and hosting packages
+        // directly across all four targets.
+        ignore(run(["add", "moonrockz/eventing@0.1.0"]))
         ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
         ignore(run(["add", "moonrockz/moon-lander-logging@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-runtime@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-mediator@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-actors@\{version}"]))
+        ignore(run(["add", "moonrockz/moon-lander-hosting@\{version}"]))
       }
       let graph = run(["tree"])
       if candidate.library is Moonx {
@@ -824,6 +835,7 @@ fn fixture_packages(library : ReleaseLibrary) -> Array[String] {
     Signalr => ["server", "client"]
     Hubs => ["host"]
     Plugins => ["host", "wasm", "native", "worker"]
+    Eventing => ["mediator", "actors", "hosting"]
     _ => []
   }
 }
@@ -837,7 +849,10 @@ fn fixture_package_files(
 ) -> Array[String] {
   match (library, fixture_package) {
     (Plugins, "native") => ["main.mbt", "moon.pkg", "plugin.c"]
-    (Actors, "runtime") | (LoggingHostingAsync, "session") =>
+    (Actors, "runtime")
+    | (LoggingHostingAsync, "session")
+    | (Eventing, "actors")
+    | (Eventing, "hosting") =>
       ["main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt"]
     _ => ["main.mbt", "moon.pkg"]
   }
@@ -863,6 +878,8 @@ fn fixture_package_targets(
     (Plugins, "host") => ["wasm", "js", "native"]
     (Plugins, "wasm") => ["js", "native"]
     (Plugins, "native") | (Plugins, "worker") => ["native"]
+    (Eventing, "mediator") | (Eventing, "actors") | (Eventing, "hosting") =>
+      ["wasm", "wasm-gc", "js", "native"]
     _ => []
   }
 }
@@ -1325,4 +1342,23 @@ test "Moonx public consumers keep portable plans and isolated driver targets" {
     ),
     ["moonrockz/moon-lander-hosting", "moonbitlang/async"],
   )
+}
+
+///|
+test "the eventing consumers cover root, mediator, actors, and hosting on all four targets" {
+  assert_eq(fixture_packages(Eventing), ["mediator", "actors", "hosting"])
+  assert_eq(fixture_package_files(Eventing, "mediator"), [
+    "main.mbt", "moon.pkg",
+  ])
+  assert_eq(fixture_package_files(Eventing, "actors"), [
+    "main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt",
+  ])
+  assert_eq(fixture_package_files(Eventing, "hosting"), [
+    "main.mbt", "moon.pkg", "main.core.mbt", "main.gc.mbt",
+  ])
+  for pkg in ["mediator", "actors", "hosting"] {
+    assert_eq(fixture_package_targets(Eventing, pkg), [
+      "wasm", "wasm-gc", "js", "native",
+    ])
+  }
 }

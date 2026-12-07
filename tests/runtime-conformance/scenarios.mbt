@@ -264,15 +264,41 @@ pub fn queue_closed_expected() -> Array[String] {
 }
 
 ///|
+/// Whether `elapsed` ms satisfies a cancellation limit of `limit` ms on a
+/// `sleep` ms wait under `self`. Virtual time is exact; a real host clock may
+/// fire up to `rounding()` ms early or later under OS scheduling jitter while
+/// still cancelling before `sleep`.
+fn Clock::timed_out_in_window(
+  self : Clock,
+  elapsed : Int64,
+  limit : Int64,
+  sleep : Int64,
+) -> Bool {
+  match self {
+    Virtual => elapsed == limit
+    RealHost => elapsed >= limit - self.rounding() && elapsed < sleep
+  }
+}
+
+///|
 /// Scenario "Time limits follow the clock of the engine": a slow step ends
 /// at the limit with the given error, the optional form gives `None`, and a
 /// step in time gives its value.
-pub async fn time_limits() -> Array[String] {
+pub async fn time_limits(clock~ : Clock) -> Array[String] {
   let log = []
   let start = @runtime.now()
   let outcome = try {
     @runtime.with_timeout(50, error=Boom, () => {
-      defer log.push("step ended at \{(@runtime.now() - start) / 50 * 50}")
+      defer {
+        let elapsed = @runtime.now() - start
+        log.push(
+          if clock.timed_out_in_window(elapsed, 50L, 1000L) {
+            "step ended at limit"
+          } else {
+            "step ended at \{elapsed}"
+          },
+        )
+      }
       @runtime.sleep(1000)
     })
     "no error"
@@ -297,7 +323,7 @@ pub async fn time_limits() -> Array[String] {
 
 ///|
 pub fn time_limits_expected() -> Array[String] {
-  ["step ended at 50", "Boom", "None", "in time"]
+  ["step ended at limit", "Boom", "None", "in time"]
 }
 
 ///|

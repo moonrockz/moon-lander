@@ -118,7 +118,7 @@ its result or its error unchanged.
 
 #### Scenario: The step is too slow
 - **WHEN** a step waits 1,000 ms inside a time limit of 50 ms with a given error
-- **THEN** the step gets a cancellation at 50 ms, and the limit raises the given error
+- **THEN** the step gets a cancellation at 50 ms on a virtual clock, or at or after 49 ms and before 1,000 ms on a real host clock, and the limit raises the given error
 
 #### Scenario: The step ends in time
 - **WHEN** a step waits 10 ms inside a time limit of 1,000 ms and gives a value

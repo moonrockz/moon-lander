@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Bundle the browser console logging TypeScript adapter for js and wasm-gc"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-browser-logging-adapter.mbtx "$@"

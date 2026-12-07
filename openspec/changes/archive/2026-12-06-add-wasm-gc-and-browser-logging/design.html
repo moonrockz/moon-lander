@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-wasm-gc-and-browser-logging: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+svg text { fill: var(--fg); font: 14px system-ui, sans-serif; }
+svg .box { fill: var(--panel); stroke: var(--line); }
+svg .arrow { stroke: var(--muted); fill: none; stroke-width: 1.5; }
+svg .note { fill: var(--muted); font-size: 12px; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Support wasm-gc logging sessions and browser console logging: design</h1>
+<p class="meta">OpenSpec change add-wasm-gc-and-browser-logging | 2026-12-06 | owner approved</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for the motivation and <a href="specs/">specs/</a> for the normative requirements. These observed facts from the pinned MoonBit 1.0.0-rc1 toolchain and workspace shape the design:</p>
+<table>
+<thead><tr><th>Fact</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td>Every async operation in <code>pkgs/logging-hosting-async/runtime/session.mbt</code> (<code>with_task_group</code>, <code>TaskGroup</code>, <code>Task::cancel</code>, <code>Cond</code>, <code>is_being_cancelled</code>, <code>protect_from_cancel</code>, <code>with_timeout_opt</code>) is now in <code>moonrockz/moon-lander-runtime</code> on all four targets.</td><td>The bounded session engine can move to <code>moonrockz/moon-lander-runtime</code> and run on <code>wasm-gc</code> under <code>run_virtual</code>, <code>run_blocking</code>, or <code>Pump</code> with zero wrapper cost on <code>native</code>, <code>js</code>, and <code>wasm</code>.</td></tr>
+<tr><td><code>moonbitlang/core/async</code> has no <code>fs</code> or <code>stdio</code> on <code>wasm-gc</code>, and core <code>eprintln</code> falls back to <code>stdout</code> on <code>wasm-gc</code>.</td><td>OS file and process console sinks cannot run on <code>wasm-gc</code> without violating stream separation and failure reporting. OS <code>runtime</code> stays on <code>native+wasm+js</code>.</td></tr>
+<tr><td><code>@runtime.now()</code> on <code>wasm-gc</code> returns the scheduler driver's monotonic or virtual clock (starting at 0), not UTC epoch milliseconds.</td><td>Portable session creation takes an explicit <code>clock</code> parameter so callers never silently stamp Unix epoch zero.</td></tr>
+<tr><td>All three major browser engines ship WasmGC (Chrome 119+, Firefox 120+, Safari 18.2+). JS String Builtins (<code>wasm:js-string</code>) arrived later (Safari 26.2+).</td><td>A scalar WasmGC host import contract (<code>i32</code>/<code>i64</code>) works across every WasmGC-capable browser without requiring <code>wasm:js-string</code>.</td></tr>
+<tr><td>Any linked <code>extern "wasm"</code> import appears in the compiled <code>.wasm</code> import section.</td><td>Browser console imports must live in an opt-in package so standalone Wasm, Wasmtime, and Moonrun binaries stay free of browser imports.</td></tr>
+<tr><td><code>pkgs/logging-hosting-async/runtime/session.mbt</code> currently passes only a pre-rendered <code>String</code> to private <code>Output::write</code>.</td><td>As seen in <code>moonbitstack/moonlog</code>'s <code>Entry { record, line }</code> seam, passing the captured <code>LogRecord</code> alongside the rendered text lets browser consoles select <code>console.debug/info/warn/error</code> and emit structured properties.</td></tr>
+</tbody>
+</table>
+<p>Labels identify the source of each decision. <strong>Owner</strong> means a maintainer confirmed it. <strong>Call</strong> means this design chooses it. <strong>Owner must confirm</strong> marks a decision that updates a rule in <code>CODING_STANDARDS.md</code> or the module dependency matrix.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong></p>
+<ul>
+<li>Run bounded async logging sessions with pluggable record-aware destinations on <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, and <code>native</code>.</li>
+<li>Give browser applications on both <code>js</code> and <code>wasm-gc</code> an opt-in, level-aware, structured DevTools console logger and session destination with zero <code>node:*</code> imports.</li>
+<li>Keep all existing <code>moonrockz/moon-lander-logging</code> and <code>moonrockz/moon-lander-logging-hosting-async/runtime</code> APIs and target guarantees unchanged.</li>
+<li>Verify browser logging end to end on Chromium, Firefox, and WebKit via <code>tests/browser/</code>.</li>
+</ul>
+<p><strong>Non-goals:</strong> OS files or process streams on <code>wasm-gc</code>; moving <code>hosting/logging</code> to <code>wasm-gc</code>; HTTP/Loki/OTLP/IndexedDB sinks; record processors or circuit breakers; requiring <code>wasm:js-string</code>.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>Follow one worked example through every decision below. A browser dashboard application <code>board</code> compiles to <code>wasm-gc</code> (driven by <code>@driver.Pump</code>) and also to <code>js</code>. During startup, synchronous code logs <code>"Board ready"</code> to DevTools. While running, async actors log structured events (<code>"Loaded {Count} widgets"</code> with <code>[4]</code>) through a session with a live <code>FilterSwitch</code>, fanning out to DevTools console and an application-owned telemetry queue.</p>
+
+<svg viewBox="0 0 820 350" role="img" aria-labelledby="arch-title">
+<title id="arch-title">Package layout of moonrockz/moon-lander-logging-hosting-async across four targets</title>
+<rect class="box" x="230" y="10" width="360" height="46" rx="6"/>
+<text x="410" y="31" text-anchor="middle">logging-hosting-async (root)</text>
+<text class="note" x="410" y="48" text-anchor="middle">SessionSettings, Report, CustomSinkName | 4 targets</text>
+
+<path class="arrow" d="M410 56 V84"/>
+
+<rect class="box" x="195" y="84" width="430" height="52" rx="6"/>
+<text x="410" y="106" text-anchor="middle">logging-hosting-async/session</text>
+<text class="note" x="410" y="124" text-anchor="middle">Session, SessionLogger, Destination, with_outputs | @runtime | 4 targets</text>
+
+<path class="arrow" d="M290 136 V178"/>
+<path class="arrow" d="M530 136 V178"/>
+
+<rect class="box" x="30" y="178" width="350" height="66" rx="6"/>
+<text x="205" y="201" text-anchor="middle">logging-hosting-async/runtime</text>
+<text class="note" x="205" y="219" text-anchor="middle">re-exports Session + SessionLogger; with_session</text>
+<text class="note" x="205" y="235" text-anchor="middle">OS stdio + rolling files | native, wasm, js</text>
+
+<rect class="box" x="420" y="178" width="370" height="66" rx="6"/>
+<text x="605" y="201" text-anchor="middle">logging-hosting-async/browser</text>
+<text class="note" x="605" y="219" text-anchor="middle">BrowserConsoleLogger + browser_console_destination</text>
+<text class="note" x="605" y="235" text-anchor="middle">globalThis.console / scalar Wasm import | js, wasm-gc</text>
+
+<path class="arrow" d="M205 244 V276"/>
+<path class="arrow" d="M510 244 V276"/>
+<path class="arrow" d="M700 244 V276"/>
+
+<rect class="box" x="30" y="276" width="350" height="52" rx="6"/>
+<text x="205" y="298" text-anchor="middle">core/async (native, wasm) + Node adapter (js)</text>
+<text class="note" x="205" y="315" text-anchor="middle">fails to build on wasm-gc</text>
+
+<rect class="box" x="420" y="276" width="180" height="52" rx="6"/>
+<text x="510" y="298" text-anchor="middle">js browser adapter</text>
+<text class="note" x="510" y="315" text-anchor="middle">globalThis.console.*</text>
+
+<rect class="box" x="610" y="276" width="180" height="52" rx="6"/>
+<text x="700" y="298" text-anchor="middle">wasm-gc host import</text>
+<text class="note" x="700" y="315" text-anchor="middle">moonlander_browser_console</text>
+</svg>
+
+<h3 id="pkg-1">PKG-1. Keep one module with four packages (Call)</h3>
+<p>Split the existing <code>moonrockz/moon-lander-logging-hosting-async</code> module internally into four packages instead of adding a thirteenth framework module:</p>
+<table>
+<thead><tr><th>Package</th><th>Targets</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td><code>moonrockz/moon-lander-logging-hosting-async</code></td><td><code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, <code>native</code></td><td>Pure settings, <code>CustomSinkName</code>, <code>SinkTarget</code>, reports, color decision</td></tr>
+<tr><td><code>moonrockz/moon-lander-logging-hosting-async/session</code></td><td><code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, <code>native</code></td><td>Bounded async <code>Session</code>, <code>SessionLogger</code>, <code>Destination</code>, <code>with_outputs</code> on <code>@runtime</code></td></tr>
+<tr><td><code>moonrockz/moon-lander-logging-hosting-async/runtime</code></td><td><code>native</code>, <code>wasm</code>, <code>js</code></td><td>Re-exports <code>Session</code> and <code>SessionLogger</code>; OS <code>with_session</code> and <code>write_diagnostic</code></td></tr>
+<tr><td><code>moonrockz/moon-lander-logging-hosting-async/browser</code></td><td><code>js</code>, <code>wasm-gc</code></td><td>Opt-in <code>BrowserConsoleLogger</code>, <code>browser_clock</code>, and <code>browser_console_destination</code></td></tr>
+</tbody>
+</table>
+<p>Why: zero change to the sixteen-library release allowlist or publication order; existing callers of <code>runtime</code> keep identical types and signatures; non-browser consumers never pull browser imports; and importing <code>runtime</code> on <code>wasm-gc</code> still fails at build time with a target diagnostic.</p>
+<p>Alternative: put everything in <code>runtime</code> and gate <code>with_session</code> with <code>#cfg</code>. Rejected because importing <code>runtime</code> on <code>wasm-gc</code> would then succeed without OS sinks, weakening the compile-time target check enforced by <code>check:logging-sinks</code>.</p>
+<p>Alternative: put <code>browser</code> inside <code>moonrockz/moon-lander-logging</code>. Rejected because <code>logging</code> is strictly pure, core-only, and free of I/O and TypeScript adapters.</p>
+
+<h3 id="dep-1">DEP-1. Permit logging-hosting-async to import runtime (Owner, approved 2026-12-06)</h3>
+<p>Add <code>moonrockz/moon-lander-runtime</code> to <code>pkgs/logging-hosting-async/moon.mod</code>. <code>runtime</code> imports only the MoonBit core library and already publishes before <code>logging-hosting-async</code> in <code>scripts/publish.mbtx</code>, so the module graph remains acyclic and publication order does not change. Update <code>CODING_STANDARDS.md</code> section 7, <code>openspec/specs/framework-modules/spec.md</code>, and <code>scripts/validate-packages.mbtx</code> to allow this edge.</p>
+<p>Why: on <code>native</code>, <code>js</code>, and <code>wasm</code>, <code>moonrockz/moon-lander-runtime</code> re-exports <code>moonbitlang/core/async</code> directly with no wrapper type. On <code>wasm-gc</code>, it uses the scheduler kernel so <code>session</code> runs without target conditions.</p>
+
+<h3 id="ses-1">SES-1. Record-aware Destination seam and CustomSinkName (Call)</h3>
+<p>In the root package, add a domain value type <code>CustomSinkName</code> with private fields and smart constructor <code>CustomSinkName::parse(text) -&gt; CustomSinkName raise SettingsError</code> (rejecting empty text, whitespace-only text, NUL, and ASCII control characters), plus <code>SinkTarget::Custom(CustomSinkName)</code> (formatted as <code>custom &lt;name&gt;</code>).</p>
+<p>In <code>session</code>, expose <code>Destination</code> and <code>with_outputs</code>:</p>
+<pre><code class="language-moonbit">pub struct Destination {
+  // private fields
+}
+
+pub fn Destination::new(
+  target : @sinks.SinkTarget,
+  render : (@formatting.LogRecord) -&gt; String,
+  write : async (@formatting.LogRecord, String) -&gt; @sinks.SinkFailure?,
+  filter~ : @sinks.SinkFilter = Inherit,
+  close~ : async () -&gt; Array[@sinks.SinkFailure] = async fn() { [] },
+) -&gt; Destination
+
+pub async fn[X] with_outputs(
+  settings : @sinks.SessionSettings,
+  destinations : Array[Destination],
+  body : async (Session) -&gt; X,
+  clock~ : () -&gt; @formatting.LogTimestamp,
+  observer? : (@sinks.SinkFailure) -&gt; Unit,
+) -&gt; X</code></pre>
+<p>In the worked example, <code>board</code> creates two destinations: <code>@browser.browser_console_destination()</code> (whose <code>SinkTarget</code> is <code>Custom(CustomSinkName::parse("browser-console"))</code>) and its own <code>Custom(CustomSinkName::parse("telemetry"))</code> destination. When <code>board</code> logs <code>"Loaded {Count} widgets"</code>, <code>Core::receive</code> captures one <code>LogRecord</code> with <code>clock()</code>, renders each destination's payload synchronously so <code>record_limit</code> and <code>byte_limit</code> account for exact UTF-8 payload bytes, and enqueues the record plus rendered strings. The writer task passes both the immutable <code>LogRecord</code> and its rendered <code>String</code> to each destination's <code>write</code> callback.</p>
+<p>Why pass both <code>LogRecord</code> and <code>String</code>: passing only <code>String</code> hides severity level and typed properties from structured sinks such as browser DevTools, Loki, or OTLP; passing only <code>LogRecord</code> without <code>render</code> would lose deterministic UTF-8 byte accounting at admission time. Requiring <code>clock~</code> on <code>with_outputs</code> prevents silent 1970 timestamps on <code>wasm-gc</code>, where <code>@runtime.now()</code> is monotonic/virtual time. <code>runtime::with_session</code> retains its default <code>clock=system_clock</code> backed by <code>@runtime.now()</code> on <code>native</code>, <code>js</code>, and <code>wasm</code>.</p>
+<p>Failure and cancellation behavior stays identical to the existing session engine: a destination write failure stops only that destination, notifies <code>observer</code>, and marks later accepted records for that destination as undelivered; cancellation propagates out of <code>write</code> without marking a healthy destination failed; and <code>close()</code> runs protected from cancellation within <code>drain_limit</code> plus the bounded post-timeout cleanup window.</p>
+
+<h3 id="brw-1">BRW-1. Opt-in browser package with sync logger and session destination (Call)</h3>
+<p><code>moonrockz/moon-lander-logging-hosting-async/browser</code> declares <code>supported_targets = "js+wasm-gc"</code> and offers two entry points over the same browser console writer:</p>
+<pre><code class="language-moonbit">pub struct BrowserConsoleLogger { ... }
+pub impl @logging.Logger for BrowserConsoleLogger
+
+pub fn BrowserConsoleLogger::new(
+  clock~ : () -&gt; @formatting.LogTimestamp = browser_clock,
+  filter~ : @logging.FilterRules = @logging.FilterRules::new(),
+  filter_switch? : @logging.FilterSwitch,
+  include_context~ : Bool = false,
+) -&gt; BrowserConsoleLogger
+
+pub fn browser_clock() -&gt; @formatting.LogTimestamp
+
+pub fn browser_console_destination(
+  name? : @sinks.CustomSinkName,
+  filter~ : @sinks.SinkFilter = Inherit,
+  include_context~ : Bool = false,
+) -&gt; @session.Destination</code></pre>
+<p>In the worked example, synchronous startup code in <code>board</code> uses <code>BrowserConsoleLogger::new()</code> directly (working even before <code>@driver.Pump::start</code>), while running actors use <code>@session.with_outputs(settings, [@browser.browser_console_destination(), telemetry], clock=@browser.browser_clock, ...)</code> driven by <code>@driver.Pump</code> on <code>wasm-gc</code> or <code>async fn main</code> on <code>js</code>.</p>
+
+<h3 id="brw-2">BRW-2. Level mapping, plain escaped text, and structured JS metadata (Call)</h3>
+<p>Browser console output maps Moon-Lander levels directly to DevTools methods:</p>
+<table>
+<thead><tr><th>Moon-Lander <code>Level</code></th><th>Numeric code (FFI)</th><th>Browser method</th></tr></thead>
+<tbody>
+<tr><td><code>Trace</code></td><td><code>0</code></td><td><code>console.debug</code></td></tr>
+<tr><td><code>Debug</code></td><td><code>1</code></td><td><code>console.debug</code></td></tr>
+<tr><td><code>Information</code></td><td><code>2</code></td><td><code>console.info</code></td></tr>
+<tr><td><code>Warning</code></td><td><code>3</code></td><td><code>console.warn</code></td></tr>
+<tr><td><code>Error</code></td><td><code>4</code></td><td><code>console.error</code></td></tr>
+<tr><td><code>Critical</code></td><td><code>5</code></td><td><code>console.error</code></td></tr>
+</tbody>
+</table>
+<p>The first argument is formatted with plain escaped text (reusing <code>@formatting.format_text_with(record, include_context=false)</code> without trailing newline and without ANSI escape sequences, escaping ESC and CR as <code>@formatting</code> already does). When the record has template properties — or has context properties and <code>include_context</code> is true — the MoonBit side encodes those fields as a JSON object string (reusing the same last-wins + <code>duplicateProperties</code> or plain object encoding rules as <code>@formatting</code>, keeping JSON types intact), and the JS adapter parses it with <code>JSON.parse</code> and passes it as the second argument: <code>console[method](text, data)</code>. When there are no emitted fields, the adapter calls <code>console[method](text)</code> with one argument.</p>
+<p>Why no ANSI escapes: Safari WebKit does not render ANSI escape codes in DevTools, and native DevTools level styling already distinguishes severity.</p>
+
+<h3 id="ffi-1">FFI-1. Scalar WasmGC host import contract and browser TypeScript adapter (Owner, approved 2026-12-06)</h3>
+<p>Add a narrow TypeScript adapter in <code>pkgs/logging-hosting-async/adapters/browser/</code> (a new approved browser exception in <code>CODING_STANDARDS.md</code> section 8, using only <code>globalThis.console</code> and <code>Date.now()</code> with zero <code>node:*</code> imports) with two outputs built and freshness-checked via Bun:</p>
+<ol>
+<li><strong>JS target bundle</strong> (<code>pkgs/logging-hosting-async/browser/browser.generated.js.mbt</code>): exposes <code>emit(level, text, dataJson)</code> and <code>nowMs()</code> directly over <code>globalThis.console</code> and <code>Date.now()</code>.</li>
+<li><strong>WasmGC host helper</strong> (<code>pkgs/logging-hosting-async/adapters/browser/wasm_host.ts</code>, bundled for browser consumers and tests): exports <code>createBrowserConsoleImports(consoleTarget = globalThis.console, now = Date.now)</code> returning the WebAssembly import object for module <code>"moonlander_browser_console"</code>:</li>
+</ol>
+<pre><code class="language-moonbit">// pkgs/logging-hosting-async/browser/console.gc.mbt (#cfg(target="wasm-gc"))
+fn ffi_begin(level : Int32) -> Unit = "moonlander_browser_console" "begin"
+fn ffi_push_text_unit(unit : Int32) -> Unit = "moonlander_browser_console" "push_text_unit"
+fn ffi_push_data_unit(unit : Int32) -> Unit = "moonlander_browser_console" "push_data_unit"
+fn ffi_flush() -> Unit = "moonlander_browser_console" "flush"
+fn ffi_now_ms() -> Int64 = "moonlander_browser_console" "now_ms"</code></pre>
+<p>Each MoonBit <code>String</code> is UTF-16 code units, matching JavaScript strings directly: <code>push_text_unit</code> and <code>push_data_unit</code> pass each 16-bit code unit (including surrogate pairs for emoji and non-BMP Unicode) as an <code>i32</code>, and <code>flush()</code> joins them with <code>String.fromCharCode</code> and invokes <code>console[method](text, ...)</code>, resetting its buffers in a <code>finally</code> block so a throwing custom console cannot corrupt the next log entry.</p>
+<p>Why scalar UTF-16 code units instead of <code>wasm:js-string</code> builtins: works on Safari 18.2+ through 26.1 as well as Chrome 119+ and Firefox 120+, requires no compiler link flag or special <code>WebAssembly.instantiate</code> options, and needs no shared linear memory. Performance is negligible at logging rates (a 200-character log line is 200 trivial Wasm-to-JS scalar calls, well under 0.05 ms). A future opt-in <code>wasm:js-string</code> fast path can replace the transport behind the same MoonBit API without breaking callers.</p>
+<p>On <code>wasm-gc</code>, if a program calls <code>BrowserConsoleLogger::new(clock=fixed_clock)</code> and never references <code>browser_clock</code>, dead-code elimination drops <code>ffi_now_ms</code> so hosts without a wall clock do not even need to supply <code>now_ms</code> (though <code>createBrowserConsoleImports</code> always provides it).</p>
+
+<h3 id="tst-1">TST-1. Verification across all four targets and three browser engines (Call)</h3>
+<ul>
+<li><strong>Four-target session suite:</strong> move the pure session unit tests (<code>session_wbtest.mbt</code>) into <code>pkgs/logging-hosting-async/session</code>. Run them as <code>async test</code> on <code>native</code>, <code>js</code>, and <code>wasm</code>, and via <code>@driver.run_virtual</code> on <code>wasm-gc</code>. Add <code>pkgs/logging-hosting-async/session</code> to <code>scripts/check-logging.mbtx</code> so all four targets require a nonzero test count.</li>
+<li><strong>Target-limit checks:</strong> extend <code>scripts/check-logging-sinks.mbtx</code> to verify: (1) <code>session</code> builds on all four targets with no <code>moonlander_browser_console</code> import in its <code>wasm-gc</code> output, (2) <code>runtime</code> still fails on <code>wasm-gc</code>, and (3) <code>browser</code> builds on <code>js</code> and <code>wasm-gc</code> and fails on <code>native</code> and <code>wasm</code>.</li>
+<li><strong>Real-browser Playwright suite:</strong> add browser logging fixtures (one compiled to <code>js</code>, one compiled to <code>wasm-gc</code> with both a sync export and a <code>@driver.Pump</code> session export) and a Playwright spec in <code>tests/browser/</code> verifying <code>page.on("console", ...)</code> types, plain escaped text, Unicode surrogate pairs, and structured JS object arguments across Chromium, Firefox, and WebKit.</li>
+<li><strong>Adapter freshness and candidate archive checks:</strong> add a freshness check for the browser logging adapter to <code>mise run check</code>, and add isolated consumer builds for <code>session</code> (4 targets) and <code>browser</code> (<code>js</code>, <code>wasm-gc</code>) to <code>scripts/check-framework-registry.mbtx</code>.</li>
+</ul>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A <code>wasm-gc</code> caller accidentally imports <code>browser</code> in a non-browser Moonrun or Wasmtime program and gets an unsatisfied <code>moonlander_browser_console</code> import at instantiation.</td><td>Keep <code>browser</code> opt-in and separate from <code>session</code>; document the import contract clearly; assert in <code>check:logging-sinks</code> that <code>session</code> alone emits zero <code>moonlander_browser_console</code> imports.</td></tr>
+<tr><td>Code-unit-by-code-unit Wasm-to-JS calls could be slower for very large log records.</td><td>Session admission already caps <code>record_limit</code> (1 MiB default, configurable smaller in browsers); if a future release targets only browsers with <code>wasm:js-string</code>, the internal transport can switch without changing the public API.</td></tr>
+<tr><td><code>@runtime.now()</code> on <code>wasm-gc</code> is not UTC epoch time, which could surprise callers who try to build a default clock from it.</td><td><code>session::with_outputs</code> requires an explicit <code>clock~</code> parameter; <code>browser::browser_clock()</code> reads host <code>Date.now()</code> through <code>now_ms()</code>.</td></tr>
+<tr><td>WebKit/Safari console serialization in Playwright can differ slightly in formatting of second arguments.</td><td>Verify structured arguments via Playwright <code>msg.args()[1].jsonValue()</code> (not stringified console text) and run the spec across Chromium, Firefox, and WebKit.</td></tr>
+<tr><td>Duplicate property names in structured metadata JSON object.</td><td>Follow the existing <code>@formatting</code> named-object rule (last-wins under the property name plus <code>duplicateProperties</code> when repeats exist), keeping behavior consistent with JSON Lines schema v2.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>This change is additive. Existing callers of <code>moonrockz/moon-lander-logging</code>, <code>moonrockz/moon-lander-logging-hosting-async</code>, <code>moonrockz/moon-lander-logging-hosting-async/runtime</code>, and <code>moonrockz/moon-lander-hosting/logging</code> require no code changes: <code>runtime</code> re-exports <code>Session</code> and <code>SessionLogger</code> from <code>session</code>, and existing <code>match</code> expressions on <code>SinkTarget</code> are the only place where adding <code>SinkTarget::Custom(CustomSinkName)</code> must be handled (internal packages and tests will be updated in the same change).</p>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether to expose a helper for CSS-styled DevTools output (<code>%c</code>) in a follow-up change, or keep plain text + structured JS object as the sole browser console layout. Plain text + structured object is cleaner and avoids DevTools formatting differences across engines, so CSS styling is deferred.</li>
+<li>Whether <code>BrowserConsoleLogger</code> should also offer an opt-in <code>include_metadata: Bool</code> toggle to disable the second JS object argument when callers want single-argument string output only. Defaulting to structured metadata when properties exist covers the common case; adding an optional parameter later is backward-compatible.</li>
+</ul>
+
+</main>
+</body>
+</html>

@@ -34,6 +34,8 @@ jobs:
         run: mise run check:browser-fixture
       - name: Check the production browser adapter
         run: mise run check:browser-adapter
+      - name: Check the browser logging adapter
+        run: mise run check:browser-logging-adapter
       - name: Check the wasm guest modules of the plugin tests
         run: mise run check:plugin-guests
       - name: Validate workspace

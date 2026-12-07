@@ -60,6 +60,8 @@ pub(all) enum SinkTarget {
   Console(ConsoleStream)
   /// A file set in a directory.
   Files(LogDirectory, @rolling.FileSet)
+  /// A caller-supplied destination identified by its parsed name.
+  Custom(CustomSinkName)
 }
 
 ///|
@@ -69,12 +71,14 @@ pub extend SinkTarget with Eq::{equal, not_equal}
 pub extend SinkTarget with @debug.Debug::{to_repr}
 
 ///|
-/// The target for people, for example `stderr` or `files /var/log/acme.log.lock`.
+/// The target for people, for example `stderr`, `files /var/log/acme.log.lock`,
+/// or `custom browser-console`.
 pub impl Show for SinkTarget with fn output(self, logger) {
   match self {
     Console(stream) => logger.write_string(stream.to_string())
     Files(directory, files) =>
       logger.write_string("files \{directory.marker(files)}")
+    Custom(name) => logger.write_string("custom \{name}")
   }
 }
 

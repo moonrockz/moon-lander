@@ -2,35 +2,23 @@
 package "moonrockz/moon-lander-logging-hosting-async/runtime"
 
 import {
-  "moonrockz/moon-lander-logging",
   "moonrockz/moon-lander-logging-hosting-async",
+  "moonrockz/moon-lander-logging-hosting-async/session",
   "moonrockz/moon-lander-logging/formatting",
 }
 
 // Values
-pub async fn[X] with_session(@moon-lander-logging-hosting-async.SessionSettings, async (Session) -> X, observer? : (@moon-lander-logging-hosting-async.SinkFailure) -> Unit, clock? : () -> @formatting.LogTimestamp) -> X
+pub async fn[X] with_session(@moon-lander-logging-hosting-async.SessionSettings, async (@session.Session) -> X, observer? : (@moon-lander-logging-hosting-async.SinkFailure) -> Unit, clock? : () -> @formatting.LogTimestamp) -> X
 
 pub async fn write_diagnostic(String, stream? : @moon-lander-logging-hosting-async.ConsoleStream) -> String?
 
 // Errors
 
 // Types and methods
-pub struct Session {
-  // private fields
-}
-pub async fn Session::close(Self) -> @moon-lander-logging-hosting-async.SessionReport
-pub async fn Session::drain(Self) -> Bool
-pub fn Session::logger(Self) -> SessionLogger
-pub fn Session::status(Self) -> @moon-lander-logging-hosting-async.SessionReport
-
-pub struct SessionLogger {
-  // private fields
-}
-pub fn SessionLogger::enabled(Self, @moon-lander-logging.Level) -> Bool
-pub fn SessionLogger::enabled_for(Self, String?, @moon-lander-logging.Level) -> Bool
-pub fn SessionLogger::log(Self, @moon-lander-logging.LogEvent) -> Unit
-pub impl @moon-lander-logging.Logger for SessionLogger
 
 // Type aliases
+pub using @session {type Session}
+
+pub using @session {type SessionLogger}
 
 // Traits

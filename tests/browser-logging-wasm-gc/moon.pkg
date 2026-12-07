@@ -1,0 +1,16 @@
+// Real-browser logging fixture for wasm-gc. Exports both a synchronous
+// BrowserConsoleLogger entry point (no driver required) and a @driver.Pump
+// session driven by the browser host.
+
+import {
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-logging/formatting",
+  "moonrockz/moon-lander-logging-hosting-async" @sinks,
+  "moonrockz/moon-lander-logging-hosting-async/session",
+  "moonrockz/moon-lander-logging-hosting-async/browser",
+  "moonrockz/moon-lander-runtime/driver",
+}
+
+supported_targets = "wasm-gc"
+
+pkgtype(kind: "foreign_library")

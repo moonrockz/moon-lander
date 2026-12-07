@@ -56,6 +56,10 @@ async fn main {
     "scripts/build-browser-adapter.mbtx", "--check",
   ])
   guard fresh == 0 else { fail(fresh_out.text() + fresh_err.text()) }
+  let (log_fresh, log_out, log_err) = @process.collect_output("moonx", [
+    "scripts/build-browser-logging-adapter.mbtx", "--check",
+  ])
+  guard log_fresh == 0 else { fail(log_out.text() + log_err.text()) }
   if !@fs.exists("_build/browser") {
     @fs.mkdir("_build/browser", recursive=true)
   }
@@ -63,6 +67,7 @@ async fn main {
     app in [
       ("tests/browser-fixture", "fixture.js"),
       ("tests/browser-consumer", "example.js"),
+      ("tests/browser-logging-js", "logging-js.js"),
     ] {
     let (code, out, err) = @process.collect_output("moon", [
       "run",
@@ -90,6 +95,28 @@ async fn main {
       }
     }
   }
+  let (gc_code, gc_out, gc_err) = @process.collect_output("moon", [
+    "build", "--deny-warn", "--target", "wasm-gc", "tests/browser-logging-wasm-gc",
+  ])
+  guard gc_code == 0 else { fail(gc_out.text() + gc_err.text()) }
+  @fs.write_file(
+    "_build/browser/logging-wasm-gc.wasm",
+    @fs.read_file(
+      "_build/wasm-gc/debug/build/moonrockz/moon-lander-tests/browser-logging-wasm-gc/browser-logging-wasm-gc.wasm",
+    ).binary(),
+  )
+  let wasm_host = @fs.read_file(
+    "pkgs/logging-hosting-async/adapters/browser/wasm_host.generated.mjs",
+  ).text()
+  for forbidden in ["node:", "require(", "process.", "Bun."] {
+    guard !wasm_host.contains(forbidden) else {
+      fail(
+        "Browser logging Wasm host contains a forbidden runtime dependency: " +
+        forbidden,
+      )
+    }
+  }
+  @fs.write_file("_build/browser/wasm_host.generated.mjs", wasm_host)
   // The browser parity test compares its observation with these references.
   // All four targets must agree, and they come from this same checkout.
   let mut reference : String? = None

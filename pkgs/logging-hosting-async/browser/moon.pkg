@@ -1,0 +1,36 @@
+// Opt-in browser DevTools console logging for js and wasm-gc.
+// On js it uses `globalThis.console` and `Date.now()` with no `node:*` imports.
+// On wasm-gc it uses the scalar `moonlander_browser_console` host import
+// contract so standalone wasm, Wasmtime, and Moonrun binaries stay free of
+// browser imports unless they opt in to this package.
+
+import {
+  "moonrockz/moon-lander-logging-hosting-async" @sinks,
+  "moonrockz/moon-lander-logging-hosting-async/session",
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-logging/formatting",
+}
+
+#cfg(target="js")
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+} for "wbtest"
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+  "moonbitlang/core/json",
+} for "wbtest"
+
+supported_targets = "js+wasm-gc"
+
+options(
+  targets: {
+    "console.js.mbt": [ "js" ],
+    "browser.generated.js.mbt": [ "js" ],
+    "console.gc.mbt": [ "wasm-gc" ],
+    "browser_js_wbtest.mbt": [ "js" ],
+    "browser_gc_wbtest.mbt": [ "wasm-gc" ],
+  },
+)

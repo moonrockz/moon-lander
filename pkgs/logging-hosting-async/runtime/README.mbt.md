@@ -1,9 +1,11 @@
 # moonrockz/moon-lander-logging-hosting-async/runtime
 
-Logging sessions on `native`, on `wasm` under Moonrun, and on `js` under Node.js and
-Bun. `with_session` starts the writer task, runs your code with the session, then
-closes the session: it drains the accepted records, closes the files and releases
-their ownership. Use it without a host, or through the host bridge
+Logging sessions with OS console streams and rolling files on `native`, on `wasm`
+under Moonrun, and on `js` under Node.js and Bun. `Session` and `SessionLogger` are
+re-exported from [`session`](../session/README.mbt.md). `with_session` starts the
+writer task, runs your code with the session, then closes the session: it drains the
+accepted records, closes the files and releases their ownership. Use it without a
+host, or through the host bridge
 [`moonrockz/moon-lander-hosting/logging`](../../hosting/logging/README.mbt.md).
 
 ```mbt check

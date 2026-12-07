@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify the generated browser console logging adapter is current"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/build-browser-logging-adapter.mbtx --check "$@"

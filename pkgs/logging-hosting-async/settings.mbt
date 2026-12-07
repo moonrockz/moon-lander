@@ -13,6 +13,24 @@ pub extend LogDirectoryRule with Eq::{equal, not_equal}
 pub extend LogDirectoryRule with @debug.Debug::{to_repr}
 
 ///|
+/// A rule of a custom sink name.
+#derive(Eq, Debug)
+pub enum CustomSinkNameRule {
+  /// The name is empty or holds only whitespace.
+  Empty
+  /// The name has a NUL character.
+  NulCharacter
+  /// The name has an ASCII control character.
+  ControlCharacter
+}
+
+///|
+pub extend CustomSinkNameRule with Eq::{equal, not_equal}
+
+///|
+pub extend CustomSinkNameRule with @debug.Debug::{to_repr}
+
+///|
 /// A session setting that breaks a rule. Each case names the input and the rule.
 #derive(Debug)
 pub suberror SettingsError {
@@ -27,6 +45,8 @@ pub suberror SettingsError {
   RecordLimitAboveQueueLimit(record~ : Int64, queue~ : Int64)
   /// The log directory breaks the named rule.
   InvalidLogDirectory(path~ : String, rule~ : LogDirectoryRule)
+  /// The custom sink name breaks the named rule.
+  InvalidCustomSinkName(name~ : String, rule~ : CustomSinkNameRule)
   /// Two file destinations use the same directory, stem and format. One file
   /// set has one writer.
   DuplicateFileSet(directory~ : String, name~ : String)
@@ -53,10 +73,61 @@ pub fn SettingsError::message(self : SettingsError) -> String {
       }
       "Invalid log directory \{path.escape()}: \{reason}"
     }
+    InvalidCustomSinkName(name~, rule~) => {
+      let reason = match rule {
+        Empty => "the name must not be empty"
+        NulCharacter => "the name has a NUL character"
+        ControlCharacter => "the name has a control character"
+      }
+      "Invalid custom sink name \{name.escape()}: \{reason}"
+    }
     DuplicateFileSet(directory~, name~) =>
       "Two file destinations use the file set \{name.escape()} in \{directory.escape()}"
   }
 }
+
+///|
+/// The validated name of a custom destination in reports and failure messages.
+#derive(Eq, Debug)
+pub struct CustomSinkName {
+  priv text : String
+}
+
+///|
+pub extend CustomSinkName with Eq::{equal, not_equal}
+
+///|
+pub extend CustomSinkName with @debug.Debug::{to_repr}
+
+///|
+/// Parse a custom sink name. Rejects empty or whitespace-only text, NUL
+/// characters, and ASCII control characters.
+pub fn CustomSinkName::parse(
+  text : String,
+) -> CustomSinkName raise SettingsError {
+  for ch in text {
+    let code = ch.to_int()
+    if code == 0 {
+      raise InvalidCustomSinkName(name=text, rule=NulCharacter)
+    }
+    if code < 0x20 || code == 0x7f {
+      raise InvalidCustomSinkName(name=text, rule=ControlCharacter)
+    }
+  }
+  guard !text.trim().is_empty() else {
+    raise InvalidCustomSinkName(name=text, rule=Empty)
+  }
+  { text, }
+}
+
+///|
+/// The custom sink name as text.
+pub impl Show for CustomSinkName with fn output(self, logger) {
+  logger.write_string(self.text)
+}
+
+///|
+pub extend CustomSinkName with Show::{output, to_string}
 
 ///|
 /// The largest count of records that are accepted but not yet written, including

@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-logging-hosting-async/session"
+
+import {
+  "moonrockz/moon-lander-logging",
+  "moonrockz/moon-lander-logging-hosting-async",
+  "moonrockz/moon-lander-logging/formatting",
+}
+
+// Values
+pub async fn[X] with_outputs(@moon-lander-logging-hosting-async.SessionSettings, Array[Destination], async (Session) -> X, clock~ : () -> @formatting.LogTimestamp, observer? : (@moon-lander-logging-hosting-async.SinkFailure) -> Unit) -> X
+
+// Errors
+
+// Types and methods
+pub struct Destination {
+  // private fields
+}
+pub fn Destination::filter(Self) -> @moon-lander-logging-hosting-async.SinkFilter
+pub fn Destination::new(@moon-lander-logging-hosting-async.SinkTarget, (@formatting.LogRecord) -> String, async (@formatting.LogRecord, String) -> @moon-lander-logging-hosting-async.SinkFailure?, filter? : @moon-lander-logging-hosting-async.SinkFilter, close? : async () -> Array[@moon-lander-logging-hosting-async.SinkFailure]) -> Self
+pub fn Destination::target(Self) -> @moon-lander-logging-hosting-async.SinkTarget
+pub fn Destination::with_warnings(@moon-lander-logging-hosting-async.SinkTarget, (@formatting.LogRecord) -> String, async (@formatting.LogRecord, String, (@moon-lander-logging-hosting-async.SinkFailure) -> Unit) -> @moon-lander-logging-hosting-async.SinkFailure?, filter? : @moon-lander-logging-hosting-async.SinkFilter, close? : async () -> Array[@moon-lander-logging-hosting-async.SinkFailure]) -> Self
+
+pub struct Session {
+  // private fields
+}
+pub async fn Session::close(Self) -> @moon-lander-logging-hosting-async.SessionReport
+pub async fn Session::drain(Self) -> Bool
+pub fn Session::logger(Self) -> SessionLogger
+pub fn Session::status(Self) -> @moon-lander-logging-hosting-async.SessionReport
+
+pub struct SessionLogger {
+  // private fields
+}
+pub fn SessionLogger::enabled(Self, @moon-lander-logging.Level) -> Bool
+pub fn SessionLogger::enabled_for(Self, String?, @moon-lander-logging.Level) -> Bool
+pub fn SessionLogger::log(Self, @moon-lander-logging.LogEvent) -> Unit
+pub impl @moon-lander-logging.Logger for SessionLogger
+
+// Type aliases
+
+// Traits

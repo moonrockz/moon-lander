@@ -1,0 +1,39 @@
+// The four-target bounded async logging session engine. It runs on
+// `moonrockz/moon-lander-runtime`: `moonbitlang/core/async` on native, js and
+// wasm, and the scheduler kernel on wasm-gc.
+
+import {
+  "moonrockz/moon-lander-logging-hosting-async" @sinks,
+  "moonrockz/moon-lander-logging" @logging,
+  "moonrockz/moon-lander-logging/formatting",
+  "moonrockz/moon-lander-runtime" @lander_runtime,
+  "moonbitlang/core/deque",
+}
+
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging/rolling",
+} for "wbtest"
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+} for "wbtest"
+
+import {
+  "moonrockz/moon-lander-logging-hosting-async/session",
+} for "test"
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+options(
+  targets: {
+    "session_async_wbtest.mbt": [ "wasm", "js", "native" ],
+    "session_gc_wbtest.mbt": [ "wasm-gc" ],
+  },
+)

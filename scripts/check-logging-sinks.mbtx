@@ -227,18 +227,27 @@ let runtime_consumer_packages : Array[(String, String, String)] = [
     "///|\npub fn probe() -> Bool {\n  @sinks.SessionSettings::standard().console() is Some(_)\n}\n",
   ),
   (
+    "session_probe", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n  \"moonrockz/moon-lander-logging-hosting-async/session\",\n  \"moonrockz/moon-lander-logging\" @logging,\n  \"moonrockz/moon-lander-logging/formatting\",\n}\n\noptions(\n  \"is-main\": true,\n)\n",
+    "///|\nfn main {\n  let clock = () => @formatting.LogTimestamp::earliest()\n  ignore(async fn() {\n    let target : @sinks.SinkTarget = Custom(\n      @sinks.CustomSinkName::parse(\"probe\"),\n    )\n    let dest = @session.Destination::new(target, r => r.message(), fn(_, _) { None })\n    ignore(\n      @session.with_outputs(\n        @sinks.SessionSettings::new(),\n        [dest],\n        clock~,\n        session => {\n          (session.logger() : &@logging.Logger).info(\"ready\", [])\n          session.close()\n        },\n      ),\n    )\n  })\n}\n",
+  ),
+  (
     "delivery", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n  \"moonrockz/moon-lander-logging-hosting-async/runtime\" @runtime,\n  \"moonrockz/moon-lander-logging\" @logging,\n}\n\nsupported_targets = \"native+wasm+js\"\n",
     "///|\npub async fn probe() -> Bool {\n  let report = @runtime.with_session(@sinks.SessionSettings::standard(), session => {\n    (session.logger() : &@logging.Logger).info(\"ready\", [])\n    session.close()\n  })\n  report.accepted() == 1L\n}\n",
+  ),
+  (
+    "browser_console", "import {\n  \"moonrockz/moon-lander-logging-hosting-async/browser\" @browser,\n  \"moonrockz/moon-lander-logging\" @logging,\n}\n\nsupported_targets = \"js+wasm-gc\"\n",
+    "///|\npub fn probe() -> Unit {\n  let logger = @browser.BrowserConsoleLogger::new()\n  (logger : &@logging.Logger).info(\"ready\", [])\n  ignore(@browser.browser_console_destination())\n}\n",
   ),
 ]
 
 ///|
-/// A consumer of the logging runtime: it resolves neither config nor hosting, its settings build
-/// on all four targets, its delivery package on native, wasm and js, and a wasm-gc import of the runtime fails.
+/// A consumer of the logging runtime: it resolves neither config nor hosting, its settings and
+/// session build on all four targets, its delivery package on native, wasm and js, and a wasm-gc
+/// import of the runtime fails.
 async fn check_runtime_consumer(root : String, version : String) -> Unit {
   let dir = @fs.tmpdir(prefix="lander-runtime-consumer")
   defer @fs.rmdir(dir, recursive=true)
-  let folders = ["core", "logging", "logging-hosting-async"]
+  let folders = ["core", "logging", "runtime", "logging-hosting-async"]
   for folder in folders {
     copy_tree(root + "/pkgs/" + folder, dir + "/" + folder)
   }
@@ -267,11 +276,42 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
         ["check", "--deny-warn", "--target", target, "settings"],
       ),
     )
+    ignore(
+      moon_ok(
+        "The four-target logging session does not build on \{target}",
+        dir,
+        ["check", "--deny-warn", "--target", target, "session_probe"],
+      ),
+    )
   }
+  ignore(
+    moon_ok("The logging session does not link on wasm-gc", dir, [
+      "build", "--target", "wasm-gc", "session_probe",
+    ]),
+  )
+  let wasm_path = dir +
+    "/_build/wasm-gc/debug/build/fixture/runtime-consumer/session_probe/session_probe.wasm"
+  let wasm_bytes = @fs.read_file(wasm_path).binary()
+  guard !bytes_contain_ascii(wasm_bytes, "moonlander_browser_console") else {
+    println(
+      "❌ A wasm-gc build of session alone imported moonlander_browser_console",
+    )
+    @env.exit(1)
+  }
+  println(
+    "✅ A wasm-gc build of moonrockz/moon-lander-logging-hosting-async/session imports no browser console FFI",
+  )
   for target in ["native", "wasm", "js"] {
     ignore(
       moon_ok("The logging runtime consumer does not build on \{target}", dir, [
         "check", "--deny-warn", "--target", target, "delivery",
+      ]),
+    )
+  }
+  for target in ["js", "wasm-gc"] {
+    ignore(
+      moon_ok("The browser logging consumer does not build on \{target}", dir, [
+        "check", "--deny-warn", "--target", target, "browser_console",
       ]),
     )
   }
@@ -301,7 +341,7 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
     cwd=dir,
   )
   let output = out.text() + err.text()
-  guard code != 0 && unsupported_target_diagnostic(output) else {
+  guard code != 0 && unsupported_target_diagnostic(output, "wasm-gc") else {
     println(output)
     println(
       "❌ An import of the logging runtime on wasm-gc did not fail with a target diagnostic",
@@ -311,14 +351,68 @@ async fn check_runtime_consumer(root : String, version : String) -> Unit {
   println(
     "✅ An import of the logging runtime on wasm-gc fails with a target diagnostic",
   )
+  // A package that claims every target and imports browser must fail on native and wasm.
+  @fs.mkdir(dir + "/browser_any")
+  @fs.write_file(
+    dir + "/browser_any/moon.pkg",
+    "import {\n  \"moonrockz/moon-lander-logging-hosting-async/browser\" @browser,\n}\n",
+  )
+  @fs.write_file(
+    dir + "/browser_any/probe.mbt",
+    "///|\npub fn probe() -> Unit {\n  ignore(@browser.browser_clock)\n}\n",
+  )
+  for target in ["native", "wasm"] {
+    let (bcode, bout, berr) = @process.collect_output(
+      "moon",
+      ["check", "--target", target, "browser_any"],
+      cwd=dir,
+    )
+    let boutput = bout.text() + berr.text()
+    guard bcode != 0 && unsupported_target_diagnostic(boutput, target) else {
+      println(boutput)
+      println(
+        "❌ An import of the browser console logger on \{target} did not fail with a target diagnostic",
+      )
+      @env.exit(1)
+    }
+    println(
+      "✅ An import of the browser console logger on \{target} fails with a target diagnostic",
+    )
+  }
 }
 
 ///|
-/// Whether `output` of a failed `moon check` on wasm says that the dependency graph does not
-/// support wasm-gc. The moon of MoonBit 1.0 does not name the supported targets in this diagnostic.
-fn unsupported_target_diagnostic(output : String) -> Bool {
+/// Whether `haystack` contains the ASCII byte sequence of `needle`.
+fn bytes_contain_ascii(haystack : Bytes, needle : String) -> Bool {
+  let target : Array[Byte] = []
+  for ch in needle {
+    target.push(ch.to_int().to_byte())
+  }
+  let n = target.length()
+  if n == 0 || haystack.length() < n {
+    return false
+  }
+  for i in 0..<=(haystack.length() - n) {
+    let mut matched = true
+    for j in 0..<n {
+      if haystack[i + j] != target[j] {
+        matched = false
+        break
+      }
+    }
+    if matched {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Whether `output` of a failed `moon check` says that the dependency graph does not
+/// support `target`. The moon of MoonBit 1.0 does not name the supported targets in this diagnostic.
+fn unsupported_target_diagnostic(output : String, target : String) -> Bool {
   output.contains(
-    "Selected backend 'wasm-gc' is incompatible with the dependency graph",
+    "Selected backend '\{target}' is incompatible with the dependency graph",
   ) &&
   output.contains("does not support this backend")
 }
@@ -434,18 +528,28 @@ test "the isolated workspace lists the consumer and each folder" {
 }
 
 ///|
-test "a target diagnostic names wasm-gc and the unsupported backend" {
+test "a target diagnostic names the selected target and the unsupported backend" {
   assert_true(
     unsupported_target_diagnostic(
       "Selected backend 'wasm-gc' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser' requires 'fixture/runtime-consumer/browser' whose active dependency graph does not support this backend. Dependency path: fixture/runtime-consumer/browser -> fixture/runtime-consumer/browser",
+      "wasm-gc",
+    ),
+  )
+  assert_true(
+    unsupported_target_diagnostic(
+      "Selected backend 'native' is incompatible with the dependency graph. 'fixture/runtime-consumer/browser_any' requires 'fixture/runtime-consumer/browser_any' whose active dependency graph does not support this backend.",
+      "native",
     ),
   )
   assert_false(
     unsupported_target_diagnostic(
       "Selected backend 'js' is incompatible with the dependency graph. 'x' requires 'x' whose active dependency graph does not support this backend.",
+      "wasm-gc",
     ),
   )
-  assert_false(unsupported_target_diagnostic("error: something else"))
+  assert_false(
+    unsupported_target_diagnostic("error: something else", "wasm-gc"),
+  )
 }
 
 ///|

@@ -8,20 +8,23 @@ later to a Literate console, readable text files and JSON Lines files.
 
 The module is optional. A library that only writes events depends on
 `moonrockz/moon-lander-logging` and on nothing else. This module imports core,
-logging and `moonbitlang/core/async`, and never configuration, mediator or hosting, so
-an application can use sinks without the application host.
+logging, runtime and `moonbitlang/core/async`, and never configuration, mediator or
+hosting, so an application can use sessions and sinks without the application host.
 
 | Package | What it holds | Targets |
 | --- | --- | --- |
-| `moonrockz/moon-lander-logging-hosting-async` | Typed settings and report values, the color decision | `wasm`, `wasm-gc`, `js`, `native` |
-| `moonrockz/moon-lander-logging-hosting-async/runtime` | Sessions, the writer task, console streams and files ([guide](runtime/README.mbt.md)) | `native`, `wasm` (Moonrun), `js` (Node.js and Bun) |
+| `moonrockz/moon-lander-logging-hosting-async` | Typed settings, `CustomSinkName`, report values, the color decision | `wasm`, `wasm-gc`, `js`, `native` |
+| `moonrockz/moon-lander-logging-hosting-async/session` | Four-target bounded async `Session`, `SessionLogger`, and record-aware `Destination` ([guide](session/README.mbt.md)) | `wasm`, `wasm-gc`, `js`, `native` |
+| `moonrockz/moon-lander-logging-hosting-async/runtime` | OS console streams and rolling files, re-exporting `Session` and `SessionLogger` ([guide](runtime/README.mbt.md)) | `native`, `wasm` (Moonrun), `js` (Node.js and Bun) |
+| `moonrockz/moon-lander-logging-hosting-async/browser` | Opt-in browser DevTools console logger and session destination ([guide](browser/README.mbt.md)) | `js`, `wasm-gc` |
 | `moonrockz/moon-lander-hosting/logging` | The opt-in host bridge that drains before the process ends ([guide](../hosting/logging/README.mbt.md)) | `native`, `js` |
 
 The pure layouts and rolling rules are in
 [`logging/formatting`](../logging/formatting/README.mbt.md) and
-[`logging/rolling`](../logging/rolling/README.mbt.md). The runtime has no sink on
-`wasm`, `wasm-gc` or a browser: an import of the runtime there fails at build time,
-and it never drops records silently. Bring your own `Logger` on those targets.
+[`logging/rolling`](../logging/rolling/README.mbt.md). The OS `runtime` package does
+not build on `wasm-gc`: an import of `runtime` there fails at build time, and it
+never drops records silently. Use `session` for four-target bounded sessions over
+caller-supplied outputs.
 
 ## Settings
 

@@ -77,7 +77,23 @@ test "a closed queue" {
 
 ///|
 test "time limits follow the clock of the engine" {
-  assert_eq(@driver.run_virtual(() => time_limits()), time_limits_expected())
+  assert_eq(
+    @driver.run_virtual(() => time_limits(clock=Virtual)),
+    time_limits_expected(),
+  )
+}
+
+///|
+test "Clock::timed_out_in_window enforces exact virtual time and real host bounds" {
+  assert_false(Virtual.timed_out_in_window(49L, 50L, 1000L))
+  assert_true(Virtual.timed_out_in_window(50L, 50L, 1000L))
+  assert_false(Virtual.timed_out_in_window(51L, 50L, 1000L))
+  assert_false(RealHost.timed_out_in_window(48L, 50L, 1000L))
+  assert_true(RealHost.timed_out_in_window(49L, 50L, 1000L))
+  assert_true(RealHost.timed_out_in_window(50L, 50L, 1000L))
+  assert_true(RealHost.timed_out_in_window(100L, 50L, 1000L))
+  assert_true(RealHost.timed_out_in_window(999L, 50L, 1000L))
+  assert_false(RealHost.timed_out_in_window(1000L, 50L, 1000L))
 }
 
 ///|

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time limits on real host clock: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Account for real host clock jitter in time_limits conformance scenario: design</h1>
+<p class="meta">OpenSpec change fix-runtime-timeout-real-clock | 2026-12-07 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> and <a href="specs/async-runtime/spec.md">the requirement</a>. On PR #185 (Windows <code>js</code>), <code>tests/runtime-conformance/core_wbtest.mbt</code> failed in <code>time_limits</code> because <code>(@runtime.now() - start) / 50 * 50</code> evaluated to <code>100</code> under Windows timer scheduling jitter instead of <code>50</code>. The same expression also fails if Node.js fires a 50 ms timer at 49 ms (evaluating to <code>0</code>).</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> keep exact 50 ms timeout checks on the virtual clock while checking real host clock bounds (<code>&gt;= 49 ms</code> and <code>&lt; 1,000 ms</code>) without flaky integer bucketing.</p>
+<p><strong>Non-goals:</strong> changing the runtime implementation or public library APIs.</p>
+
+<h2 id="decisions">Decisions</h2>
+<h3>TIM-1: Reuse the Clock enum in time_limits (call)</h3>
+<p><code>time_limits(clock~ : Clock)</code> reuses the existing <code>Clock</code> enum (<code>Virtual</code> and <code>RealHost</code>) introduced in <code>lander-lfo</code>. A pure helper <code>Clock::timed_out_in_window(elapsed, limit, sleep)</code> requires <code>elapsed == limit</code> on <code>Virtual</code> and <code>elapsed &gt;= limit - self.rounding() &amp;&amp; elapsed &lt; sleep</code> on <code>RealHost</code>.</p>
+<p>Alternative: widen the integer division bucket from 50 to 500. That still fails when a timer fires 1 ms early at 49 ms or when jitter crosses the bucket boundary. Rejected.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<ul>
+<li>A real host clock test still verifies that the timeout cancelled the 1,000 ms sleep before it finished and did not fire early beyond 1 ms of host clock rounding. Exact 50 ms timing remains enforced on every run under <code>Virtual</code>.</li>
+</ul>
+
+<h2 id="migration">Migration plan</h2>
+<p>None. No public library API changes.</p>
+</main>
+</body>
+</html>

@@ -53,7 +53,7 @@ async test "a closed queue" {
 
 ///|
 async test "time limits follow the clock of the engine" {
-  assert_eq(time_limits(), time_limits_expected())
+  assert_eq(time_limits(clock=RealHost), time_limits_expected())
 }
 
 ///|

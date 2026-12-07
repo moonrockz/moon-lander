@@ -1,0 +1,45 @@
+// The actors eventing bridge builds on all four targets (`wasm`, `wasm-gc`,
+// `js`, and `native`) using `moonrockz/moon-lander-actors/runtime` and
+// `moonrockz/eventing`.
+
+import {
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-actors" @actors_policy,
+  "moonrockz/moon-lander-actors/runtime" @actors_rt,
+  "moonrockz/eventing",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/int",
+}
+
+import {
+  "moonrockz/moon-lander-eventing" @eventing_bridge,
+  "moonrockz/moon-lander-eventing/actors" @eventing_actors,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/eventing",
+  "moonrockz/eventing/memory" @eventing_mem,
+  "moonbitlang/core/json",
+} for "test"
+
+// Async tests use the core async event loop, which is available on wasm, js,
+// and native; wasm-gc runs sync unit tests here and async acceptance tests
+// through `moonrockz/moon-lander-runtime/driver` in `tests/eventing-acceptance`.
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonrockz/moon-lander-actors" @actors_policy,
+  "moonrockz/moon-lander-actors/runtime" @actors_rt,
+  "moonbitlang/core/async" @aio,
+  "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/string",
+} for "test"
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+options(
+  targets: {
+    "decider_test.mbt": [ "wasm", "js", "native" ],
+    "projection_test.mbt": [ "wasm", "js", "native" ],
+    "README.mbt.md": [ "wasm", "js", "native" ],
+  },
+)

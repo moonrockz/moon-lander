@@ -33,6 +33,9 @@ import {
 ///   framework-modules "Runtime dependency direction").
 /// - The Moonrun driver package `pkgs/hosting/moonrun` builds only for wasm, so a program that
 ///   selects it fails to build for another target (openspec add-hosting-moonrun-driver).
+/// - The eventing module imports only core, logging, runtime, mediator, actors, hosting and
+///   `moonrockz/eventing`, and each bridge subpackage stays isolated from sibling bridge modules
+///   and subpackages (openspec add-eventing-bridges, framework-modules).
 ///
 /// A member is active when its line starts, after whitespace, with a quoted path (`"pkgs/x"` or
 /// `"./pkgs/x"`). A commented-out entry starts with `#`, so it does not count.
@@ -110,6 +113,14 @@ let framework : Array[(String, String, Array[String])] = [
     ],
   ),
   (
+    "pkgs/eventing",
+    "moonrockz/moon-lander-eventing",
+    [
+      "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-runtime",
+      "moonrockz/moon-lander-mediator", "moonrockz/moon-lander-actors", "moonrockz/moon-lander-hosting",
+    ],
+  ),
+  (
     "pkgs/lander",
     "moonrockz/moon-lander",
     [
@@ -129,6 +140,7 @@ let external_limits : Array[(String, Array[String])] = [
   ("pkgs/moonx", ["moonbitlang/x"]),
   ("pkgs/hubs", ["moonrockz/signalr"]),
   ("pkgs/plugins", ["moonrockz/extism"]),
+  ("pkgs/eventing", ["moonrockz/eventing"]),
 ]
 
 ///|
@@ -573,10 +585,56 @@ fn moonrun_package_errors(path : String, manifest : String) -> Array[String] {
 }
 
 ///|
+/// The mediator, actors and runtime modules, which are isolated to their own
+/// bridge subpackages inside `pkgs/eventing`.
+let mediator_module : String = "moonrockz/moon-lander-mediator"
+
+///|
+let actors_module : String = "moonrockz/moon-lander-actors"
+
+///|
+let runtime_module : String = "moonrockz/moon-lander-runtime"
+
+///|
+/// Report imports in a package of the eventing module that only another bridge
+/// subpackage can have: mediator belongs to `pkgs/eventing/mediator`, actors
+/// belongs to `pkgs/eventing/actors`, and hosting and runtime belong to
+/// `pkgs/eventing/hosting`. Sibling eventing bridge subpackages also stay isolated.
+fn eventing_package_errors(path : String, manifest : String) -> Array[String] {
+  guard path.has_prefix("pkgs/eventing/") else { return [] }
+  let errors = []
+  for name in imported_modules(manifest) {
+    for
+      (library, owner, text) in [
+        (mediator_module, "pkgs/eventing/mediator", "a mediator package"),
+        (actors_module, "pkgs/eventing/actors", "an actors package"),
+        (hosting_module, "pkgs/eventing/hosting", "a hosting package"),
+        (runtime_module, "pkgs/eventing/hosting", "a runtime package"),
+        (
+          "moonrockz/moon-lander-eventing/mediator", "pkgs/eventing/mediator", "the eventing mediator bridge",
+        ),
+        (
+          "moonrockz/moon-lander-eventing/actors", "pkgs/eventing/actors", "the eventing actors bridge",
+        ),
+        (
+          "moonrockz/moon-lander-eventing/hosting", "pkgs/eventing/hosting", "the eventing hosting bridge",
+        ),
+      ] {
+      if (name == library || name.has_prefix(library + "/")) &&
+        path != "\{owner}/moon.pkg" {
+        errors.push("\{path} imports \{name}; only \{owner} can import \{text}")
+      }
+    }
+  }
+  errors
+}
+
+///|
 /// The modules with rules for their package manifests. A rule of a module that is not in this list
 /// does not run.
 let package_rules : Array[String] = [
-  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/runtime",
+  "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/eventing",
+  "pkgs/runtime",
 ]
 
 ///|
@@ -591,6 +649,7 @@ async fn package_import_errors(dir : String) -> Array[String] {
     errors.append(moonrun_package_errors(path, manifest))
     errors.append(hubs_package_errors(path, manifest))
     errors.append(plugins_package_errors(path, manifest))
+    errors.append(eventing_package_errors(path, manifest))
     errors.append(runtime_package_errors(path, manifest))
   }
   for entry in @fs.readdir(dir) {
@@ -987,7 +1046,7 @@ test "each framework module folder is a member with its module name" {
   let active = [
     "pkgs/core", "pkgs/logging", "pkgs/runtime", "pkgs/config", "pkgs/mediator",
     "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
-    "pkgs/plugins", "pkgs/lander",
+    "pkgs/plugins", "pkgs/eventing", "pkgs/lander",
   ]
   let names : Map[String, String] = Map([])
   for entry in framework {
@@ -1047,19 +1106,28 @@ test "each framework module folder is a member with its module name" {
       "pkgs/plugins is a framework module folder but not an active member of moon.work",
     ],
   )
+  assert_eq(
+    framework_member_errors(
+      active.filter(path => path != "pkgs/eventing"),
+      names,
+    ),
+    [
+      "pkgs/eventing is a framework module folder but not an active member of moon.work",
+    ],
+  )
 }
 
 ///|
-test "the framework has twelve modules in the dependency direction" {
+test "the framework has thirteen modules in the dependency direction" {
   assert_eq(framework.map(entry => entry.0), [
     "pkgs/core", "pkgs/logging", "pkgs/runtime", "pkgs/config", "pkgs/mediator",
     "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
-    "pkgs/plugins", "pkgs/lander",
+    "pkgs/plugins", "pkgs/eventing", "pkgs/lander",
   ])
 }
 
 ///|
-test "the runtime module imports no module, and only mediator, actors and the umbrella import it" {
+test "the runtime module imports no module, and only mediator, logging-hosting-async, actors, eventing and the umbrella import it" {
   assert_eq(
     dependency_errors(
       "pkgs/runtime", "name = \"moonrockz/moon-lander-runtime\"\n",
@@ -1083,7 +1151,8 @@ test "the runtime module imports no module, and only mediator, actors and the um
   let runtime_import = "import {\n  \"moonrockz/moon-lander-runtime@0.18.0\",\n}\n"
   for
     path in [
-      "pkgs/mediator", "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/lander",
+      "pkgs/mediator", "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/eventing",
+      "pkgs/lander",
     ] {
     assert_eq(dependency_errors(path, runtime_import), [], msg=path)
   }
@@ -1283,6 +1352,145 @@ test "only the hosting package of plugins imports hosting, and only the wasm pac
       "\{path} imports moonrockz/extism/engine; only pkgs/plugins/wasm can import an Extism package",
     ])
   }
+}
+
+///|
+test "eventing imports core, logging, runtime, mediator, actors, hosting and eventing, and no other module imports eventing" {
+  let manifest =
+    #|import {
+    #|  "moonrockz/moon-lander-core@0.19.0",
+    #|  "moonrockz/moon-lander-logging@0.19.0",
+    #|  "moonrockz/moon-lander-runtime@0.19.0",
+    #|  "moonrockz/moon-lander-mediator@0.19.0",
+    #|  "moonrockz/moon-lander-actors@0.19.0",
+    #|  "moonrockz/moon-lander-hosting@0.19.0",
+    #|  "moonrockz/eventing@0.1.0",
+    #|}
+  assert_eq(dependency_errors("pkgs/eventing", manifest), [])
+  for
+    forbidden in [
+      "moonrockz/moon-lander-config", "moonrockz/moon-lander-moonx", "moonrockz/moon-lander-hubs",
+      "moonrockz/moon-lander-plugins", "moonrockz/moon-lander",
+    ] {
+    assert_eq(
+      dependency_errors(
+        "pkgs/eventing",
+        "import {\n  \"\{forbidden}@0.19.0\",\n}\n",
+      ),
+      [
+        "moonrockz/moon-lander-eventing imports \{forbidden}, against the dependency direction of the framework modules",
+      ],
+    )
+  }
+  assert_eq(
+    dependency_errors(
+      "pkgs/eventing", "import {\n  \"moonrockz/ion@0.8.0\",\n}\n",
+    ),
+    [
+      "pkgs/eventing imports moonrockz/ion; moonrockz/moon-lander-eventing imports no external module except moonrockz/eventing",
+    ],
+  )
+  for
+    entry in [
+      ("pkgs/lander", "moonrockz/moon-lander"),
+      ("pkgs/hosting", "moonrockz/moon-lander-hosting"),
+      ("pkgs/mediator", "moonrockz/moon-lander-mediator"),
+      ("pkgs/actors", "moonrockz/moon-lander-actors"),
+      ("pkgs/hubs", "moonrockz/moon-lander-hubs"),
+      ("pkgs/plugins", "moonrockz/moon-lander-plugins"),
+    ] {
+    assert_eq(
+      dependency_errors(
+        entry.0,
+        "import {\n  \"moonrockz/moon-lander-eventing@0.19.0\",\n}\n",
+      ),
+      [
+        "\{entry.1} imports moonrockz/moon-lander-eventing, against the dependency direction of the framework modules",
+      ],
+    )
+  }
+}
+
+///|
+test "eventing root and bridge subpackages stay strictly isolated" {
+  let root_ok = "import { \"moonrockz/moon-lander-core\", \"moonrockz/moon-lander-logging\", \"moonrockz/eventing\" }"
+  assert_eq(eventing_package_errors("pkgs/eventing/moon.pkg", root_ok), [])
+  let mediator_ok = "import { \"moonrockz/moon-lander-eventing\", \"moonrockz/moon-lander-mediator\", \"moonrockz/moon-lander-mediator/async\" }"
+  assert_eq(
+    eventing_package_errors("pkgs/eventing/mediator/moon.pkg", mediator_ok),
+    [],
+  )
+  let actors_ok = "import { \"moonrockz/moon-lander-eventing\", \"moonrockz/moon-lander-actors\", \"moonrockz/moon-lander-actors/runtime\" }"
+  assert_eq(
+    eventing_package_errors("pkgs/eventing/actors/moon.pkg", actors_ok),
+    [],
+  )
+  let hosting_ok = "import { \"moonrockz/moon-lander-eventing\", \"moonrockz/moon-lander-hosting\", \"moonrockz/moon-lander-runtime\" }"
+  assert_eq(
+    eventing_package_errors("pkgs/eventing/hosting/moon.pkg", hosting_ok),
+    [],
+  )
+  // Root rejects mediator, actors, hosting, and runtime.
+  assert_eq(
+    eventing_package_errors(
+      "pkgs/eventing/moon.pkg", "import { \"moonrockz/moon-lander-mediator\", \"moonrockz/moon-lander-actors/runtime\", \"moonrockz/moon-lander-hosting\", \"moonrockz/moon-lander-runtime\" }",
+    ),
+    [
+      "pkgs/eventing/moon.pkg imports moonrockz/moon-lander-mediator; only pkgs/eventing/mediator can import a mediator package",
+      "pkgs/eventing/moon.pkg imports moonrockz/moon-lander-actors/runtime; only pkgs/eventing/actors can import an actors package",
+      "pkgs/eventing/moon.pkg imports moonrockz/moon-lander-hosting; only pkgs/eventing/hosting can import a hosting package",
+      "pkgs/eventing/moon.pkg imports moonrockz/moon-lander-runtime; only pkgs/eventing/hosting can import a runtime package",
+    ],
+  )
+  // Mediator rejects actors, hosting, and runtime.
+  assert_eq(
+    eventing_package_errors(
+      "pkgs/eventing/mediator/moon.pkg", "import { \"moonrockz/moon-lander-actors\", \"moonrockz/moon-lander-hosting\", \"moonrockz/moon-lander-runtime\" }",
+    ),
+    [
+      "pkgs/eventing/mediator/moon.pkg imports moonrockz/moon-lander-actors; only pkgs/eventing/actors can import an actors package",
+      "pkgs/eventing/mediator/moon.pkg imports moonrockz/moon-lander-hosting; only pkgs/eventing/hosting can import a hosting package",
+      "pkgs/eventing/mediator/moon.pkg imports moonrockz/moon-lander-runtime; only pkgs/eventing/hosting can import a runtime package",
+    ],
+  )
+  // Actors rejects mediator, hosting, and runtime.
+  assert_eq(
+    eventing_package_errors(
+      "pkgs/eventing/actors/moon.pkg", "import { \"moonrockz/moon-lander-mediator/async\", \"moonrockz/moon-lander-hosting\", \"moonrockz/moon-lander-runtime\" }",
+    ),
+    [
+      "pkgs/eventing/actors/moon.pkg imports moonrockz/moon-lander-mediator/async; only pkgs/eventing/mediator can import a mediator package",
+      "pkgs/eventing/actors/moon.pkg imports moonrockz/moon-lander-hosting; only pkgs/eventing/hosting can import a hosting package",
+      "pkgs/eventing/actors/moon.pkg imports moonrockz/moon-lander-runtime; only pkgs/eventing/hosting can import a runtime package",
+    ],
+  )
+  // Hosting rejects mediator and actors.
+  assert_eq(
+    eventing_package_errors(
+      "pkgs/eventing/hosting/moon.pkg", "import { \"moonrockz/moon-lander-mediator\", \"moonrockz/moon-lander-actors\" }",
+    ),
+    [
+      "pkgs/eventing/hosting/moon.pkg imports moonrockz/moon-lander-mediator; only pkgs/eventing/mediator can import a mediator package",
+      "pkgs/eventing/hosting/moon.pkg imports moonrockz/moon-lander-actors; only pkgs/eventing/actors can import an actors package",
+    ],
+  )
+  // Sibling eventing subpackages stay isolated from one another.
+  assert_eq(
+    eventing_package_errors(
+      "pkgs/eventing/mediator/moon.pkg", "import { \"moonrockz/moon-lander-eventing/actors\", \"moonrockz/moon-lander-eventing/hosting\" }",
+    ),
+    [
+      "pkgs/eventing/mediator/moon.pkg imports moonrockz/moon-lander-eventing/actors; only pkgs/eventing/actors can import the eventing actors bridge",
+      "pkgs/eventing/mediator/moon.pkg imports moonrockz/moon-lander-eventing/hosting; only pkgs/eventing/hosting can import the eventing hosting bridge",
+    ],
+  )
+  // Unrelated modules are unaffected.
+  assert_eq(
+    eventing_package_errors(
+      "tests/eventing-acceptance/moon.pkg", "import { \"moonrockz/moon-lander-mediator\", \"moonrockz/moon-lander-actors\", \"moonrockz/moon-lander-hosting\" }",
+    ),
+    [],
+  )
 }
 
 ///|
@@ -1586,6 +1794,7 @@ async test "validation reads the package manifests of hubs, hosting and plugins"
   for
     package_dir in [
       "pkgs/hubs/hosting", "pkgs/hubs/runtime", "pkgs/hosting/moonrun", "pkgs/plugins/abi",
+      "pkgs/eventing/mediator", "pkgs/eventing/actors", "pkgs/eventing/hosting",
       "pkgs/runtime/kernel",
     ] {
     @fs.mkdir("\{dir}/\{package_dir}", recursive=true)
@@ -1600,12 +1809,24 @@ async test "validation reads the package manifests of hubs, hosting and plugins"
     "\{dir}/pkgs/hosting/moonrun/moon.pkg",
     "supported_targets = \"wasm\"\n",
   )
+  @fs.write_file(
+    "\{dir}/pkgs/eventing/hosting/moon.pkg",
+    "import { \"moonrockz/moon-lander-hosting\", \"moonrockz/moon-lander-runtime\" }",
+  )
   let (code, output) = run()
   assert_eq(code, 0, msg=output)
   @fs.write_file("\{dir}/pkgs/hubs/runtime/moon.pkg", hosting)
   @fs.write_file(
     "\{dir}/pkgs/plugins/abi/moon.pkg",
     "import { \"moonrockz/extism\" }",
+  )
+  @fs.write_file(
+    "\{dir}/pkgs/eventing/moon.pkg",
+    "import { \"moonrockz/moon-lander-runtime\" }",
+  )
+  @fs.write_file(
+    "\{dir}/pkgs/eventing/mediator/moon.pkg",
+    "import { \"moonrockz/moon-lander-actors\" }",
   )
   @fs.write_file(
     "\{dir}/pkgs/runtime/kernel/moon.pkg",
@@ -1629,6 +1850,18 @@ async test "validation reads the package manifests of hubs, hosting and plugins"
   assert_true(
     output.contains(
       "pkgs/plugins/abi/moon.pkg imports moonrockz/extism; only pkgs/plugins/wasm",
+    ),
+    msg=output,
+  )
+  assert_true(
+    output.contains(
+      "pkgs/eventing/moon.pkg imports moonrockz/moon-lander-runtime; only pkgs/eventing/hosting",
+    ),
+    msg=output,
+  )
+  assert_true(
+    output.contains(
+      "pkgs/eventing/mediator/moon.pkg imports moonrockz/moon-lander-actors; only pkgs/eventing/actors",
     ),
     msg=output,
   )

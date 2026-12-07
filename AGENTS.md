@@ -177,7 +177,7 @@ agent installs the pinned toolchain with `.github/workflows/copilot-setup-steps.
 
 ## Publishing
 
-The framework is twelve modules, and each imports only the modules below it
+The framework is thirteen modules, and each imports only the modules below it
 (`mise run validate` checks this). The module list and the import rules are in
 [CODING_STANDARDS.md, section 7](CODING_STANDARDS.md#7-module-boundaries). The module
 names are provisional.

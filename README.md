@@ -103,8 +103,8 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:logging-sinks` | Run console, file, drain and signal scenarios in native, Node.js and Bun children, kill a writer on native and Moonrun, the ESM load, and the isolated logging consumers |
 | `mise run check:config` | Run core/profile acceptance, native/js profile files, and compare complete observations on all four targets |
 | `mise run check:formats` | Verify parser trimming, linked format overrides and leak rejection on all four targets |
-| `mise run check:framework-registry` | Audit all sixteen candidate archives and build isolated registry consumers on supported targets |
-| `mise run check:framework-published` | Release-only gate for all sixteen public archives and approved checksums |
+| `mise run check:framework-registry` | Audit all seventeen candidate archives and build isolated registry consumers on supported targets |
+| `mise run check:framework-published` | Release-only gate for all seventeen public archives and approved checksums |
 | `mise run check:moonx` | Qualify the optional launcher with the primary stock compiler and a real Node-owned host |
 | `mise run check:moonx-runtime` | Reconstruct and verify frozen source, patches, licenses and provenance |
 | `mise run check:moonx-retained` | Run retained upstream native and Wasm tests sequentially |
@@ -306,6 +306,12 @@ script. Also update the assessed versions above.
   build package), plugins of each kind in worker processes, a guest package for
   MoonBit modules, and `plugin_service` for a host. The
   [plugin guides](docs/guides/plugins/index.md) write a plugin and run it in each kind.
+- `pkgs/eventing/` contains [`moonrockz/moon-lander-eventing`](pkgs/eventing/README.mbt.md),
+  the optional framework module that bridges `moonrockz/eventing` into Moon-Lander:
+  typed store-error classification, safe epoch-millisecond clock adaptation,
+  immutable retry backoff and failure policies, secret-safe logging enrichment, and
+  composable telemetry observers across all four targets (`wasm`, `wasm-gc`, `js`,
+  and `native`).
 - `apps/site/` is the unpublished docs site tool `moonrockz/moon-lander-site`. It
   builds the static site at `https://moonrockz.github.io/moon-lander/` with
   `moonrockz/telescope@0.7.1`. It owns the Moon-Lander landing page and content adapters.
@@ -407,7 +413,7 @@ queries, runtime cell capability inspection, and Ion-backed metadata. See
 
 Release versions are shared across workspace members. The framework modules
 listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` and
-`moonrockz/signalr` are in the publication allowlist of sixteen libraries and publish
+`moonrockz/signalr` are in the publication allowlist of seventeen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
 for example `moon add moonrockz/moon-lander@0.19.0`. The workspace root, docs site, `tests`
@@ -419,7 +425,7 @@ pull request that sets the version with `scripts/versions.mbtx set X.Y.Z` and
 adds the `## X.Y.Z` section to `CHANGELOG.md`. The Release workflow dry-runs
 its checks on that pull request. Merging it to `main` is the owner's approval:
 the workflow then runs the full check, publishes the public modules with the
-`MOONCAKES_USER_TOKEN` organization secret, verifies all sixteen published archives against approved checksums, runs isolated
+`MOONCAKES_USER_TOKEN` organization secret, verifies all seventeen published archives against approved checksums, runs isolated
 registry consumers and the format override checks on supported targets, and creates the GitHub
 release. See [the contributing guide](CONTRIBUTING.md).
 

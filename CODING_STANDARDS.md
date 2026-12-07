@@ -202,20 +202,21 @@ fault of one system does not show there.
 
 ## 7. Module boundaries
 
-The framework is twelve modules: `moonrockz/moon-lander-core`,
+The framework is thirteen modules: `moonrockz/moon-lander-core`,
 `moonrockz/moon-lander-logging`, `moonrockz/moon-lander-runtime`,
 `moonrockz/moon-lander-config`, `moonrockz/moon-lander-mediator`,
 the optional `moonrockz/moon-lander-logging-hosting-async`, the optional
 `moonrockz/moon-lander-actors`, `moonrockz/moon-lander-hosting`, the optional
 parent-only `moonrockz/moon-lander-moonx`, the optional `moonrockz/moon-lander-hubs`,
-the optional `moonrockz/moon-lander-plugins`, and the umbrella `moonrockz/moon-lander`.
+the optional `moonrockz/moon-lander-plugins`, the optional
+`moonrockz/moon-lander-eventing`, and the umbrella `moonrockz/moon-lander`.
 Each imports only the modules below it (`mise run validate` checks this). The module
 names are provisional.
 
 - `logging` imports only the MoonBit core library.
 - `runtime` imports only the MoonBit core library: its kernel package never imports
   `moonbitlang/core/async`, its root package imports it only outside wasm-gc, and only
-  mediator, logging-hosting-async, actors and the umbrella import the runtime module.
+  mediator, logging-hosting-async, actors, eventing and the umbrella import the runtime module.
 - `logging-hosting-async` imports core, logging, runtime and `moonbitlang/core/async`,
   never config, mediator or hosting.
 - `actors` imports only core, `moonbitlang/core/async` and `moonrockz/ion`, with only
@@ -225,6 +226,10 @@ names are provisional.
 - `plugins` imports only core, logging, hosting and `moonrockz/extism`, with hosting
   only in its `hosting` package and Extism only in its `wasm` package, and no other
   framework module imports it.
+- `eventing` imports only core, logging, runtime, mediator, actors, hosting and
+  `moonrockz/eventing`, with mediator only in its `mediator` package, actors only in
+  its `actors` package, and hosting and runtime only in its `hosting` package, and no
+  other framework module imports it.
 - The standalone `moonrockz/signalr` imports no module except the MoonBit core library.
 - Moonx imports no framework module or canonical async, and no other framework module
   imports Moonx. Its `/launch` command is a process adapter, not an application

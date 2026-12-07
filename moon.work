@@ -11,6 +11,7 @@ members = [
   "./pkgs/hosting",
   "./pkgs/hubs",
   "./pkgs/plugins",
+  "./pkgs/eventing",
   "./pkgs/moonx",
   "./pkgs/lander",
   "./pkgs/notebooks",

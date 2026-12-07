@@ -1,0 +1,221 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-eventing"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/eventing",
+  "moonrockz/moon-lander-core",
+  "moonrockz/moon-lander-logging",
+}
+
+// Values
+pub fn classify_store_error(@eventing.EventStoreError) -> EventStoreErrorKind
+
+pub fn clock_from_epoch_millis(() -> Int64) -> @eventing.Clock
+
+pub fn format_store_error(@eventing.EventStoreError) -> String
+
+pub fn logger_with_metadata(&@moon-lander-logging.Logger, @eventing.EventMetadata) -> &@moon-lander-logging.Logger
+
+pub fn logger_with_projection(&@moon-lander-logging.Logger, @eventing.ProjectionName) -> &@moon-lander-logging.Logger
+
+pub fn logger_with_stream(&@moon-lander-logging.Logger, @eventing.StreamId, stream_type? : @eventing.StreamType) -> &@moon-lander-logging.Logger
+
+pub fn metadata_properties(@eventing.EventMetadata) -> Array[(String, @json.Json)]
+
+pub fn store_error_disposition(@eventing.EventStoreError) -> FailureDisposition
+
+pub fn store_error_properties(@eventing.EventStoreError) -> Array[(String, @json.Json)]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror AttemptCountError {
+  NonPositive(value~ : Int32)
+}
+pub fn AttemptCountError::equal(Self, Self) -> Bool
+pub fn AttemptCountError::message(Self) -> String
+pub fn AttemptCountError::not_equal(Self, Self) -> Bool
+pub fn AttemptCountError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror BackoffPolicyError {
+  MaxDelayBelowInitial(initial~ : @moon-lander-core.TimeLimit, max~ : @moon-lander-core.TimeLimit)
+  NonPositiveMultiplier(value~ : Int32)
+}
+pub fn BackoffPolicyError::equal(Self, Self) -> Bool
+pub fn BackoffPolicyError::message(Self) -> String
+pub fn BackoffPolicyError::not_equal(Self, Self) -> Bool
+pub fn BackoffPolicyError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub suberror FailureLimitError {
+  NonPositive(value~ : Int32)
+}
+pub fn FailureLimitError::equal(Self, Self) -> Bool
+pub fn FailureLimitError::message(Self) -> String
+pub fn FailureLimitError::not_equal(Self, Self) -> Bool
+pub fn FailureLimitError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct AttemptCount {
+  // private fields
+}
+pub fn AttemptCount::compare(Self, Self) -> Int32
+pub fn AttemptCount::equal(Self, Self) -> Bool
+pub fn AttemptCount::first() -> Self
+pub fn AttemptCount::hash(Self) -> Int32
+pub fn AttemptCount::hash_combine(Self, Hasher) -> Unit
+pub fn AttemptCount::next(Self) -> Self
+pub fn AttemptCount::not_equal(Self, Self) -> Bool
+pub fn AttemptCount::op_ge(Self, Self) -> Bool
+pub fn AttemptCount::op_gt(Self, Self) -> Bool
+pub fn AttemptCount::op_le(Self, Self) -> Bool
+pub fn AttemptCount::op_lt(Self, Self) -> Bool
+pub fn AttemptCount::parse(Int32) -> Self raise AttemptCountError
+pub fn AttemptCount::to_int(Self) -> Int32
+pub fn AttemptCount::to_repr(Self) -> @debug.Repr
+pub fn AttemptCount::to_string(Self) -> String
+pub impl Show for AttemptCount
+
+#derive(Eq, @debug.Debug)
+pub struct BackoffPolicy {
+  // private fields
+}
+pub fn BackoffPolicy::default() -> Self
+pub fn BackoffPolicy::delay_for_attempt(Self, AttemptCount) -> @moon-lander-core.TimeLimit
+pub fn BackoffPolicy::equal(Self, Self) -> Bool
+pub fn BackoffPolicy::fixed(@moon-lander-core.TimeLimit) -> Self
+pub fn BackoffPolicy::initial_delay(Self) -> @moon-lander-core.TimeLimit
+pub fn BackoffPolicy::max_delay(Self) -> @moon-lander-core.TimeLimit
+pub fn BackoffPolicy::multiplier(Self) -> Int32
+pub fn BackoffPolicy::new(initial_delay~ : @moon-lander-core.TimeLimit, max_delay~ : @moon-lander-core.TimeLimit, multiplier? : Int32) -> Self raise BackoffPolicyError
+pub fn BackoffPolicy::not_equal(Self, Self) -> Bool
+pub fn BackoffPolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum CommandOutcomeKind {
+  Accepted
+  NoOp
+  Rejected
+}
+pub fn CommandOutcomeKind::as_string(Self) -> String
+pub fn CommandOutcomeKind::equal(Self, Self) -> Bool
+pub fn CommandOutcomeKind::hash(Self) -> Int32
+pub fn CommandOutcomeKind::hash_combine(Self, Hasher) -> Unit
+pub fn CommandOutcomeKind::not_equal(Self, Self) -> Bool
+pub fn CommandOutcomeKind::to_repr(Self) -> @debug.Repr
+pub fn CommandOutcomeKind::to_string(Self) -> String
+pub impl Show for CommandOutcomeKind
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EventStoreErrorKind {
+  ConcurrencyConflict
+  DuplicateEventId
+  Codec
+  InvalidStream
+  Storage
+}
+pub fn EventStoreErrorKind::as_string(Self) -> String
+pub fn EventStoreErrorKind::equal(Self, Self) -> Bool
+pub fn EventStoreErrorKind::hash(Self) -> Int32
+pub fn EventStoreErrorKind::hash_combine(Self, Hasher) -> Unit
+pub fn EventStoreErrorKind::not_equal(Self, Self) -> Bool
+pub fn EventStoreErrorKind::to_repr(Self) -> @debug.Repr
+pub fn EventStoreErrorKind::to_string(Self) -> String
+pub impl Show for EventStoreErrorKind
+
+pub struct EventingObserver {
+  // private fields
+}
+pub fn EventingObserver::combine(Self, Self) -> Self
+pub fn EventingObserver::from_logger(&@moon-lander-logging.Logger) -> Self
+pub fn EventingObserver::new((EventingTelemetryEvent) -> Unit) -> Self
+pub fn EventingObserver::noop() -> Self
+pub fn EventingObserver::record(Self, EventingTelemetryEvent) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EventingTelemetryEvent {
+  CommandExecuted(stream_id~ : @eventing.StreamId, stream_type~ : @eventing.StreamType?, outcome~ : CommandOutcomeKind, emitted_count~ : Int32)
+  CommandFailed(stream_id~ : @eventing.StreamId, stream_type~ : @eventing.StreamType?, error_kind~ : EventStoreErrorKind)
+  PostCommitPublishFailed(stream_id~ : @eventing.StreamId, committed_count~ : Int32, failed_event_index~ : Int32)
+  BatchProcessed(projection~ : @eventing.ProjectionName, events_processed~ : Int32, last_position~ : @eventing.GlobalPosition?)
+  BatchFailed(projection~ : @eventing.ProjectionName, error_kind~ : EventStoreErrorKind, consecutive_failures~ : AttemptCount)
+  ProjectionStopped(projection~ : @eventing.ProjectionName, reason~ : ProjectionStopReason)
+}
+pub fn EventingTelemetryEvent::equal(Self, Self) -> Bool
+pub fn EventingTelemetryEvent::not_equal(Self, Self) -> Bool
+pub fn EventingTelemetryEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FailureDecision {
+  Retry(delay~ : @moon-lander-core.TimeLimit)
+  Stop
+}
+pub fn FailureDecision::equal(Self, Self) -> Bool
+pub fn FailureDecision::not_equal(Self, Self) -> Bool
+pub fn FailureDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum FailureDisposition {
+  TransientConflict
+  Duplicate
+  Permanent
+}
+pub fn FailureDisposition::as_string(Self) -> String
+pub fn FailureDisposition::equal(Self, Self) -> Bool
+pub fn FailureDisposition::hash(Self) -> Int32
+pub fn FailureDisposition::hash_combine(Self, Hasher) -> Unit
+pub fn FailureDisposition::not_equal(Self, Self) -> Bool
+pub fn FailureDisposition::to_repr(Self) -> @debug.Repr
+pub fn FailureDisposition::to_string(Self) -> String
+pub impl Show for FailureDisposition
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct FailureLimit {
+  // private fields
+}
+pub fn FailureLimit::compare(Self, Self) -> Int32
+pub fn FailureLimit::equal(Self, Self) -> Bool
+pub fn FailureLimit::hash(Self) -> Int32
+pub fn FailureLimit::hash_combine(Self, Hasher) -> Unit
+pub fn FailureLimit::not_equal(Self, Self) -> Bool
+pub fn FailureLimit::op_ge(Self, Self) -> Bool
+pub fn FailureLimit::op_gt(Self, Self) -> Bool
+pub fn FailureLimit::op_le(Self, Self) -> Bool
+pub fn FailureLimit::op_lt(Self, Self) -> Bool
+pub fn FailureLimit::parse(Int32) -> Self raise FailureLimitError
+pub fn FailureLimit::to_int(Self) -> Int32
+pub fn FailureLimit::to_repr(Self) -> @debug.Repr
+pub fn FailureLimit::to_string(Self) -> String
+pub impl Show for FailureLimit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FailurePolicy {
+  RetryForever(BackoffPolicy)
+  StopAfter(max_failures~ : FailureLimit, backoff~ : BackoffPolicy)
+}
+pub fn FailurePolicy::decide(Self, consecutive_failures~ : AttemptCount) -> FailureDecision
+pub fn FailurePolicy::equal(Self, Self) -> Bool
+pub fn FailurePolicy::not_equal(Self, Self) -> Bool
+pub fn FailurePolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ProjectionStopReason {
+  GracefulStop
+  Failed(EventStoreErrorKind)
+  Cancelled
+}
+pub fn ProjectionStopReason::as_string(Self) -> String
+pub fn ProjectionStopReason::equal(Self, Self) -> Bool
+pub fn ProjectionStopReason::hash(Self) -> Int32
+pub fn ProjectionStopReason::hash_combine(Self, Hasher) -> Unit
+pub fn ProjectionStopReason::not_equal(Self, Self) -> Bool
+pub fn ProjectionStopReason::to_repr(Self) -> @debug.Repr
+pub fn ProjectionStopReason::to_string(Self) -> String
+pub impl Show for ProjectionStopReason
+
+// Type aliases
+
+// Traits

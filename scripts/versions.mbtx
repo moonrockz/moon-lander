@@ -701,3 +701,78 @@ async test "the actors module shares the root version, and set updates it and it
   )
   assert_eq(code, 0, msg=out.text() + err.text())
 }
+
+///|
+async test "the eventing module shares the root version while keeping its external eventing pin" {
+  let script = @fs.realpath("versions.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-versions-eventing")
+  defer @fs.rmdir(dir, recursive=true)
+  @fs.mkdir("\{dir}/pkgs/moonx/launch", recursive=true)
+  @fs.write_file(
+    "\{dir}/pkgs/moonx/launch/version.mbt",
+    "let package_version : PackageVersion = PackageVersion(\"0.19.0\")\n",
+  )
+  @fs.mkdir("\{dir}/pkgs/plugins/abi", recursive=true)
+  @fs.write_file(
+    "\{dir}/pkgs/plugins/abi/build.zig.zon",
+    ".{\n    .name = .moonlander_plugin,\n    .version = \"0.19.0\",\n}\n",
+  )
+  @fs.write_file(
+    "\{dir}/moon.mod",
+    "name = \"moon-lander-workspace\"\nprivate = true\nversion = \"0.19.0\"\n",
+  )
+  @fs.mkdir("\{dir}/pkgs/core", recursive=true)
+  @fs.write_file(
+    "\{dir}/pkgs/core/moon.mod",
+    "name = \"moonrockz/moon-lander-core\"\nversion = \"0.19.0\"\n",
+  )
+  @fs.mkdir("\{dir}/pkgs/eventing", recursive=true)
+  @fs.write_file(
+    "\{dir}/pkgs/eventing/moon.mod",
+    "name = \"moonrockz/moon-lander-eventing\"\nversion = \"0.18.0\"\n\nimport {\n  \"moonrockz/moon-lander-core@0.19.0\",\n  \"moonrockz/eventing@0.1.0\",\n}\n",
+  )
+  @fs.mkdir("\{dir}/pkgs/lander", recursive=true)
+  @fs.write_file(
+    "\{dir}/pkgs/lander/moon.mod",
+    "name = \"moonrockz/moon-lander\"\nversion = \"0.19.0\"\n",
+  )
+  @fs.write_file(
+    "\{dir}/pkgs/lander/version.mbt",
+    "pub fn version() -> String {\n  \"0.19.0\"\n}\n",
+  )
+  @fs.write_file(
+    "\{dir}/pkgs/lander/version_test.mbt",
+    "inspect(@lander.version(), content=\"0.19.0\")\n",
+  )
+  @fs.write_file(
+    "\{dir}/moon.work",
+    "members = [\n  \".\",\n  \"./pkgs/core\",\n  \"./pkgs/eventing\",\n  \"./pkgs/lander\",\n]\n",
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "check"],
+    cwd=dir,
+  )
+  let text = out.text() + err.text()
+  assert_not_eq(code, 0, msg=text)
+  assert_true(
+    text.contains("pkgs/eventing/moon.mod: found 0.18.0, expected 0.19.0"),
+    msg=text,
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "set", "0.20.0"],
+    cwd=dir,
+  )
+  assert_eq(code, 0, msg=out.text() + err.text())
+  let eventing = @fs.read_file("\{dir}/pkgs/eventing/moon.mod").text()
+  assert_eq(mod_version(eventing), Some("0.20.0"))
+  assert_true(eventing.contains("\"moonrockz/moon-lander-core@0.20.0\""))
+  assert_true(eventing.contains("\"moonrockz/eventing@0.1.0\""))
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "check"],
+    cwd=dir,
+  )
+  assert_eq(code, 0, msg=out.text() + err.text())
+}

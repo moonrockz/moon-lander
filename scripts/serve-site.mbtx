@@ -223,7 +223,9 @@ async fn main {
       group.spawn_bg(watch_sources)
     }
     let result = @process.run(
-      "_build/native/release/build/moonrockz/moon-lander-site/driver/driver.exe",
+      @fs.realpath(
+        "_build/native/release/build/moonrockz/moon-lander-site/driver/driver.exe",
+      ),
       [
         "serve",
         "--root",

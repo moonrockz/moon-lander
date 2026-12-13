@@ -1,0 +1,319 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-core/authorization"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+#derive(@debug.Debug)
+pub suberror Forbidden {
+  Forbidden(Reason)
+}
+
+#derive(@debug.Debug)
+pub suberror MappingError {
+  WrongProfile
+  InvalidInterval
+  InvalidClaim(Claim)
+}
+
+#derive(@debug.Debug)
+pub suberror NameError {
+  EmptyName(String)
+  InvalidScope
+  InvalidKind
+}
+
+#derive(Eq, @debug.Debug)
+pub suberror PolicyError {
+  UnknownEntitlement
+  EntitlementCycle
+  DuplicateResource
+  UnknownResource
+  CrossTenant
+  ResourceCycle
+  DuplicateGrant
+  WrongIssuer
+}
+
+// Types and methods
+pub struct Access {
+  // private fields
+}
+pub fn Access::actor(Self) -> Principal
+pub fn Access::expiry(Self) -> Int64
+
+#derive(Eq, Hash)
+pub struct Audience {
+  // private fields
+}
+pub fn Audience::equal(Self, Self) -> Bool
+pub fn Audience::hash(Self) -> Int32
+pub fn Audience::hash_combine(Self, Hasher) -> Unit
+pub fn Audience::not_equal(Self, Self) -> Bool
+pub fn Audience::parse(String) -> Self raise NameError
+pub fn Audience::text(Self) -> String
+
+pub(all) enum Authority {
+  Current(Policy)
+  MissingPolicy
+  Unavailable
+}
+pub fn Authority::decide(Self, Verification[Access], Request, now~ : Int64) -> Decision
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Claim {
+  Roles
+  Groups
+  Entitlements
+  Scopes
+}
+
+pub struct Decision {
+  reason : Reason
+  entitlement : Entitlement
+  resource : Resource
+  actor : Principal?
+  grantor : Principal?
+  grant : GrantId?
+  revision : Revision?
+}
+pub fn Decision::allowed(Self) -> Bool
+pub fn Decision::outcome(Self) -> Outcome
+pub fn Decision::require(Self) -> Unit raise Forbidden
+
+#derive(Eq, Hash)
+pub struct Entitlement {
+  // private fields
+}
+pub fn Entitlement::equal(Self, Self) -> Bool
+pub fn Entitlement::hash(Self) -> Int32
+pub fn Entitlement::hash_combine(Self, Hasher) -> Unit
+pub fn Entitlement::not_equal(Self, Self) -> Bool
+pub fn Entitlement::parse(String) -> Self raise NameError
+pub fn Entitlement::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Extent {
+  Exact
+  Subtree
+}
+
+pub(all) struct Grant {
+  id : GrantId
+  actor : Principal
+  grantor : Principal?
+  resource : Resource
+  entitlement : Entitlement
+  extent : Extent
+  requires : Requirement?
+}
+pub fn Grant::new(GrantId, actor~ : Principal, resource~ : Resource, entitlement~ : Entitlement, extent? : Extent, grantor? : Principal, requires? : Requirement) -> Self
+
+#derive(Eq, Hash)
+pub struct GrantId {
+  // private fields
+}
+pub fn GrantId::equal(Self, Self) -> Bool
+pub fn GrantId::hash(Self) -> Int32
+pub fn GrantId::hash_combine(Self, Hasher) -> Unit
+pub fn GrantId::not_equal(Self, Self) -> Bool
+pub fn GrantId::parse(String) -> Self raise NameError
+pub fn GrantId::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct Group {
+  // private fields
+}
+pub fn Group::equal(Self, Self) -> Bool
+pub fn Group::hash(Self) -> Int32
+pub fn Group::hash_combine(Self, Hasher) -> Unit
+pub fn Group::not_equal(Self, Self) -> Bool
+pub fn Group::parse(String) -> Self raise NameError
+pub fn Group::text(Self) -> String
+
+pub(all) struct Identity {
+  principal : Principal
+}
+
+#derive(Eq, Hash)
+pub struct Issuer {
+  // private fields
+}
+pub fn Issuer::equal(Self, Self) -> Bool
+pub fn Issuer::hash(Self) -> Int32
+pub fn Issuer::hash_combine(Self, Hasher) -> Unit
+pub fn Issuer::not_equal(Self, Self) -> Bool
+pub fn Issuer::parse(String) -> Self raise NameError
+pub fn Issuer::text(Self) -> String
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum Kind {
+  Person
+  Service
+  Agent
+}
+pub fn Kind::parse(String) -> Self raise NameError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Outcome {
+  Allow
+  Deny
+  Indeterminate
+}
+
+pub struct Policy {
+  // private fields
+}
+pub fn Policy::new(Profile, Revision, entitlements~ : ArrayView[Entitlement], resources~ : ArrayView[(Resource, Resource?)], implications? : ArrayView[(Entitlement, Entitlement)], grants? : ArrayView[Grant], group_roles? : ArrayView[(Group, Role)]) -> Self raise PolicyError
+
+#derive(Eq, Hash)
+pub(all) struct Principal {
+  issuer : Issuer
+  subject : Subject
+  kind : Kind
+}
+
+#derive(Eq)
+pub(all) struct Profile {
+  issuer : Issuer
+  audience : Audience
+}
+pub fn Profile::from_verified(Self, actor~ : Principal, audience~ : Audience, start~ : Int64, expiry~ : Int64, roles? : @json.Json, groups? : @json.Json, entitlements? : @json.Json, scope? : @json.Json) -> Access raise MappingError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Reason {
+  GrantMatched
+  MissingCredential
+  RejectedCredential
+  ProviderUnavailable
+  NoPolicy
+  AuthorityUnavailable
+  ProfileMismatch
+  NotYetValid
+  Expired
+  UnknownOperation
+  UnknownTarget
+  InsufficientScope
+  NoCoveringGrant
+}
+
+pub struct Request {
+  entitlement : Entitlement
+  resource : Resource
+  // private fields
+}
+pub fn Request::new(Entitlement, Resource, scopes? : ArrayView[Scope]) -> Self
+
+#derive(Eq, Hash)
+pub(all) enum Requirement {
+  HasRole(Role)
+  InGroup(Group)
+  Holds(Entitlement)
+}
+
+#derive(Eq, Hash)
+pub(all) struct Resource {
+  tenant : Tenant
+  kind : ResourceKind
+  id : ResourceId
+}
+
+#derive(Eq, Hash)
+pub struct ResourceId {
+  // private fields
+}
+pub fn ResourceId::equal(Self, Self) -> Bool
+pub fn ResourceId::hash(Self) -> Int32
+pub fn ResourceId::hash_combine(Self, Hasher) -> Unit
+pub fn ResourceId::not_equal(Self, Self) -> Bool
+pub fn ResourceId::parse(String) -> Self raise NameError
+pub fn ResourceId::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct ResourceKind {
+  // private fields
+}
+pub fn ResourceKind::equal(Self, Self) -> Bool
+pub fn ResourceKind::hash(Self) -> Int32
+pub fn ResourceKind::hash_combine(Self, Hasher) -> Unit
+pub fn ResourceKind::not_equal(Self, Self) -> Bool
+pub fn ResourceKind::parse(String) -> Self raise NameError
+pub fn ResourceKind::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct Revision {
+  // private fields
+}
+pub fn Revision::equal(Self, Self) -> Bool
+pub fn Revision::hash(Self) -> Int32
+pub fn Revision::hash_combine(Self, Hasher) -> Unit
+pub fn Revision::not_equal(Self, Self) -> Bool
+pub fn Revision::parse(String) -> Self raise NameError
+pub fn Revision::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct Role {
+  // private fields
+}
+pub fn Role::equal(Self, Self) -> Bool
+pub fn Role::hash(Self) -> Int32
+pub fn Role::hash_combine(Self, Hasher) -> Unit
+pub fn Role::not_equal(Self, Self) -> Bool
+pub fn Role::parse(String) -> Self raise NameError
+pub fn Role::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct Scope {
+  // private fields
+}
+pub fn Scope::equal(Self, Self) -> Bool
+pub fn Scope::hash(Self) -> Int32
+pub fn Scope::hash_combine(Self, Hasher) -> Unit
+pub fn Scope::not_equal(Self, Self) -> Bool
+pub fn Scope::parse(String) -> Self raise NameError
+pub fn Scope::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct Subject {
+  // private fields
+}
+pub fn Subject::equal(Self, Self) -> Bool
+pub fn Subject::hash(Self) -> Int32
+pub fn Subject::hash_combine(Self, Hasher) -> Unit
+pub fn Subject::not_equal(Self, Self) -> Bool
+pub fn Subject::parse(String) -> Self raise NameError
+pub fn Subject::text(Self) -> String
+
+#derive(Eq, Hash)
+pub struct Tenant {
+  // private fields
+}
+pub fn Tenant::equal(Self, Self) -> Bool
+pub fn Tenant::hash(Self) -> Int32
+pub fn Tenant::hash_combine(Self, Hasher) -> Unit
+pub fn Tenant::not_equal(Self, Self) -> Bool
+pub fn Tenant::parse(String) -> Self raise NameError
+pub fn Tenant::text(Self) -> String
+
+pub(all) enum Verification[T] {
+  Missing
+  Rejected
+  Unavailable
+  Verified(T)
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait AccessProvider {
+  fn verify(Self, Profile, Int64) -> Verification[Access]
+}
+
+pub(open) trait SignInProvider {
+  fn complete(Self) -> Verification[Identity]
+}

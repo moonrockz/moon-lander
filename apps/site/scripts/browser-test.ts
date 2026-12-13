@@ -238,8 +238,11 @@ try {
     await copy.click();
     await copyPage.waitForSelector('.copy-button[data-tooltip="Copied"]', { timeout: 2000 }).catch(() => {});
     check((await copy.getAttribute('data-tooltip')) === 'Copied', 'the tooltip says "Copied" after a click');
+    // The Windows clipboard stores line breaks as CRLF. Compare the full text
+    // against the DOM's LF line breaks, preserving every other character.
+    const copied = await copyPage.evaluate(() => navigator.clipboard.readText());
     check(
-      (await copyPage.evaluate(() => navigator.clipboard.readText())) === code,
+      (process.platform === 'win32' ? copied.replaceAll('\r\n', '\n') : copied) === code,
       'the copy button puts the text of the code block on the clipboard',
     );
   }

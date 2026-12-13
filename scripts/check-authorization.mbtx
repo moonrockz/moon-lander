@@ -1,0 +1,517 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/async@0.22.11/http",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/socket",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+  "moonbitstack/mooncred@0.9.0/jwt",
+  "moonbitstack/mooncrypt@0.5.3/hash/sha2",
+  "moonbitstack/mooncrypt@0.5.3/sign/ed25519",
+}
+----
+
+///|
+/// Copy only the authorization package and its two test consumers.
+async fn copy_sources(from : String, to : String) -> Unit {
+  @fs.mkdir(to, recursive=true)
+  for name in @fs.readdir(from) {
+    if name == "moon.pkg" || name.has_suffix(".mbt") {
+      @fs.write_file("\{to}/\{name}", @fs.read_file("\{from}/\{name}"))
+    }
+  }
+}
+
+///|
+fn passed(log : String) -> Bool {
+  log
+  .split("\n")
+  .any(line => {
+    guard line.strip_prefix("Total tests: ") is Some(result) else {
+      return false
+    }
+    guard result.split(",").next() is Some(n) else { return false }
+    let count = @string.parse_int(n) catch { _ => return false }
+    count >= 8 && result.trim() == "\{count}, passed: \{count}, failed: 0."
+  }) &&
+  !log.contains("Skipping ") &&
+  !log.contains(" skipped")
+}
+
+///|
+test "qualification needs actual tests and no skipped packages" {
+  assert_true(passed("Total tests: 8, passed: 8, failed: 0.\r\n"))
+  assert_false(passed("Total tests: 0, passed: 0, failed: 0."))
+  assert_false(passed("Skipping tests\nTotal tests: 8, passed: 8, failed: 0."))
+  assert_false(passed("Total tests: 2, passed: 1, failed: 1."))
+  assert_false(passed("Total tests: 7, passed: 7, failed: 0."))
+  assert_false(passed("Built"))
+}
+
+///|
+fn entropy() -> Bytes raise {
+  guard @env.rand(32) is Some(bytes) else { fail("Host entropy unavailable") }
+  bytes
+}
+
+///|
+fn encode(bytes : Bytes) -> String {
+  @base64.encode(bytes[:], url_safe=true, padding=false)
+}
+
+///|
+fn seconds() -> Int64 {
+  @env.now().reinterpret_as_int64() / 1000L
+}
+
+///|
+#derive(Eq)
+priv enum Scenario {
+  Valid
+  WrongState
+  WrongVerifier
+  WrongSignature
+  WrongIssuer
+  WrongClient
+  WrongNonce
+  Expired
+  WrongApi
+  WrongApiSignature
+}
+
+///|
+priv struct Pending {
+  code : String
+  nonce : String
+  challenge : String
+}
+
+///|
+// A single loopback issuer serves every target in sequence. Only this host
+// holds the signing key. The client gets its public key over HTTP.
+priv struct Issuer {
+  base : String
+  key : @ed25519.PrivateKey
+  mut pending : Pending?
+  mut scenario : Scenario
+}
+
+///|
+fn Issuer::tokens(self : Issuer, nonce : String) -> String raise {
+  let now = seconds()
+  let fault = self.scenario
+  let id = @jwt.sign(
+    {
+      "iss": if fault == WrongIssuer {
+        "https://other.invalid"
+      } else {
+        self.base
+      },
+      "sub": "ana",
+      "aud": if fault == WrongClient {
+        "other"
+      } else {
+        "client"
+      },
+      "nonce": if fault == WrongNonce {
+        "other"
+      } else {
+        nonce
+      },
+      "iat": Json::number((now - 1L).to_double()),
+      "exp": Json::number(
+        (if fault == Expired { now } else { now + 300L }).to_double(),
+      ),
+    },
+    EdDSA,
+    if fault == WrongSignature {
+      @ed25519.PrivateKey::new(entropy()[:])
+    } else {
+      self.key
+    },
+    extra={ "kid": "issuer" },
+  )
+  let access = @jwt.sign(
+    {
+      "iss": self.base,
+      "sub": "ana",
+      "aud": if fault == WrongApi {
+        "other"
+      } else {
+        "reports"
+      },
+      "scope": "reports",
+      "roles": ["reader"],
+      "iat": Json::number((now - 1L).to_double()),
+      "exp": Json::number((now + 300L).to_double()),
+    },
+    EdDSA,
+    if fault == WrongApiSignature {
+      @ed25519.PrivateKey::new(entropy()[:])
+    } else {
+      self.key
+    },
+    typ=Some("at+jwt"),
+    extra={ "kid": "issuer" },
+  )
+  ({ "id_token": id, "access_token": access, "token_type": "Bearer" } : Json).stringify()
+}
+
+///|
+// This fixture accepts the exact wire format for one registered client.
+// Keep encoded values intact so a broken redirect encoding fails the case.
+fn fields(raw : StringView) -> Map[String, String] raise {
+  let result : Map[String, String] = Map([])
+  for pair in raw.split("&") {
+    guard pair.split("=").to_array() is [k, v] &&
+      !v.is_empty() &&
+      !result.contains(k.to_owned()) else {
+      fail("Malformed test request")
+    }
+    result[k.to_owned()] = v.to_owned()
+  }
+  result
+}
+
+///|
+fn Issuer::redirect(self : Issuer) -> String {
+  (self.base + "/callback")
+  .replace_all(old=":", new="%3A")
+  .replace_all(old="/", new="%2F")
+}
+
+///|
+async fn Issuer::serve(self : Issuer, server : @http.Server) -> Unit {
+  // A one-shot HTTP client may close a keep-alive connection between
+  // requests. Require the expected response at each step on the client.
+  server.run_forever(allow_failure=true, (request, body, conn) => {
+    if request.meth is Get &&
+      request.path.strip_prefix("/authorize?") is Some(query) {
+      let args = fields(query)
+      guard args.get("client_id") == Some("client") &&
+        args.get("response_type") == Some("code") &&
+        args.get("redirect_uri") == Some(self.redirect()) &&
+        args.get("scope") == Some("openid%20reports") &&
+        args.get("code_challenge_method") == Some("S256") &&
+        args.get("code_challenge") is Some(challenge) &&
+        args.get("state") is Some(state) &&
+        args.get("nonce") is Some(nonce) else {
+        fail("Unexpected authorization request")
+      }
+      let code = encode(entropy())
+      self.pending = Some({ code, nonce, challenge, })
+      let state = if self.scenario == WrongState { "other" } else { state }
+      let location = "\{self.base}/callback?code=\{code}&state=\{state}"
+      conn.send_response(
+        302,
+        "Found",
+        extra_headers=Map::from_array([
+          (@http.CaseInsensitiveString("Location"), location),
+        ]),
+      )
+    } else if request.meth is Get && request.path.has_prefix("/callback?") {
+      conn.send_response(200, "OK")
+      conn.write(self.base + request.path)
+    } else if request.meth is Post && request.path == "/token" {
+      let form = fields(body.read_all().text()[:])
+      let pending = self.pending
+      self.pending = None
+      guard pending is Some(issued) &&
+        form.get("code") == Some(issued.code) &&
+        form.get("client_id") == Some("client") &&
+        form.get("grant_type") == Some("authorization_code") &&
+        form.get("redirect_uri") == Some(self.redirect()) &&
+        form.get("code_verifier") is Some(verifier) &&
+        encode(@sha2.hash(@utf8.encode(verifier)[:])) == issued.challenge else {
+        conn.send_response(400, "Bad Request")
+        conn.write("{\"error\":\"invalid_grant\"}")
+        return
+      }
+      conn.send_response(200, "OK")
+      conn.write(self.tokens(issued.nonce))
+    } else if request.meth is Get && request.path == "/jwks" {
+      let x = encode(self.key.public().bytes())
+      conn.send_response(200, "OK")
+      conn.write(
+        (
+          {
+            "keys": [
+              {
+                "kty": "OKP",
+                "crv": "Ed25519",
+                "alg": "EdDSA",
+                "kid": "issuer",
+                "use": "sig",
+                "x": x,
+              },
+            ],
+          } : Json).stringify(),
+      )
+    } else {
+      conn.send_response(404, "Not Found")
+    }
+  })
+}
+
+///|
+priv struct Client {
+  command : String
+  args : Array[String]
+}
+
+///|
+async fn Client::step(self : Client, input : Json) -> String {
+  let (code, out, _) = @process.collect_output(self.command, self.args, extra_env={
+    "LANDER_TEST_OIDC": input.stringify(),
+  })
+  guard code == 0 else { fail("Sign-in client failed") }
+  out.text().trim().to_owned()
+}
+
+///|
+async fn exchange(base : String, form : String) -> (Int32, String) {
+  let (resp, body) = @http.post(
+    base + "/token",
+    form,
+    headers=Map::from_array([
+      (
+        @http.CaseInsensitiveString("Content-Type"),
+        "application/x-www-form-urlencoded",
+      ),
+    ]),
+  )
+  (resp.code, body.text())
+}
+
+///|
+async fn Client::run(
+  self : Client,
+  issuer : Issuer,
+  scenario : Scenario,
+) -> Unit {
+  issuer.scenario = scenario
+  let base = issuer.base
+  let verifier = encode(entropy())
+  let transaction : Json = {
+    "issuer": base,
+    "state": encode(entropy()),
+    "nonce": encode(entropy()),
+    "verifier": verifier,
+  }
+  let url = self.step({ "phase": "begin", "transaction": transaction })
+  guard url.has_prefix(base + "/authorize?") else {
+    fail("Wrong authorization endpoint")
+  }
+  let (redirect, _) = @http.get(url)
+  guard redirect.code == 302 &&
+    redirect.headers.get(@http.CaseInsensitiveString("Location"))
+    is Some(location) &&
+    location.has_prefix(base + "/callback?") else {
+    fail("Missing callback")
+  }
+  let (callback, body) = @http.get(location)
+  assert_true(callback.code == 200)
+  let form = self.step({
+    "phase": "callback",
+    "url": body.text(),
+    "transaction": transaction,
+  })
+  if scenario == WrongState {
+    assert_true(form == "callback-rejected")
+    return
+  }
+  assert_true(fields(form[:]).get("code_verifier") == Some(verifier))
+  if scenario == WrongVerifier {
+    let (code, _) = exchange(
+      base,
+      form.replace_all(old=verifier, new=encode(entropy())),
+    )
+    assert_true(code == 400)
+    return
+  }
+  let (code, response) = exchange(base, form)
+  guard code == 200 else { fail("Code exchange failed") }
+  let (keys, jwks) = @http.get(base + "/jwks")
+  assert_true(keys.code == 200)
+  let result = self.step({
+    "phase": "complete",
+    "transaction": transaction,
+    "response": response,
+    "jwks": jwks.text(),
+    "now": Json::number(seconds().to_double()),
+  })
+  match scenario {
+    Valid => {
+      assert_true(result == "atlas-read")
+      let (again, _) = exchange(base, form)
+      assert_true(again == 400)
+      assert_true(
+        self.step({
+          "phase": "complete",
+          "transaction": transaction,
+          "response": response,
+          "jwks": jwks.text(),
+        }) ==
+        "unavailable",
+      )
+      assert_true(
+        self.step({
+          "phase": "complete",
+          "transaction": transaction,
+          "now": Json::number(seconds().to_double()),
+          "jwks": jwks.text(),
+        }) ==
+        "unavailable",
+      )
+      assert_true(
+        self.step({
+          "phase": "begin",
+          "transaction": {
+            "issuer": base,
+            "state": "",
+            "nonce": "",
+            "verifier": "",
+          },
+        }) ==
+        "unavailable",
+      )
+    }
+    WrongApi | WrongApiSignature => assert_true(result == "api-rejected")
+    WrongSignature | WrongIssuer | WrongClient | WrongNonce | Expired =>
+      assert_true(result == "identity-rejected")
+    WrongState | WrongVerifier => fail("Exchange should have stopped")
+  }
+}
+
+///|
+async fn qualify(dir : String, target : String, issuer : Issuer) -> Unit {
+  let (status, out, err) = @process.collect_output(
+    "moon",
+    ["run", "--build-only", "client", "--deny-warn", "--target", target],
+    cwd=dir,
+    extra_env={
+      "MOON_REGISTRY_API": "1",
+      "MOON_DEP_CACHE": "\{dir}/deps",
+      "MOON_BUILD_CACHE": "\{dir}/cache",
+    },
+  )
+  guard status == 0 &&
+    @json.parse(out.text()) is { "artifacts_path": [String(path)], .. } else {
+    fail("\{target} client build failed\n\{err.text()}")
+  }
+  let path = path.strip_prefix("\\\\?\\").map(p => p.to_owned()).unwrap_or(path)
+  let client : Client = match target {
+    "native" => { command: path, args: [], }
+    "js" => { command: "node", args: [path], }
+    "wasm" | "wasm-gc" => { command: "moonrun", args: [path], }
+    _ => fail("Unexpected target")
+  }
+  let cases : Array[Scenario] = [
+    Valid,
+    WrongState,
+    WrongVerifier,
+    WrongSignature,
+    WrongIssuer,
+    WrongClient,
+    WrongNonce,
+    Expired,
+    WrongApi,
+    WrongApiSignature,
+  ]
+  assert_true(cases.length() == 10)
+  @async.with_timeout(120000, () => {
+    for scenario in cases {
+      client.run(issuer, scenario)
+    }
+  })
+  println("\{target} passed \{cases.length()} loopback OAuth scenarios")
+}
+
+///|
+async fn main {
+  guard @env.args().length() == 1 else {
+    fail("Usage: mise run check:authorization")
+  }
+  let dir = @fs.tmpdir(prefix="lander-authorization")
+  // Windows can retain an executable mapping briefly after process exit.
+  // A persistent cleanup failure must still fail the qualification.
+  defer @async.protect_from_cancel(() => {
+    let retries = if @env.get_env_var("OS") == Some("Windows_NT") {
+      30
+    } else {
+      0
+    }
+    @async.retry(
+      ExponentialDelay(initial=50, factor=2.0, maximum=2000),
+      max_retry=retries,
+      () => @fs.rmdir(dir, recursive=true),
+    )
+  })
+  let manifest = @fs.read_file("tests/moon.mod").text()
+  let imports = manifest
+    .split("\n")
+    .filter(line => {
+      line.contains("moonbitstack/") || line.contains("ryota0624/oauth2@")
+    })
+    .map(line => line.to_owned())
+    .collect()
+  @fs.write_file(
+    "\{dir}/moon.mod",
+    "name = \"moonrockz/moon-lander-core\"\nprivate = true\nversion = \"0.0.1\"\nimport {\n\{imports.join("\n")}\n}\n",
+  )
+  copy_sources("pkgs/core/authorization", "\{dir}/authorization")
+  copy_sources("tests/authorization-provider", "\{dir}/consumer")
+  copy_sources("tests/authorization-client", "\{dir}/client")
+  // The ordinary workspace runs public vectors. Fail if the isolated host
+  // cannot deliver fresh entropy to the test process.
+  @fs.write_file(
+    "\{dir}/consumer/entropy_wbtest.mbt",
+    (
+      #|test "host delivers fresh entropy" {
+      #|  assert_true(@env.get_env_var("LANDER_TEST_ISSUER_ENTROPY") is Some(_))
+      #|}
+      #|
+    ),
+  )
+  let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let issuer : Issuer = {
+    base: "http://\{server.addr}",
+    key: @ed25519.PrivateKey::new(entropy()[:]),
+    pending: None,
+    scenario: Valid,
+  }
+  @async.with_task_group() <| group => {
+    group.spawn_bg(no_wait=true, () => issuer.serve(server))
+    let completed = []
+    for target in ["native", "wasm", "wasm-gc", "js"] {
+      guard @env.rand(64) is Some(entropy) else {
+        fail("Host entropy unavailable")
+      }
+      let (code, out, err) = @process.collect_output(
+        "moon",
+        ["test", "consumer", "--deny-warn", "--target", target],
+        cwd=dir,
+        extra_env={
+          "LANDER_TEST_ISSUER_ENTROPY": @base64.encode(entropy[:]),
+          "MOON_REGISTRY_API": "1",
+          "MOON_DEP_CACHE": "\{dir}/deps",
+          "MOON_BUILD_CACHE": "\{dir}/cache",
+        },
+      )
+      let log = out.text() + err.text()
+      guard code == 0 && passed(log) else {
+        fail("\{target} qualification failed\n\{log}")
+      }
+      println("\{target} \{out.text().trim()}")
+      qualify(dir, target, issuer)
+      completed.push(target)
+    }
+    assert_true(completed is ["native", "wasm", "wasm-gc", "js"])
+  }
+}

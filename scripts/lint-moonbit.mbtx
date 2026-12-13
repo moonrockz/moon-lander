@@ -187,10 +187,27 @@ async test "moon check covers a package outside the preferred target" {
 }
 
 ///|
+/// Git sets the read-only attribute on loose objects on Windows.
+/// Limit the change to the repository created by this test.
+async fn remove_git_fixture(dir : String) -> Unit {
+  if @env.get_env_var("OS") == Some("Windows_NT") &&
+    @fs.exists(dir + "/.git/objects") {
+    let objects = dir.replace_all(old="/", new="\\") + "\\.git\\objects\\*"
+    let (code, out, err) = @process.collect_output("attrib.exe", [
+      "-R", objects, "/S", "/L",
+    ])
+    guard code == 0 else {
+      fail("Cannot clear Git fixture attributes: \{out.text()}\{err.text()}")
+    }
+  }
+  @fs.rmdir(dir, recursive=true)
+}
+
+///|
 async test "lint fails when a checked-in interface file is missing or stale" {
   let script = @fs.realpath("lint-moonbit.mbtx")
   let dir = @fs.tmpdir(prefix="lander-lint")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @async.protect_from_cancel(() => remove_git_fixture(dir))
   async fn git(args : Array[String]) -> Unit {
     let (code, out, err) = @process.collect_output(
       "git",
@@ -252,7 +269,7 @@ async test "lint fails when a checked-in interface file is missing or stale" {
 async test "staged mode fails when a MoonBit input differs from the index" {
   let script = @fs.realpath("lint-moonbit.mbtx")
   let dir = @fs.tmpdir(prefix="lander-lint")
-  defer @fs.rmdir(dir, recursive=true)
+  defer @async.protect_from_cancel(() => remove_git_fixture(dir))
   async fn git(args : Array[String]) -> Unit {
     let (code, out, err) = @process.collect_output(
       "git",

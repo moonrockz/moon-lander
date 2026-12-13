@@ -77,6 +77,13 @@ async test "the flag applies only to the C sources of the WebSocket modules and 
   defer @fs.rmdir(dir, recursive=true)
   let cc = "\{dir}/cc"
   @fs.write_file(cc, wrapper("/bin/echo"), permission=0o755)
+  // Exercise the actual Linux wrapper. On Windows Git supplies a POSIX
+  // shell on PATH, but the native process launcher has no /bin directory.
+  let shell = if @env.get_env_var("OS") == Some("Windows_NT") {
+    "sh"
+  } else {
+    "/bin/sh"
+  }
   for
     (source, flagged) in [
       ("b/moonrockz/signalr/server/server.blackbox_test.c", true),
@@ -87,7 +94,7 @@ async test "the flag applies only to the C sources of the WebSocket modules and 
       ("b/moonrockz/sigstore/sigstore.blackbox_test.c", false),
       ("b/moonrockz/signalr/server/server.blackbox_test.o", false),
     ] {
-    let (code, out, _) = @process.collect_output("/bin/sh", [
+    let (code, out, _) = @process.collect_output(shell, [
       cc, "-c", source, "-DTEXT=a b",
     ])
     assert_eq(code, 0)

@@ -7,7 +7,7 @@ import {
   "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.9/crypto",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -273,12 +273,17 @@ async fn main {
       b""
     } else {
       ignore(command(["-C", folder, "package"]))
-      let (code, out, err) = @process.collect_output("unzip", [
-        "-Z1", archive_path,
-      ])
+      // Windows ships bsdtar with ZIP support.
+      let windows = @env.get_env_var("OS") == Some("Windows_NT")
+      let (code, out, err) = if windows {
+        @process.collect_output("tar", ["-tf", archive_path])
+      } else {
+        @process.collect_output("unzip", ["-Z1", archive_path])
+      }
       guard code == 0 else { fail(err.text()) }
       let names = out
         .text()
+        .replace_all(old="\r\n", new="\n")
         .split("\n")
         .filter(n => !n.is_empty())
         .map(n => n.to_owned())
@@ -330,9 +335,11 @@ async fn main {
         }
       }
       guard problems.is_empty() else { fail("\{name}: \{problems.join(", ")}") }
-      let (code, out, err) = @process.collect_output("unzip", [
-        "-p", archive_path, "moon.mod",
-      ])
+      let (code, out, err) = if windows {
+        @process.collect_output("tar", ["-xOf", archive_path, "moon.mod"])
+      } else {
+        @process.collect_output("unzip", ["-p", archive_path, "moon.mod"])
+      }
       guard code == 0 else { fail(err.text()) }
       guard out.text() == @fs.read_file("\{folder}/moon.mod").text() else {
         fail(

@@ -258,7 +258,9 @@ async fn server_command(
   match server {
     MoonNative =>
       (
-        "\{native_build}/signalr-hub-program/signalr-hub-program.exe",
+        @fs.realpath(
+          "\{native_build}/signalr-hub-program/signalr-hub-program.exe",
+        ),
         [first, second],
         hub,
         "http://\{second}/scenarios",
@@ -291,10 +293,15 @@ async fn server_command(
 
 ///|
 /// The command of a client without the arguments of the run.
-fn client_command(client : ClientKind) -> (String, Array[String]) {
+async fn client_command(client : ClientKind) -> (String, Array[String]) {
   match client {
     MoonNative =>
-      ("\{native_build}/signalr-client-program/signalr-client-program.exe", [])
+      (
+        @fs.realpath(
+          "\{native_build}/signalr-client-program/signalr-client-program.exe",
+        ),
+        [],
+      )
     MoonJs(runtime) => (runtime, [client_js])
     DotNet(version) =>
       (

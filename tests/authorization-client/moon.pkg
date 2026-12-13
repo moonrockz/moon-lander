@@ -1,0 +1,11 @@
+import {
+  "moonrockz/moon-lander-core/authorization" @auth,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "ryota0624/oauth2" @oauth,
+  "moonbitstack/mooncred/jwt",
+  "moonbitstack/mooncred/jwk",
+  "moonbitstack/mooncrypt/sign/ed25519",
+}
+
+pkgtype(kind: "executable")

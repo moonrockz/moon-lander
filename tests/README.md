@@ -6,6 +6,9 @@ configuration core, and the sync and async mediators.
 
 | Suite | Coverage | Targets |
 | --- | --- | --- |
+| [`authorization-acceptance`](authorization-acceptance/README.md) | Entitlement implications, resource inheritance, delegation, revocation and checks before mediator, host, actor and hub effects | All four, with loopback SignalR admission on native |
+| [`authorization-provider`](authorization-provider/README.md) | Host-backed sign-in, signed JWTs and simulated introspection. `mise run check:authorization` also runs the isolated issuer fixture with fresh entropy | All four |
+| [`authorization-client`](authorization-provider/README.md) | OAuth authorization code and S256 PKCE against a loopback HTTP issuer, signed identity and separate Reports API verification in `mise run check:authorization` | All four |
 | `actors-acceptance` | Actor scenarios of `add-typed-actors`: the counter, concurrent producers, independent actors, finite actors, FIFO and selective receive, time limits, bounded and unbounded admission, reenqueue order, the receive test runner, request races and destinations, close, drain, cancel, startup and cleanup, child ownership, services and responders, names and directories, and topics. `mise run check:actors` fails when a target runs zero tests | All four |
 | `actors-bench` | Local benchmark program of the actor receive shapes. Only the manual task `mise run bench:actors` runs it; it is not a test | wasm, JavaScript, native |
 | `sigstore-bench` | Local benchmark program of one Sigstore bundle verification with a real GitHub bundle. Only the manual task `mise run bench:sigstore` runs it; it is not a test | All four |

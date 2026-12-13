@@ -284,10 +284,13 @@ async test "a client that does not read is closed, and the others get each messa
 
 ///|
 async test "a message far over the limit closes with an error that names the limit" {
-  with_server(options=order_options(), service=order_service([], [], []), (
-    address,
-    _,
-  ) => {
+  // Exercise the close diagnostic independently of the wall-clock flush
+  // deadline while the client finishes its write on a busy test host.
+  let options = @server.ServerOptions::new(
+    @signalr.EndpointPath::parse("/order"),
+    clock=ManualClock::new().clock(),
+  )
+  with_server(options~, service=order_service([], [], []), (address, _) => {
     let ws = open_raw(address)
     ignore(next_text(ws))
     ws.send_text("y".repeat(500000))

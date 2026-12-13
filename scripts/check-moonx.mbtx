@@ -9,7 +9,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
-  "moonbitlang/x@0.5.9/crypto",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -1622,6 +1622,11 @@ async fn cancelled_materialization(
     temporary,
     debounce_timeout=0,
     report_child_event=false,
+    // Reporting only the directory still scans its subtree. Do not spend
+    // the cancellation window tracking the 4096 files being materialized.
+    ignored_paths=path => {
+      path.contains("/") || !path.has_prefix("moon-lander-moonx.")
+    },
   )
   defer watcher.close()
   let (stdin, writer) = @process.write_to_process()
@@ -1643,8 +1648,10 @@ async fn cancelled_materialization(
       )
       let output = group.spawn(() => reader.read_all().text())
       let diagnostics = group.spawn(() => errors.read_all().text())
-      watcher.wait_any()
-      assert_eq(@fs.readdir(temporary).length(), 1)
+      guard watcher.wait() is [Create(root)] else {
+        fail("Expected creation of the owned payload directory")
+      }
+      assert_eq(@fs.readdir(temporary), [root])
       assert_eq(@process.run("kill", ["-TERM", child.pid.to_string()]), 0)
       assert_eq(child.wait(), -15)
       assert_eq(output.wait(), "")

@@ -6,7 +6,7 @@ import {
   "moonbitlang/async@0.22.11/socket",
   "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.9/crypto",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 

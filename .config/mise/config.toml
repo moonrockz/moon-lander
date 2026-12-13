@@ -6,26 +6,26 @@
 
 [tools]
 # Node.js runs the js target in `moon test --target js` and `moon run --target js`.
-node = "26.13.1"
+node = "26.15.0"
 
 # Bun builds and bundles the TypeScript host adapter for the js target (pkgs/config/adapters/node/)
 bun = "1.4.5"
 
 # Browser harness CLI; must match tests/browser/package.json exactly, and the Playwright image tag of
 # the browser job in .github/workflows/ci.yml.
-"npm:@playwright/test" = "1.65.1"
+"npm:@playwright/test" = "1.66.0"
 # The SDKs and runtimes of the private C# fixtures in tests/signalr-dotnet. `global.json` pins the
 # first one; `mise run check:signalr` fails when they differ.
-dotnet = ["11.0.100", "10.0.403"]
+dotnet = ["11.0.101", "10.0.405"]
 
 # YAML linting, pinned so lint results do not change between machines
 yamllint = "1.38.0"
 
 # Git hooks manager; the hooks are in lefthook.yml
-lefthook = "2.2.4"
+lefthook = "2.3.2"
 
 # Spec-driven change proposals under openspec/; needs Node.js 22.20 or later
-"npm:@fission-ai/openspec" = "2.2.0"
+"npm:@fission-ai/openspec" = "2.3.0"
 
 # C compiler used through the external moonrockz/zig-cross tool
 zig = "0.17.1"

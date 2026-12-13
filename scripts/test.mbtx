@@ -46,7 +46,20 @@ async fn main {
 async test "workspace test gate delegates discovery and target filtering to moon" {
   let script = @fs.realpath("test.mbtx")
   let dir = @fs.tmpdir(prefix="lander-targets")
-  defer @fs.rmdir(dir, recursive=true)
+  // Windows may retain an image mapping briefly after the test process exits.
+  // Retry only removal of this private tree. Never retry the test command.
+  defer @async.protect_from_cancel(() => {
+    let retries = if @env.get_env_var("OS") == Some("Windows_NT") {
+      30
+    } else {
+      0
+    }
+    @async.retry(
+      ExponentialDelay(initial=50, factor=2.0, maximum=2000),
+      max_retry=retries,
+      () => @fs.rmdir(dir, recursive=true),
+    )
+  })
   @fs.mkdir("\{dir}/lib/nested", recursive=true)
   @fs.mkdir("\{dir}/lib/array_only", recursive=true)
   @fs.mkdir("\{dir}/lib/expression_only", recursive=true)

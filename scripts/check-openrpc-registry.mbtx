@@ -6,7 +6,7 @@ import {
   "moonbitlang/async@0.22.11/socket",
   "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
-  "moonbitlang/x@0.5.9/crypto",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -301,12 +301,17 @@ async fn main {
   let archive_path = "\{root}/_build/publish/moonrockz-openrpc-\{version}.zip"
   let archive = @fs.read_file(archive_path).binary()
   let checksum = @crypto.bytes_to_hex_string(@crypto.sha256(archive))
-  let (code, listing, err) = @process.collect_output("unzip", [
-    "-Z1", archive_path,
-  ])
+  // Windows ships bsdtar with ZIP support.
+  let windows = @env.get_env_var("OS") == Some("Windows_NT")
+  let (code, listing, err) = if windows {
+    @process.collect_output("tar", ["-tf", archive_path])
+  } else {
+    @process.collect_output("unzip", ["-Z1", archive_path])
+  }
   guard code == 0 else { fail(err.text()) }
   let names = listing
     .text()
+    .replace_all(old="\r\n", new="\n")
     .split("\n")
     .filter(n => !n.is_empty())
     .map(n => n.to_owned())

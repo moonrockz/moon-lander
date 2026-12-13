@@ -1,0 +1,9 @@
+import {
+  "moonrockz/moon-lander-core/authorization" @auth,
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitstack/moonbase/base64",
+  "moonbitstack/mooncrypt/hash/sha2",
+  "moonbitstack/mooncrypt/sign/ed25519",
+  "moonbitstack/mooncred/jwt",
+} for "wbtest"

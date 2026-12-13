@@ -17,6 +17,12 @@ import {
 }
 ```
 
+## Authorization
+
+The [authorization package](authorization/README.mbt.md) accepts verified
+callers from a host provider and checks application grants on a resource.
+It supports delegated access, permission implications and explicit inheritance.
+
 ## Application name
 
 An `AppName` starts with an ASCII letter and holds only ASCII letters, digits,

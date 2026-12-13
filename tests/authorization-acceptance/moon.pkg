@@ -1,0 +1,36 @@
+import {
+  "moonrockz/moon-lander-core/authorization" @auth,
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-mediator" @mediator,
+  "moonrockz/moon-lander-mediator/async" @mediator_async,
+  "moonrockz/moon-lander-hosting" @hosting,
+  "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/moon-lander-hubs" @hubs,
+  "moonrockz/signalr",
+} for "wbtest"
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+#cfg(target="native")
+import {
+  "moonbitlang/core/async/http",
+  "moonrockz/signalr/server",
+} for "wbtest"
+
+#cfg(target="wasm-gc")
+import {
+  "moonrockz/moon-lander-runtime/driver",
+} for "wbtest"
+
+supported_targets = "wasm+wasm-gc+js+native"
+
+options(
+  targets: {
+    "admission_wbtest.mbt": [ "native" ],
+    "loop_wbtest.mbt": [ "wasm", "js", "native" ],
+    "embedded_wbtest.mbt": [ "wasm-gc" ],
+  },
+)

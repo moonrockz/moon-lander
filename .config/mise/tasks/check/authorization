@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check the host identity provider in an isolated consumer on all four targets"
+set -euo pipefail
+exec moonx scripts/toolchain.mbtx scripts/check-authorization.mbtx "$@"

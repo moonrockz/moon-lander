@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-authorization</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+.toc ul { display: flex; gap: .6rem 1.45rem; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+h3 { margin-top: 1.8rem; }
+th { background: var(--panel); }
+td, th { vertical-align: top; }
+p, li { max-width: 83ch; }
+.lead { border-left: .3rem solid var(--link); padding-left: 1rem; font-size: 1.15rem; }
+.flow { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap: .8rem; }
+.flow div { padding: 1rem; border-top: 3px solid var(--link); background: var(--panel); }
+.flow strong { display: block; margin-bottom: .4rem; }
+@media (max-width: 40rem) { table { font-size: .9rem; table-layout: fixed; } th,td { padding: .35rem; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-authorization</h1>
+<p class="meta">Moon-Lander · 12 December 2026 · Proposed for review</p>
+<p class="lead">Build a portable access decision. Let each host choose who verifies credentials. Evaluate MoonCred first for JWT access tokens.</p>
+<nav class="toc" aria-label="Contents"><ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#journey">A report request</a></li>
+<li><a href="#providers">Provider evidence</a></li>
+<li><a href="#decisions">ADR section</a></li>
+<li><a href="#integration">Enforcement points</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+</ul></nav>
+
+<h2 id="context">Context</h2>
+<p>See the <a href="proposal.md">proposal</a> and the <a href="specs/authorization/spec.md">access contract</a>. The pinned MoonBit core has no dedicated OAuth, OIDC, or JWT package. Moon-Lander already accepts an asynchronous SignalR authenticator. Admission and hub method policies see an identity. Mediator middleware sees both context and request. No shared rule connects these entry points.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Owner.</strong> Support both entitlement implications and resource inheritance. A decision must explain which grant covers a request. An application can apply the same check with no HTTP server or login flow.</p>
+<p><strong>Call.</strong> Keep token exchange, browser redirects, sessions, discovery, key retrieval, and storage in the host. The first version supports positive grants and required scopes. It has no deny rules, wildcard grants, role inheritance, or remote policy language.</p>
+
+<h2 id="journey">A report request</h2>
+<p>Ana asks to read a report in Atlas. North and South are organizations in separate tenants. Atlas belongs to North. The application knows this relationship from its own resource catalog. It ignores any parent name in the request.</p>
+<div class="flow">
+<div><strong>1 · Verify</strong>The host accepts access evidence for the Reports API. It identifies Ana by issuer and subject. Her delegated scopes include <code>reports</code>.</div>
+<div><strong>2 · Map</strong>The issuer profile recognizes the role <code>report-manager</code>. A trusted membership links Ana to North. The role grants <code>manage</code> on North and its descendants.</div>
+<div><strong>3 · Decide</strong>The policy says <code>manage → edit → read</code>. Atlas has North as its parent. One grant covers the action and the resource. The scope also matches. Allow the read.</div>
+</div>
+<table>
+<thead><tr><th>Change one input</th><th>Decision</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>Grant applies only to North itself</td><td>Refuse</td><td>Atlas is a descendant.</td></tr>
+<tr><td>Target is a project of South with the same local ID</td><td>Refuse</td><td>The tenant differs.</td></tr>
+<tr><td>Role grants only read. Request asks to edit.</td><td>Refuse</td><td>Implication runs in one direction.</td></tr>
+<tr><td>Token lacks the required scope</td><td>Refuse</td><td>A grant cannot expand delegated access.</td></tr>
+<tr><td>Direct grant of read on Atlas replaces the role</td><td>Allow</td><td>An exact match needs neither hierarchy.</td></tr>
+</tbody></table>
+
+<h2 id="providers">Provider evidence</h2>
+<p>These packages solve different parts of the problem. I checked the Mooncakes archives against the registry checksums and used MoonBit <code>1.0.0-rc1+3c0520448</code> on Windows. Counts below are the upstream tests in the listed packages, per target. They measure compatibility. No live identity provider, conformance certification, or independent security audit was part of this review.</p>
+<table>
+<thead><tr><th>Candidate and role</th><th>Evidence from the release</th><th>Integration decision</th></tr></thead>
+<tbody>
+<tr><td><a href="https://mooncakes.io/docs/moonbitstack/mooncred@0.9.0">MoonCred 0.9.0</a><br>API token verification</td><td>JWT policy accepts a caller-selected algorithm, time, issuer, audience, type, and required claims. JWK sets support key selection. The JWT, JWK and authz packages passed 62 tests with warnings denied on each of wasm, wasm-gc, js and native. It uses MoonCrypt 0.5.3, also used by Sigstore here.</td><td><strong>First adapter candidate.</strong> The host must still implement the issuer profile and operate the key cache. The built-in role evaluator supports role inheritance and can allow a matching scope directly. Its semantics differ from the two independent hierarchies and scope restriction in this design.</td></tr>
+<tr><td><a href="https://mooncakes.io/docs/justinwongcn/moonauthn@0.1.2">Moonauthn 0.1.2</a><br>Host sign-in</td><td>Eleven login adapters. The JWKS verifier accepts HTTP and clock inputs. OAuth and OIDC passed 52 tests on each of js and native. The published module excludes both Wasm targets.</td><td><strong>Defer selection.</strong> The default adapters still enter the build when the application supplies its own implementations. See <a href="#idp-2">IDP-2</a> for the Wasm checks.</td></tr>
+<tr><td><a href="https://mooncakes.io/docs/ryota0624/oauth2@0.2.3">ryota0624/oauth2 0.2.3</a><br>OAuth client flows</td><td>Alpha. Supports code with PKCE, client credentials, refresh, discovery and JWKS retrieval. The OIDC package passed 49 tests on each of js and native. The <a href="https://github.com/ryota0624/moonbit_oauth2/blob/main/lib/oidc/id_token.mbt#L455-L515">verification source</a> in the release documents that the combined check covers claims only. Signature verification is unimplemented.</td><td><strong>Defer as a verifier.</strong> A host could evaluate the flow helpers with a separate verifier. Reconsider after signature verification ships and passes independent interoperability tests.</td></tr>
+</tbody></table>
+<details><summary>How to reproduce the comparison</summary>
+<p>Use a separate directory for each published archive. Run from the module root. Repeat the first line for wasm, wasm-gc, js and native. Repeat the last two for js and native. The Moonauthn checks emit compiler warnings, including a reserved word.</p>
+<pre><code class="language-console">moon test src/jwt src/jwk src/authz --deny-warn --target js
+moon test oidc oauth --target js
+moon test lib/oidc --target js</code></pre>
+<p>Inspect <code>src/authz/policy.mbt</code> in the <a href="https://download.mooncakes.io/user/moonbitstack/mooncred/0.9.0.zip">MoonCred archive</a> and <code>lib/oidc/id_token.mbt</code> in the <a href="https://download.mooncakes.io/user/ryota0624/oauth2/0.2.3.zip">OAuth client archive</a>. A passing claims test alone cannot establish signature verification.</p>
+</details>
+
+<h2 id="decisions">Decisions · Architecture decision records (ADR)</h2>
+<p>Each record is proposed. <strong>Owner</strong> identifies a requested constraint. <strong>Call</strong> identifies a design choice for review.</p>
+
+<h3 id="arch-1">ARCH-1. Keep the decision in the existing core module</h3>
+<p><strong>Call · Proposed.</strong> Place a pure package at <code>moonrockz/moon-lander-core/authorization</code>. It imports only MoonBit core. A separate library would add a publication unit. Putting the model in SignalR would make a CLI or actor depend on a transport.</p>
+<p>Parse issuer, subject, audience, scope, role, entitlement, tenant and resource identifiers once. Use distinct immutable values with private fields, typed parse errors, and exact case-sensitive comparison. Reject empty identifiers. Copy collections on entry. Keep names with punctuation distinct. The request carries the required entitlement, target and required scopes. The caller is a person, service or agent. A separate anonymous case has no grants.</p>
+<p><strong>Consequence.</strong> Adapters translate into these types. Consumers can use core without importing cryptography. Revisit a standalone module if the policy needs an independent release cycle.</p>
+
+<h3 id="idp-1">IDP-1. Separate sign-in, API verification, and policy</h3>
+<p><strong>Call · Proposed.</strong> The application supplies two independent capabilities. A sign-in provider completes an OIDC transaction and returns a signed-in identity. An access provider accepts a credential, the host-selected profile and a time. It returns verified access facts, missing credentials, a refusal or an unavailable result. Keep the two success types distinct. A provider is trusted application code. A type alone cannot establish the authenticity of external data.</p>
+<p>For Ana, the Reports API selects the expected issuer and audience from configuration. The adapter verifies the access token against that profile. It binds the subject to the issuer and caller kind, and supplies the audience, validity interval, scopes and typed claim values. For an opaque token the host can use authenticated introspection and require an active result for this resource. A host without local verification can delegate the entire check to its identity service.</p>
+<p>For sign-in, prefer authorization code with PKCE. The host binds the transaction, redirect, state and nonce to the session and verifies the response. A signed-in session can identify a user to the application. It cannot supply delegated API rights. A single generic token parser would blur the client and API audiences.</p>
+<p><strong>Consequence.</strong> Support different providers without embedding a protocol stack. The adapter must keep credentials out of domain values, logs and errors. Revisit the contract if a provider requires proof of possession or a different kind of principal.</p>
+<p>See <a href="https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability">OIDC Core §5.7</a>,
+<a href="https://www.rfc-editor.org/rfc/rfc8725.html#section-3.12">JWT validation profiles</a>,
+<a href="https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1">OAuth security practice</a> and
+<a href="https://www.rfc-editor.org/rfc/rfc7662.html#section-2.2">introspection</a>.</p>
+
+<h3 id="idp-2">IDP-2. Run the provider flow on all four targets</h3>
+<p><strong>Owner.</strong> Require host-backed sign-in and API authorization on <code>wasm</code>, <code>wasm-gc</code>, <code>js</code> and <code>native</code>. Before the project selects a sign-in library, each target must complete the provider flow against a test issuer. The host adapters can differ. The same inputs must give the same caller identity, access decision and failure outcome.</p>
+<p><strong>Observed.</strong> In the <a href="https://download.mooncakes.io/user/justinwongcn/moonauthn/0.1.2.zip">Moonauthn 0.1.2 release</a>, the Google configuration constructs the default random source and HTTP client before callers can replace them. The random package imports <code>experimental_crypto/getrandom</code>, which builds only for native and js. The core package imports <code>moonbitlang/async/http</code> 0.22.4. Its request types and request function are absent on <code>wasm-gc</code>.</p>
+<p>In an isolated copy with relaxed target declarations, seven internal OIDC tests passed on <code>wasm</code>. The test runner skipped the OAuth and OIDC public suites because their contract package imports the Google provider. On <code>wasm-gc</code> the HTTP client failed to compile. Neither result demonstrates sign-in.</p>
+<p><strong>Call · Proposed.</strong> Give the host adapter three explicit inputs at construction. Keep target-specific defaults out of the portable dependency graph. Replacing a default after construction would still require the compiler to build it.</p>
+<table>
+<thead><tr><th>Host input</th><th>Provider use</th><th>Failure outcome</th></tr></thead>
+<tbody>
+<tr><td>Secure random bytes</td><td>Create state, nonce and a fresh PKCE verifier for each transaction.</td><td>Stop before redirect if the source fails. Never substitute a predictable value.</td></tr>
+<tr><td>Asynchronous HTTP transport</td><td>Exchange the code and obtain issuer metadata or keys from trusted endpoints.</td><td>Report unavailable if a required request cannot complete.</td></tr>
+<tr><td>Current time</td><td>Check token validity and key freshness.</td><td>Report unavailable if the provider cannot establish the time.</td></tr>
+</tbody></table>
+<p>The host owns redirects and transaction state. It passes the callback to the provider that started the flow. A state mismatch stops the exchange. The provider checks the ID token signature, issuer, client audience, nonce and expiry before returning Ana’s identity. The API checks the separate access token and the Atlas grant as in <a href="#journey">the report request</a>. A missing capability yields an unavailable result. An invalid response yields a refusal. Neither path starts protected work.</p>
+<p><strong>Consequence.</strong> Run each candidate in an isolated consumer with the same test issuer and cases on all four targets. Record the host, test counts and results for each target. The upstream js and native unit tests do not establish end-to-end sign-in. A missing target, a skipped case, zero tests or a compile-only result leaves the candidate unqualified. A deterministic provider remains useful for unit tests. If no library qualifies, keep selection open and test a host identity service through the same contract. Reconsider Moonauthn when its portable packages can build without the default adapters.</p>
+
+<h3 id="lib-1">LIB-1. Evaluate MoonCred in a host adapter</h3>
+<p><strong>Call · Proposed.</strong> Use a deterministic provider in the first implementation. Test MoonCred in an isolated consumer before any production dependency decision. The <a href="#providers">package comparison</a> favors its portable JWT and JWK components. An existing host identity service is also a valid provider. Writing a new stack gives control over the API but makes this project responsible for cryptographic interoperability, discovery, key rotation, protocol updates and long-term security maintenance.</p>
+<p><strong>Consequence.</strong> No new library pin in this change. Require independent issuer fixtures for accepted and refused credentials, trusted key rotation, cache expiry, and provider outages before recommending a production adapter. Pin algorithms and issuer metadata in the host. Require signature, token purpose, audience, time and mandatory claims for the selected profile. Revisit when a complete MoonBit client meets the same checks and target constraints.</p>
+
+<h3 id="map-1">MAP-1. Make grant mapping explicit</h3>
+<p><strong>Call · Proposed.</strong> A profile for the verified issuer and API audience selects claim paths and expected shapes. Parse only configured fields. A role maps to a set of entitlements. A direct entitlement uses the same grant type. Groups can select a configured role. A trusted assignment supplies the resource and the extent of the grant. Unmapped text grants nothing. A malformed configured field rejects the whole mapping.</p>
+<p><a href="https://www.rfc-editor.org/rfc/rfc9068.html#section-2.2.3.1">RFC 9068 §2.2.3.1</a> recommends claim names and leaves the vocabulary to applications. A universal rule that treats any role called “admin” as a global grant would discard issuer and resource boundaries. Required OAuth scopes restrict the operation independently.</p>
+<p><strong>Consequence.</strong> Each application owns a mapping and its tests. Revisit shared profiles after two independent integrations use the same claim conventions.</p>
+
+<h3 id="acl-1">ACL-1. Compose two independent hierarchies</h3>
+<p><strong>Owner.</strong> Support both relationships. <strong>Call · Proposed.</strong> Use an acyclic directed graph for entitlement implications and a forest for resources. A resource key contains tenant, kind and local ID. Each grant pairs one entitlement with one resource key and either <code>Exact</code> or <code>Subtree</code>. Default to exact. A subtree includes its root.</p>
+<ol>
+<li>Build an immutable policy snapshot. Check references, cycles, tenant boundaries and unique parents before it can be used. Install a complete snapshot as one unit. If a required update fails, refuse affected work until a valid snapshot is available.</li>
+<li>At the supplied time, require current evidence and a known policy and target. Check all required scopes. Use an inclusive start and an exclusive expiry.</li>
+<li>Walk from Atlas to its ancestors. Walk the reverse implication edges from read to entitlements that imply it. Include the starting node in each set. Use iterative traversal with visited sets so a diamond costs one visit per node.</li>
+<li>Find one grant with a matching entitlement and either the exact target or a matching ancestor with subtree extent. Return an allow decision with a grant reference or a typed refusal. Keep explanations internal. A refusal cannot be converted to a grant by a provider error.</li>
+</ol>
+<p><strong>Consequence.</strong> An operation costs at most one graph traversal, one parent walk and a scan of applicable grants. Separate sets of all the caller's rights and all accessible resources would wrongly combine manage in North with read in South. String prefixes would also make renaming a security decision. Revisit the forest if one resource must belong to multiple parents, and the positive grant model if applications need explicit prohibitions.</p>
+
+<h3 id="job-1">JOB-1. Check the acting principal at dispatch</h3>
+<p><strong>Call · Proposed.</strong> A service or agent can act without an interactive session. Its host authenticates the worker. A direct assignment names that actor. A delegated assignment also records a separate grantor and an explicit extent. The host supplies only current assignments for that actor. No ambient rights pass from the grantor. Keep application grants distinct from OAuth delegation. An application grant cannot replace required API evidence.</p>
+<p>Ana authorizes an agent to read reports in Atlas. The job stores opaque actor, assignment, operation and target references. It holds no credentials. Ana revokes the assignment before the worker restarts. At dispatch the worker resolves its own identity and the current grants. The pinned workflow still describes the original job, but the missing grant stops the read. Storing an earlier allow result as authority would defeat revocation.</p>
+<p><strong>Consequence.</strong> The host supplies a current snapshot at dispatch. An unavailable snapshot gives <code>Indeterminate</code>. A known policy rejection gives <code>Deny</code>. Only <code>Allow</code> runs the operation. Each result gives a stable reason code such as <code>GrantMatched</code>, <code>NoCoveringGrant</code> or <code>AuthorityUnavailable</code>, the operation and resource, and available opaque references to actor, grantor, matching grant and policy revision. Return only a generic refusal to the caller. Revisit this choice if a host requires offline execution without current authority.</p>
+<details><summary>Consumer mapping · Mission Control issue 118</summary>
+<p>Use distinct application entitlements to edit a definition, activate on selected runs, grant automation rights, approve a pending action, read audit data, pause and resume. Even if a run belongs to a project, editing the definition implies none of these by default. Observation of a folder does not authorize sending a file to an agent. A file event can request work but cannot supply authority.</p>
+<p>Moon-Lander supplies the decision and evidence contract. Mission Control owns resource mapping, workflow versions, scheduling, pre-authorization, approvals, pauses and audit storage. See <a href="https://github.com/moonrockz/mission-control/issues/118">the consumer issue</a>. No workflow type enters the core package.</p>
+</details>
+
+<h2 id="integration">Enforcement points</h2>
+<p>These are proposed application bindings. No existing callback signature changes. The application supplies a trusted caller context and resolves the target from the operation. The protected function runs only after an allow decision.</p>
+<table>
+<thead><tr><th>Boundary</th><th>Where the application checks Ana's request</th></tr></thead>
+<tbody>
+<tr><td>SignalR</td><td>Use <code>ServerOptions.authenticate</code> and <code>authorize</code> for authentication and admission. Map the issuer, subject and kind to a collision-free user ID. Use a trusted host lookup for current access facts. Preserve the existing 401 and 403 behavior. <code>on</code> and <code>on_stream</code> policies can check identity only. A wrapper checks Atlas after argument decoding and before the business handler or first stream item.</td></tr>
+<tr><td>Mediator</td><td>Use sync or async <code>before</code> middleware on the sender. Derive Atlas from the typed request and the caller from context. Raise a typed refusal before dispatch. Install the check before any handler with side effects.</td></tr>
+<tr><td>UI or CLI command</td><td>Resolve Atlas in the trusted command handler and check access before opening the report. A UI can use the same decision to display a control. The host checks again on execution. No UI code enters the framework.</td></tr>
+<tr><td>Actor or eventing command</td><td>Resolve the trusted caller reference at execution. Check the current policy before a state transition or append. Do not serialize a bearer token or a previous allow decision. Replay of committed history stays deterministic.</td></tr>
+</tbody></table>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>A connection outlives its grant.</td><td>Recheck at each invocation and queued execution. On long streams check before each protected emission. End the stream at expiry or loss of access. Bound any cached evidence by expiry and the host's revocation policy.</td></tr>
+<tr><td>An issuer or catalog is unavailable.</td><td>Map the unavailable result to an indeterminate decision. Refuse protected work, retry at the host, and never use anonymous fallback for a failed verification.</td></tr>
+<tr><td>Policy changes during a write.</td><td>Use a single policy revision per check. For sensitive writes bind the decision to the resource revision and recheck if it changes before commit.</td></tr>
+<tr><td>One entry point lacks a check.</td><td>Guard the shared application operation and run the same refused case through every exposed route. Record a reason code and policy revision without credentials or raw claims.</td></tr>
+</tbody></table>
+
+<h2 id="migration">Migration plan</h2>
+<p>Follow the <a href="tasks.md">task groups</a>. Start with an isolated provider experiment. Add the package, then exercise the North and Atlas example in application fixtures. Applications opt in one operation at a time. Keep the existing checks until an enforced replacement passes the same acceptance tests. To roll back, restore the prior check or disable the affected operation. Never remove the only protection from a live operation.</p>
+</main>
+</body>
+</html>

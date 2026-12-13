@@ -1,0 +1,3 @@
+import {
+  "moonrockz/moon-lander-core/authorization" @auth,
+} for "test"

@@ -29,6 +29,10 @@ import {
   "moonrockz/extism@0.3.1",
   "moonrockz/moonspec@0.13.0",
   "moonrockz/expect@0.8.0",
+  "moonbitstack/mooncred@0.9.0",
+  "moonbitstack/mooncrypt@0.5.3",
+  "moonbitstack/moonbase@0.5.2",
+  "ryota0624/oauth2@0.2.3",
 }
 
 description = "Acceptance tests and domain laws for Moon-Lander, excluded from publication"

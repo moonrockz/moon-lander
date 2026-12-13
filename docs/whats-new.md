@@ -9,6 +9,18 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.21.0
+
+**Resource-aware authorization on four targets.** The new
+`moonrockz/moon-lander-core/authorization` package lets commands and workers
+apply the same policy. A grant can cover a single project or an organization
+and its projects. Define which entitlements imply others independently of
+that resource hierarchy.
+
+The host supplies sign-in and API access providers. Each decision identifies
+the operation, resource and reason. Workers can check current grants after a
+queue delay or restart. See [how to install authorization](getting-started/install.md#use-authorization-on-its-own).
+
 ## 0.20.0
 
 **Eventing bridges on four targets.** The new optional module

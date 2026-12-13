@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.21.0 - 2026-12-12
+
+All seventeen libraries share this minor version. Install
+`moonrockz/moon-lander-core@0.21.0` and import
+`moonrockz/moon-lander-core/authorization` to check access on `wasm`,
+`wasm-gc`, `js` and `native`.
+
+### Added
+
+- The new authorization package separates OpenID Connect sign-in from OAuth 2.0
+  API access. Applications supply the providers. The core module adds no OAuth
+  or JWT dependency (#194).
+- Policies support direct grants, role and group mappings, required scopes,
+  entitlement implications and resource inheritance. A single grant must
+  cover both the operation and the resource (#194).
+- Commands and background workers can check the current policy before each
+  effect. Decisions distinguish the actor from the grantor and give a reason
+  and audit evidence without credentials (#194).
+
+### Changed
+
+- Update `moonbitstack/mooncrypt` to 0.5.3 for Sigstore (#185),
+  `moonbitlang/x` to 0.5.10 for configuration and
+  `moonbit-community/unicode-data` to 0.9.0 for hosting (#194).
+
+### Fixed
+
+- The runtime conformance tests allow for timer jitter on real hosts and keep
+  the exact deadline on a virtual clock (#193).
+
 ## 0.20.0 - 2026-12-07
 
 All seventeen libraries share this minor version. This release publishes the new optional

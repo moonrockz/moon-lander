@@ -1,9 +1,9 @@
 name = "moonrockz/moon-lander-config"
 
-version = "0.20.0"
+version = "0.21.0"
 
 import {
-  "moonrockz/moon-lander-core@0.20.0",
+  "moonrockz/moon-lander-core@0.21.0",
   "moonbitlang/x@0.5.10",
   "moonbit-community/toml@0.5.2",
   "moonbit-community/yaml@0.0.10",

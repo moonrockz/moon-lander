@@ -1,5 +1,6 @@
 import {
   "moonrockz/moon-lander-core" @library,
+  "moonrockz/moon-lander-core/authorization" @auth,
 }
 
 pkgtype(kind: "executable")

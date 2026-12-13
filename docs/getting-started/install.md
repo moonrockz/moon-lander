@@ -33,8 +33,8 @@ The umbrella module `moonrockz/moon-lander` has the host, configuration and logg
 with good defaults. Most programs start with it:
 
 ```shell
-moon add moonrockz/moon-lander@0.20.0
-moon add moonrockz/moon-lander-config@0.20.0
+moon add moonrockz/moon-lander@0.21.0
+moon add moonrockz/moon-lander-config@0.21.0
 ```
 
 Add `moonrockz/moon-lander-config` too when your code reads configuration values, as
@@ -55,7 +55,7 @@ Add the optional modules when you need them:
 For example:
 
 ```shell
-moon add moonrockz/moon-lander-plugins@0.20.0
+moon add moonrockz/moon-lander-plugins@0.21.0
 ```
 
 ## Import the packages
@@ -68,6 +68,25 @@ import {
   "moonrockz/moon-lander-config" @config,
 }
 ```
+## Use authorization on its own
+
+For a command or a worker that only needs access checks, add the core module.
+
+```shell
+moon add moonrockz/moon-lander-core@0.21.0
+```
+
+Import the authorization package in the caller's `moon.pkg`.
+
+```text
+import {
+  "moonrockz/moon-lander-core/authorization" @auth,
+}
+```
+
+The host supplies verified access facts and the current policy. For queued
+work, check the policy again at dispatch so that revocation takes effect.
+
 ## Next
 
 Write [your first application](first-app.md).

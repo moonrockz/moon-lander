@@ -5,7 +5,7 @@ import {
   "moonbitlang/async@0.22.11/process",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x@0.5.9/crypto",
+  "moonbitlang/x@0.5.10/crypto",
 }
 ----
 
@@ -500,8 +500,21 @@ async fn retained_tests(stage : String, target : String) -> Unit {
     if file == "process/wait_test.mbt" {
       text = adapt_basic_wait(text)
     }
+    // Windows on ARM adds the emulated architecture to an x64 child's
+    // environment even with inheritance disabled. Still compare every entry.
+    if file == "process/env_test.mbt" &&
+      @env.get_env_var("OS") == Some("Windows_NT") &&
+      @env.get_env_var("PROCESSOR_ARCHITECTURE") == Some("AMD64") &&
+      @env.get_env_var("PROCESSOR_IDENTIFIER").unwrap_or("").has_prefix("ARM") {
+      text = patch_once(
+        text, "#|MAGIC_VAR_4=MAGIC_VALUE_4\n", "#|MAGIC_VAR_4=MAGIC_VALUE_4\n        #|PROCESSOR_ARCHITECTURE=AMD64\n",
+      )
+    }
     if file == "fs/lock_test.mbt" {
       text = adapt_lock_tests(text)
+    }
+    if file == "internal/event_loop/worker_wbtest.mbt" {
+      text = adapt_worker_tests(text)
     }
     if file == "process/cancel_test.mbt" {
       text = adapt_process_cancel_tests(text)
@@ -608,6 +621,18 @@ async fn retained_tests(stage : String, target : String) -> Unit {
           adapt_sleep_fixture(original.text())
         } else if path == "test_programs/spawn/main.mbt" {
           adapt_spawn_fixture(original.text())
+        } else if path == "test_programs/lock_file/main.mbt" {
+          patch_once(
+            original.text(),
+            "  @async.sleep(duration)",
+            (
+              #|  if duration < 0 {
+              #|    assert_eq(@stdio.stdin.read_until("\n"), Some("release"))
+              #|  } else {
+              #|    @async.sleep(duration)
+              #|  }
+            ),
+          )
         } else {
           original.text()
         }
@@ -695,13 +720,30 @@ async fn retained_tests(stage : String, target : String) -> Unit {
     .map(file => {
       "src/runtime/" + file.strip_suffix("moon.pkg").unwrap().to_owned()
     })
-  assert_eq(
-    @process.run(
-      "moon",
-      ["test", "--target", target] + packages,
-      cwd=module_dir,
-    ),
-    0,
+  // These real-time suites exercise worker limits, file notifications and
+  // deadlines. On Windows and WSL, avoid competing test executables while
+  // preserving concurrency within each test and parallel compilation.
+  let args = ["test", "--target", target]
+  if @env.get_env_var("OS") == Some("Windows_NT") ||
+    @env.get_env_var("WSL_DISTRO_NAME") is Some(_) {
+    args.push("--no-parallelize")
+  }
+  assert_eq(@process.run("moon", args + packages, cwd=module_dir), 0)
+}
+
+///|
+async fn remove_stage(stage : String) -> Unit {
+  // Windows may keep the child process fixture mapped after the suite exits.
+  // Bound the wait for release and propagate a persistent cleanup failure.
+  let retries = if @env.get_env_var("OS") == Some("Windows_NT") {
+    30
+  } else {
+    0
+  }
+  @async.retry(
+    ExponentialDelay(initial=50, factor=2.0, maximum=2000),
+    max_retry=retries,
+    () => @fs.rmdir(stage, recursive=true),
   )
 }
 
@@ -722,7 +764,7 @@ async fn main {
     // retained real-I/O suites sequentially, never as concurrent target jobs.
     for target in ["native", "wasm"] {
       let stage = @fs.tmpdir(prefix="lander-moonx-retained")
-      defer @fs.rmdir(stage, recursive=true)
+      defer @async.protect_from_cancel(() => remove_stage(stage))
       reproduce(stage)
       assert_true(same_tree(stage + "/runtime", destination))
       retained_tests(stage, target)
@@ -730,7 +772,7 @@ async fn main {
     return
   }
   let stage = @fs.tmpdir(prefix="lander-moonx-runtime")
-  defer @fs.rmdir(stage, recursive=true)
+  defer @async.protect_from_cancel(() => remove_stage(stage))
   reproduce(stage)
   if args == ["--test-drift"] {
     drift_test(stage)
@@ -903,6 +945,46 @@ fn adapt_basic_wait(source : String) -> String raise {
 }
 
 ///|
+fn adapt_worker_tests(source : String) -> String raise {
+  // Keep all three jobs concurrent and the original timer and snapshot.
+  // A busy host can deliver a tick before its worker callback. Acknowledge
+  // each completion before logging that tick, and vice versa.
+  let original =
+    #|    root.spawn_bg() <| () => {
+    #|      for _ in 0..<3 {
+    #|        @async.sleep(200)
+    #|        log <+ "tick\n"
+    #|      }
+    #|    }
+    #|    for i in 0..<3 {
+    #|      root.spawn_bg() <| () => {
+    #|        perform_sleep_job(100 + i * 200)
+    #|        log.write_string("#\{i} done\n")
+    #|      }
+    #|    }
+  let replacement =
+    #|    let done = @async.Semaphore(1, initial_value=0)
+    #|    let report = @async.Semaphore(1, initial_value=1)
+    #|    root.spawn_bg() <| () => {
+    #|      for _ in 0..<3 {
+    #|        @async.sleep(200)
+    #|        @runtime_testing.wait_ready(done)
+    #|        log <+ "tick\n"
+    #|        report.release()
+    #|      }
+    #|    }
+    #|    for i in 0..<3 {
+    #|      root.spawn_bg() <| () => {
+    #|        perform_sleep_job(100 + i * 200)
+    #|        @runtime_testing.wait_ready(report)
+    #|        log.write_string("#\{i} done\n")
+    #|        done.release()
+    #|      }
+    #|    }
+  patch_once(source, original, replacement)
+}
+
+///|
 fn adapt_lock_tests(source : String) -> String raise {
   // A cold child can start after the upstream 250ms sleep. In that case the
   // parent acquires the exclusive lock first and waits forever for the child.
@@ -925,7 +1007,62 @@ fn adapt_lock_tests(source : String) -> String raise {
     #|  })
     #|  @runtime_testing.wait_ready(ready)
     #|  reader
-  patch_once(source, original, replacement)
+  let text = patch_once(source, original, replacement)
+  // In the two-reader cases, the first lock must outlive setup of the
+  // second child. Hold both until the parent has probed the exclusive lock.
+  let text = patch_once(
+    text, "  duration~ : Int32 = 500,", "  stdin? : &@process.ProcessInput,",
+  )
+  let text = patch_once(
+    text, "group, prog, stdout=w", "group, prog, stdin?, stdout=w",
+  )
+  let text = patch_once(
+    text, "    duration.to_string(),", "    if stdin is Some(_) { \"-1\" } else { \"500\" },",
+  )
+  let start = text
+    .find("async test \"flock shared vs shared vs exclusive\"")
+    .unwrap()
+  let end = text.find("async test \"flock cancelled\"").unwrap()
+  let pair = text[start:end].to_owned()
+  let setup =
+    #|    let (input1, first) = @process.write_to_process()
+    #|    defer first.close()
+    #|    let prog1 = run_lock_file_prog(group, file_name, Shared, log,
+    #|      stdin=input1, prefix="child #1: ")
+    #|    let (input2, second) = @process.write_to_process()
+    #|    defer second.close()
+    #|    let prog2 = run_lock_file_prog(group, file_name, Shared, log,
+    #|      stdin=input2, prefix="child #2: ")
+  let mut changed = pair
+  for name in ["prog1", "_"] {
+    let from = changed
+      .find("    let " + name + " = run_lock_file_prog(\n")
+      .unwrap()
+    let until = changed.find("    @async.sleep(100)").unwrap() +
+      "    @async.sleep(100)".length()
+    changed = patch_once(changed, changed[from:until].to_owned(), setup)
+  }
+  let changed = patch_once(
+    changed, "    prog1.wait()", "    first.write(\"release\\n\")\n    prog1.wait()",
+  )
+  let changed = patch_once(
+    changed, "    prog2.wait()", "    second.write(\"release\\n\")\n    prog2.wait()",
+  )
+  let blocking =
+    #|    let pending = group.spawn(() => file.lock(Exclusive))
+    #|    assert_true(pending.try_wait() is None)
+    #|    first.write("release\n")
+    #|    prog1.wait()
+    #|    assert_true(pending.try_wait() is None)
+    #|    second.write("release\n")
+    #|    prog2.wait()
+    #|    pending.wait()
+    #|    defer file.unlock()
+  let changed = patch_once(
+    changed, "    file.lock(Exclusive)\n    defer file.unlock()\n    @async.sleep(10)",
+    blocking,
+  )
+  patch_once(text, pair, changed)
 }
 
 ///|

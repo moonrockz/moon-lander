@@ -7,7 +7,7 @@ import {
   "moonrockz/moon-lander-config@0.20.0",
   "moonrockz/moon-lander-logging@0.20.0",
   "moonrockz/moon-lander-logging-hosting-async@0.20.0",
-  "moonbit-community/unicode-data@0.8.1",
+  "moonbit-community/unicode-data@0.9.0",
   "moonrockz/expect@0.8.0",
 }
 

@@ -98,10 +98,10 @@ skipped, flaky, interrupted or unrun case.
 
 | Item | Version |
 | --- | --- |
-| Playwright | `1.64.1` |
-| Chromium | `156.0.8078.4` (build `1248`) |
-| Firefox | `157.0` (build `1555`) |
-| WebKit | `27.2` (build `2370`) |
+| Playwright | `1.66.0` |
+| Chromium | `160.0.8195.19` (build `1259`) |
+| Firefox | `162.0` (build `1586`) |
+| WebKit | `27.2` (build `2405`) |
 
 Browser execution uses js output. The pure core is portable across the four
 targets, which `mise run check:config` and the parity references check.

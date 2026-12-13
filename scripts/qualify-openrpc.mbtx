@@ -312,7 +312,20 @@ async fn qualify(root : String, corpus : String, assets : String) -> Unit {
   )
   let version = workspace_version(@fs.read_file("\{root}/moon.mod").text()).unwrap()
   let isolated = @fs.tmpdir(prefix="openrpc-qualification")
-  defer @fs.rmdir(isolated, recursive=true)
+  // The native qualifier can still be mapped briefly on Windows. Preserve
+  // the result of the deliberate failure checks while waiting for deletion.
+  defer @async.protect_from_cancel(() => {
+    let retries = if @env.get_env_var("OS") == Some("Windows_NT") {
+      30
+    } else {
+      0
+    }
+    @async.retry(
+      ExponentialDelay(initial=50, factor=2.0, maximum=2000),
+      max_retry=retries,
+      () => @fs.rmdir(isolated, recursive=true),
+    )
+  })
   copy_tree("\{root}/pkgs/openrpc", "\{isolated}/library")
   @fs.write_file(
     "\{isolated}/moon.work",

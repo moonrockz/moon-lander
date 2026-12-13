@@ -104,7 +104,20 @@ async test "source policy rejects a canonical path outside the project" {
   let outside = @fs.tmpdir(prefix="lander-source-outside")
   defer @fs.rmdir(outside, recursive=true)
   write(outside, "external.md", "# External")
-  @fs.symlink(target=outside + "/external.md", root + "/docs/external.md")
+  // On Windows a directory target lets MoonBit create an NTFS junction
+  // without the privilege needed for a file symlink.
+  let path = if @async.platform is Windows {
+    @fs.symlink(target=outside, root + "/docs/linked")
+    "docs/linked/external.md"
+  } else {
+    @fs.symlink(target=outside + "/external.md", root + "/docs/external.md")
+    "docs/external.md"
+  }
+  defer (if @async.platform is Windows { @fs.rmdir(root + "/docs/linked") })
+  assert_eq(
+    @fs.realpath(root + "/" + path),
+    @fs.realpath(outside + "/external.md"),
+  )
   let config = effective_configuration(root, @policy.TreePrefix::parse(""))
   let problems = try {
     check_source_policy(root, config, true)
@@ -114,7 +127,7 @@ async test "source policy rejects a canonical path outside the project" {
     error => fail("unexpected: \{error}")
   }
   assert_eq(problems.length(), 1)
-  assert_eq(problems[0].file, "docs/external.md")
+  assert_eq(problems[0].file, path)
 }
 
 ///|

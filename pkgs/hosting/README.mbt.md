@@ -2,14 +2,16 @@
 
 Package: `moonrockz/moon-lander-hosting`
 
-The host of a Moon-Lander application. A host builder holds the application
-name, the arguments, the hosted services and a services factory. `build` gives a
-`Host`, and `run` starts the services, runs the command and stops the services in
-a known order, with a clear exit code. On wasm and wasm-gc, `run_embedded` does
-the same without an event loop. On wasm under Moonrun or `moonx`, the Moonrun
-driver runs `run` on the event loop (see [Drivers](#drivers)). Each run has a lifetime for events,
-stop requests and cancellation checks. The run resolves its starting settings,
-then parses arguments, loads configuration, builds services and runs hooks.
+The builder takes the application name, arguments, hosted services and a
+services factory. `build` returns a `Host`. Each run has a lifetime for
+events, stop requests and cancellation checks.
+
+1. The host resolves settings, parses arguments, loads configuration, builds services and runs hooks.
+2. `run` starts services and runs the command. [Check access before the first protected read](../../docs/guides/authorization/commands.md).
+3. The host stops services in order and returns an exit code.
+
+On wasm and wasm-gc, `run_embedded` works without an event loop. On wasm
+under Moonrun or `moonx`, the [Moonrun driver](#drivers) runs `run` on the event loop.
 The console driver in [`moonrockz/moon-lander-hosting/console`](console/README.mbt.md)
 changes console signals into a graceful stop and ends the process with the exit code.
 
@@ -121,6 +123,7 @@ does not receive the context. These checks read stop requests, registered host
 probes, and, under `run`, the current async task's cancellation state. `run`
 runs on native, js, and wasm under Moonrun. There, read these checks inside an
 async task of the run.
+
 Use `ctx.stop_requested()`, `ctx.lifetime.stop_requested()` or
 `token.stop_requested()` in a synchronous foreign callback on the host thread,
 including a JavaScript Promise or setTimeout callback. These methods poll the
@@ -301,15 +304,26 @@ Each run uses one variable set and one absolute working directory. The builder
 accepts `env_vars`, `working_dir` and `environment` as starting settings. Omitted
 variables and directory come from the process on native and js, or the empty
 set and `/` on wasm and wasm-gc. Explicit values cause no process read.
+
+### Select the environment
+
 `environment` is a parsed `@conventions.EnvironmentName` default and enables the
 environments part of the host-owned conventions set, as does
 `default_environment(name)`. Add `app_dirs()` or `conventions(f)` to supply that
 set. Without it, the host gives a note; conventions added inside `configure`
 keep their own environment settings. A bare builder with no environment default adds no discovery
-reports and gives no discovery behavior to `--config` or `--project`. Parse the name at the
-caller with `@conventions.EnvironmentName::parse`. The host takes the name from
-`--environment`, then `<PREFIX>_ENVIRONMENT` in the run snapshot, then the default.
+reports and gives no discovery behavior to `--config` or `--project`.
+
+Parse the name with `@conventions.EnvironmentName::parse`. The host checks
+these sources in order and takes the first name it finds.
+
+1. `--environment`
+2. `<PREFIX>_ENVIRONMENT` in the run snapshot
+3. The default name
+
 An invalid name ends the run with code 2 before the factory or any hook.
+
+### Read the settings
 
 The factory, hooks and command read `environment.application_name`,
 `environment.environment_name` and `environment.content_root` on their contexts.
@@ -413,7 +427,9 @@ A conventions set added inside `configure` keeps its own options. It does not
 receive the standard host flags `--environment`, `--config`, `--isolated` and
 `--project`, or the profile selectors. Use `app_dirs()` for the host-owned standard set and
 `conventions(fn(c) { ... })` to change it. These steps compose in pipeline
-order. A later `app_dirs()` replaces earlier convention parts. Without it,
+order.
+
+A later `app_dirs()` replaces earlier convention parts. Without it,
 `conventions` starts from an empty base set with the final host name and prefix.
 The host-owned set receives the standard flags. For example,
 `conventions(c => c |> @conventions.workspace())` after `app_dirs()` enables

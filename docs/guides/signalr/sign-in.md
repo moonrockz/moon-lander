@@ -140,3 +140,8 @@ For a rule about the whole hub, give `authorize` to `ServerOptions`. A refused c
 
 The hub checks the token when a client connects. A connection that is open stays open after the token
 expires. When you must end it at once, keep the connections short or check the user in your handlers.
+
+## Next steps
+
+[Protect a SignalR hub](../authorization/signalr.md) shows how to check
+the project after decoding a call and stop a stream when access expires.

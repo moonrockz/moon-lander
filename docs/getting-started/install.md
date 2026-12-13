@@ -86,6 +86,8 @@ import {
 
 The host supplies verified access facts and the current policy. For queued
 work, check the policy again at dispatch so that revocation takes effect.
+Try [your first access check](../guides/authorization/first-check.md) with
+two projects and a local test identity.
 
 ## Next
 

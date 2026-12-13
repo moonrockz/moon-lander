@@ -4,6 +4,8 @@
 state and one mailbox and handle one message at a time. A scope owns each
 actor's lifetime. No actor system, registry or host is necessary.
 
+For delayed work, [check the worker's current grant at dispatch](../../docs/guides/authorization/workers.md).
+
 The module has two packages:
 
 | Package | Alias | Targets | Contents |

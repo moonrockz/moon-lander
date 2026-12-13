@@ -22,6 +22,7 @@ import {
 The [authorization package](authorization/README.mbt.md) accepts verified
 callers from a host provider and checks application grants on a resource.
 It supports delegated access, permission implications and explicit inheritance.
+Start with the [authorization guides](../../docs/guides/authorization/index.md).
 
 ## Application name
 

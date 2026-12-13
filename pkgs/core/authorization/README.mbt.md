@@ -4,6 +4,9 @@ Import `moonrockz/moon-lander-core/authorization` as `@auth`. A host verifies
 the evidence, resolves an application operation and target, and loads the current
 policy. The decision is synchronous and performs no I/O.
 
+Start with [your first access check](../../../docs/guides/authorization/first-check.md)
+or explore [the authorization boundaries](../../../docs/design/authorization.md).
+
 ## A Reports API read
 
 The example uses a deterministic provider for tests. Its input is a trusted
@@ -112,13 +115,19 @@ delegating authority in `grantor`. Their own rights do not transfer. The app
 owns revocation, consent, approval, audit storage and the trusted resource map.
 Queue the requested work and resolve authority afresh on dispatch and restart.
 
-Read `outcome()` and `reason` for the result. All decisions identify the target
-and operation. Verified inputs supply the actor and a loaded policy supplies
-the revision. Only an allow has a grant ID and, for delegation, a grantor.
-Overlapping matches choose the lexically first ID. Keep identifiers opaque
-and restrict access to the audit log. No raw token, claim list or resource body
-is carried in the decision. Unavailable providers and unavailable policy lookups
-are indeterminate. Only `allowed()` permits work.
+Read `outcome()` and `reason` for the result. Only `allowed()` permits work.
+An unavailable provider or policy lookup gives `Indeterminate`.
+
+| Decision evidence | When available |
+| --- | --- |
+| Operation and target | Always |
+| Actor | The host supplied verified access |
+| Revision | The application loaded a policy |
+| Grant ID | A grant matched. Overlapping matches select the lexically first ID. |
+| Grantor | The matching grant records delegation |
+
+The decision carries no raw token, claim list or resource body. Keep
+identifiers opaque and [restrict access to the audit log](../../../docs/guides/authorization/audit.md).
 
 See the [provider fixture](../../../tests/authorization-provider/README.md)
 and [integration examples](../../../tests/authorization-acceptance/README.md).

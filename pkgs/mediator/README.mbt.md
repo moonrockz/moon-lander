@@ -153,6 +153,8 @@ calls the steps in order.
 
 ## Middleware
 
+Use a `before` hook to [check access on both UI and CLI requests](../../docs/guides/authorization/commands.md).
+
 A middleware wraps the next step of a send or a publish. It gets `next`, the
 context value, and the request or event. It can run code before and after
 `next`, change the request or the reply, give a reply without a call to `next`,

@@ -20,6 +20,7 @@ import {
 /// Each guide directory and the directory of its compiled code.
 let guides : Array[(String, String)] = [
   ("docs/getting-started", "tests/getting-started"),
+  ("docs/guides/authorization", "tests/authorization-acceptance"),
   ("docs/guides/signalr", "tests/signalr-guide"),
   ("docs/guides/plugins", "tests/plugins-guide"),
   ("docs/guides/runtime", "tests/runtime-drivers"),

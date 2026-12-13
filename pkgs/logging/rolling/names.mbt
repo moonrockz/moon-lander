@@ -103,7 +103,13 @@ pub struct LogFileName {
 pub extend LogFileName with Eq::{equal, not_equal}
 
 ///|
-pub extend LogFileName with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend LogFileName with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend LogFileName with Hash::{hash, hash_combine}

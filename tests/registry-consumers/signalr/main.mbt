@@ -1,12 +1,12 @@
 ///|
 fn main raise {
   // The protocol core runs one typed exchange on all four targets, with no event loop.
-  let add : @signalr.HubMethod[(Int32, Int32), Int32] = @signalr.HubMethod::call(
-    @signalr.MethodName::parse("add"),
-    @signalr.args2(@signalr.int(), @signalr.int()),
-    @signalr.int(),
+  let add : @library.HubMethod[(Int32, Int32), Int32] = @library.HubMethod::call(
+    @library.MethodName::parse("add"),
+    @library.args2(@library.int(), @library.int()),
+    @library.int(),
   )
-  let (pair, _) = @signalr.MemoryPair::connect()
+  let (pair, _) = @library.MemoryPair::connect()
   let (pair, _, events) = pair.client_call(
     Blocking,
     add.name(),

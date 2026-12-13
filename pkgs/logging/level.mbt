@@ -21,7 +21,13 @@ pub(all) enum Level {
 pub extend Level with Eq::{equal, not_equal}
 
 ///|
-pub extend Level with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend Level with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend Level with @debug.Debug::{to_repr}

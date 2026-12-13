@@ -2,18 +2,18 @@
 fn main raise {
   // The contract, the session and a MoonBit plugin are pure, so they run on all
   // four targets.
-  let ping = @plugins.EventName::parse("ping")
-  let description = @plugins.Description::new(
-    @plugins.PluginName::parse("pinger"),
-    @plugins.PluginVersion::parse("1.0.0"),
+  let ping = @library.EventName::parse("ping")
+  let description = @library.Description::new(
+    @library.PluginName::parse("pinger"),
+    @library.PluginVersion::parse("1.0.0"),
     [ping],
   )
-  let wake = @plugins.NextStep::Wake(@lander_core.TimeLimit::seconds(1))
-  let plugin = @plugins.Service::new(description, (_, _) => {
-    @plugins.RunningService::new(wake, handle=(_, payload) => (Idle, payload))
-  }).instance(@plugins.PluginLog::new((_, _) => ()))
-  let at = millis => @plugins.Instant::millis(millis)
-  let (launch, describe) = @plugins.Launch::new(
+  let wake = @library.NextStep::Wake(@lander_core.TimeLimit::seconds(1))
+  let plugin = @library.Service::new(description, (_, _) => {
+    @library.RunningService::new(wake, handle=(_, payload) => (Idle, payload))
+  }).instance(@library.PluginLog::new((_, _) => ()))
+  let at = millis => @library.Instant::millis(millis)
+  let (launch, describe) = @library.Launch::new(
     at(0),
     { limit: @lander_core.TimeLimit::seconds(5), enforcement: NotEnforced, },
     b"",

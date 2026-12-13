@@ -33,9 +33,9 @@ import {
 /// name `linux-arm64` select the one target. With no argument, the plan builds it.
 
 ///|
-/// The zig-cross release. Change it here, in the `test:native-zig` and `doctor:zig-cross` task
-/// files in `.config/mise/tasks/` and in `README.md`; a test of this script fails when they differ.
-let zig_cross : String = "moonrockz/zig-cross@0.5.0"
+/// Keep the zig-cross release in sync with the doctor, native test and browser
+/// test tasks in `.config/mise/tasks/` and the examples in `README.md`.
+let zig_cross : String = "moonrockz/zig-cross@0.5.1"
 
 ///|
 /// The executables of the plan: the console host program, which links hosting, the console signal
@@ -439,7 +439,7 @@ async test "the mise task files and the README use the zig-cross pin of this scr
   for
     file in [
       "../.config/mise/tasks/test/native-zig", "../.config/mise/tasks/doctor/zig-cross",
-      "../README.md",
+      "../.config/mise/tasks/test/browser-zig", "../README.md",
     ] {
     let pins = zig_cross_pins(@fs.read_file(file).text())
     assert_true(pins.length() > 0, msg=file)
@@ -453,10 +453,6 @@ async test "the mise task files and the README use the zig-cross pin of this scr
 async test "the programs are executables" {
   for path in programs {
     let manifest = @fs.read_file("../\{path}/moon.pkg").text()
-    assert_true(
-      manifest.contains("\"is-main\": true") ||
-      manifest.contains("pkgtype(kind: \"executable\")"),
-      msg=path,
-    )
+    assert_true(manifest.contains("pkgtype(kind: \"executable\")"), msg=path)
   }
 }

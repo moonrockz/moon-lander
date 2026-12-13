@@ -2,7 +2,7 @@
 /// A standalone driver consumer: a long wait takes no real time under the
 /// virtual-time driver.
 fn main raise {
-  let end = @driver.run_virtual(() => {
+  let end = @library.run_virtual(() => {
     @runtime.sleep(3_600_000)
     @runtime.now()
   })

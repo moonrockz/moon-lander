@@ -1,6 +1,6 @@
 import {
   "moonrockz/moon-lander-runtime" @runtime,
-  "moonrockz/moon-lander-runtime/driver",
+  "moonrockz/moon-lander-runtime/driver" @library,
 }
 
 supported_targets = "wasm-gc"

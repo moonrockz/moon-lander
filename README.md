@@ -138,16 +138,16 @@ Run tasks through mise, or run a script directly as `moonx scripts/toolchain.mbt
 | `mise run check:browser-fixture` | Reject a stale generated spike FFI without rewriting it |
 | `mise run build:browser-adapter` | Generate the production browser Web API adapter |
 | `mise run check:browser-adapter` | Reject stale production browser FFI without rewriting it |
-| `mise run test:native-zig` | Test native code using external `moonrockz/zig-cross@0.5.0` |
+| `mise run test:native-zig` | Test native code using external `moonrockz/zig-cross@0.5.1` |
 | `mise run doctor:zig-cross` | Diagnose zig-cross targets without building (args: targets, `--json`) |
-| `mise run build:cross` | Run doctor, then cross-build Linux arm64, macOS and Windows programs (args: plans `full`, `sync` or target names) |
+| `mise run build:cross` | Run doctor, then build the Linux arm64 programs (args: `full` or `linux-arm64`) |
 | `mise run clean` | Remove build artifacts |
 
 ## Cross-builds with zig-cross
 
 `moonrockz/zig-cross` compiles MoonBit native code with Zig. The tasks use it
-through `moonx` at the pin in `.config/mise/config.toml`; do not copy its
-wrappers. It runs on Linux and macOS, not on Windows.
+through `moonx` at the version in `scripts/cross-build.mbtx`. The compiler
+and Zig versions are pinned in `.config/mise/config.toml`.
 
 Run doctor first. It reads the toolchain and the selected runtime, and does not
 build anything:
@@ -165,7 +165,7 @@ until zig-cross assesses the sync runtime on the primary pin.
 
 The JSON report (`schema_version: 1`) has a status, and findings with stable
 codes and next steps. Status `error` exits with 1. In a next step, replace
-`zig-cross` with `mise exec -- moonx scripts/toolchain.mbtx moonrockz/zig-cross@<version>`
+`zig-cross` with `moonx scripts/toolchain.mbtx moonrockz/zig-cross@<version>`
 (for `zig-cross doctor <args>`, `mise run doctor:zig-cross -- <args>` is
 enough). Replace example paths such as `fixtures/consumer` with a program of
 this workspace, such as `tests/formats-default`.
@@ -180,28 +180,28 @@ them. The arguments `full` and `linux-arm64` select that plan. CI runs
 The macOS and Windows jobs build `darwin-arm64` and `windows-x64` natively, and
 run the programs.
 
-What a Linux machine can and cannot do, with zig-cross `0.5.0`, Zig `0.17.1`
-and MoonBit `1.0.0-rc1+3c0520448`. zig-cross `0.5.0` assesses this toolchain:
+What a Linux machine can and cannot do, with zig-cross `0.5.1`, Zig `0.17.1`
+and MoonBit `1.0.0-rc2+ca74ebe6d`. zig-cross `0.5.1` assesses this toolchain:
 
 | Code | What doctor reports | Result for Moon-Lander |
 | --- | --- | --- |
 | `ZC_LINUX_NAME_MAX` | Linux targets get `-DNAME_MAX=255` for the MoonBit runtime and `moonbitlang/core/async` C sources | Linux x64 and arm64 build with the full runtime, also `moonbitlang/core/async` and the hosting signal stub. The plan builds only arm64, because the Linux x64 jobs already build and run x64 with gcc and with zig |
-| `ZC_DARWIN_VNODE_HEADER` | The full runtime needs the macOS SDK; on Linux this is an error | Build on macOS |
+| `ZC_DARWIN_VNODE_HEADER` | The wrapper supplies a fallback `sys/vnode.h` when the SDK header is missing | All eight programs in the full plan cross-build to `darwin-arm64` with the full runtime |
 | `ZC_WINDOWS_MSVC_RUNTIME` | The full runtime needs MSVC | Build on Windows |
 | `ZC_SYNC_UNAVAILABLE` | The sync runtime needs stock MoonBit `0.10.17+d971670cd` | No sync plan until zig-cross assesses the sync runtime on the primary pin |
 | `ZC_WINDOWS_OSSTRING` | A cross-built Windows program can read arguments, environment variables and paths wrongly | Do not ship or trust a cross-built Windows program ([moon#2320](https://github.com/moonbitlang/moon/issues/2320)) |
 
-`moonbitlang/core/async` does not cross-build to Darwin or Windows.
-Its own C files need `sys/vnode.h` from the macOS SDK and MSVC. The hosting and
-configuration host packages use it, so CI runs them natively with the compiler
-of each OS: on macOS, the native legs of `check:console`, `check:config` and
-`check:formats`; on Windows, also `mise run test -- native`. That is the
-recovery that doctor gives for excluded APIs.
+To check the Darwin build of the console host, including `moonbitlang/core/async`,
+run `moonx scripts/toolchain.mbtx moonrockz/zig-cross@0.5.1 build darwin-arm64 -- tests/console-host-program`
+on Linux. This checks the executable header. CI runs the native legs of
+`check:console`, `check:config` and `check:formats` on macOS and Windows to
+verify runtime behavior. Windows also runs `mise run test -- native` with MSVC.
 
 Before you change the zig-cross pin, a runtime
 mode or the CI cross-build job, run doctor on Linux and macOS. Record the codes
-in the pull request. Change the pin in `scripts/cross-build.mbtx`,
-`.config/mise/config.toml` and this file together; `mise run test:scripts` fails
+in the pull request. Change the pin in `scripts/cross-build.mbtx`, this file
+and the `doctor:zig-cross`, `test:native-zig` and `test:browser-zig` task
+files together. `mise run test:scripts` fails
 when a `moonrockz/zig-cross@<version>` reference differs from the pin of the
 script. Also update the assessed versions above.
 

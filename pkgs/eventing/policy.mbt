@@ -30,7 +30,13 @@ pub struct AttemptCount {
 pub extend AttemptCount with Eq::{equal, not_equal}
 
 ///|
-pub extend AttemptCount with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend AttemptCount with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend AttemptCount with Hash::{hash, hash_combine}
@@ -241,7 +247,13 @@ pub struct FailureLimit {
 pub extend FailureLimit with Eq::{equal, not_equal}
 
 ///|
-pub extend FailureLimit with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend FailureLimit with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend FailureLimit with Hash::{hash, hash_combine}

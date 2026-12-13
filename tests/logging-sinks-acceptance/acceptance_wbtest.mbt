@@ -166,11 +166,13 @@ async fn run_child(
       phase.val = WaitingForExit
       let code = process.wait()
       let normalize = (text : String) => text.replace_all(old="\r\n", new="\n")
-      {
-        code,
-        out: normalize(output.to_string()),
-        err: normalize(err_task.wait()),
+      let stderr = err_task.wait()
+      let err = match child {
+        Native =>
+          @test_child.application_stderr(stderr, file="acceptance_wbtest.mbt")
+        _ => normalize(stderr)
       }
+      { code, out: normalize(output.to_string()), err, }
     })
   }) catch {
     @async.TimeoutError =>

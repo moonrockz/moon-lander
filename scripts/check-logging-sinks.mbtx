@@ -227,7 +227,7 @@ let runtime_consumer_packages : Array[(String, String, String)] = [
     "///|\npub fn probe() -> Bool {\n  @sinks.SessionSettings::standard().console() is Some(_)\n}\n",
   ),
   (
-    "session_probe", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n  \"moonrockz/moon-lander-logging-hosting-async/session\",\n  \"moonrockz/moon-lander-logging\" @logging,\n  \"moonrockz/moon-lander-logging/formatting\",\n}\n\noptions(\n  \"is-main\": true,\n)\n",
+    "session_probe", "import {\n  \"moonrockz/moon-lander-logging-hosting-async\" @sinks,\n  \"moonrockz/moon-lander-logging-hosting-async/session\",\n  \"moonrockz/moon-lander-logging\" @logging,\n  \"moonrockz/moon-lander-logging/formatting\",\n}\n\npkgtype(kind: \"executable\")\n",
     "///|\nfn main {\n  let clock = () => @formatting.LogTimestamp::earliest()\n  ignore(async fn() {\n    let target : @sinks.SinkTarget = Custom(\n      @sinks.CustomSinkName::parse(\"probe\"),\n    )\n    let dest = @session.Destination::new(target, r => r.message(), fn(_, _) { None })\n    ignore(\n      @session.with_outputs(\n        @sinks.SessionSettings::new(),\n        [dest],\n        clock~,\n        session => {\n          (session.logger() : &@logging.Logger).info(\"ready\", [])\n          session.close()\n        },\n      ),\n    )\n  })\n}\n",
   ),
   (
@@ -566,13 +566,8 @@ async test "the check rejects a suite that runs zero tests" {
   for path in ["tests", suite, js_program, owner_program, worker, launcher] {
     @fs.mkdir("\{dir}/\{path}")
   }
-  @fs.write_file(
-    "\{dir}/\{js_program}/moon.pkg",
-    "options(\"is-main\": true)\n",
-  )
-  @fs.write_file("\{dir}/\{js_program}/main.mbt", "///|\nfn main {\n  ()\n}\n")
-  for path in [owner_program, worker] {
-    @fs.write_file("\{dir}/\{path}/moon.pkg", "options(\"is-main\": true)\n")
+  for path in [js_program, owner_program, worker] {
+    @fs.write_file("\{dir}/\{path}/moon.pkg", "pkgtype(kind: \"executable\")\n")
     @fs.write_file("\{dir}/\{path}/main.mbt", "///|\nfn main {\n  ()\n}\n")
   }
   @fs.write_file(

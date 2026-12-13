@@ -56,7 +56,11 @@ async test "help and version return 0 before services and usage errors write arg
         stderr=Collect,
         accepted_exit_code=_ => true,
       )
-      (result.exit_code, result.stdout_text(), result.stderr_text())
+      let err = @test_child.application_stderr(
+        result.stderr_text(),
+        file="process_wbtest.mbt",
+      )
+      (result.exit_code, result.stdout_text(), err)
     })
     assert_eq(code, 0, msg=out + err)
     let output = if mode == "unknown" { err } else { out }

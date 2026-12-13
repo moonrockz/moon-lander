@@ -1,6 +1,7 @@
 import {
   "moonbitlang/core/debug",
   "moonrockz/moon-lander-tests/logging-sinks-scenarios" @scenarios,
+  "moonrockz/moon-lander-tests/test-child" @test_child,
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/process",

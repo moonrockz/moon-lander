@@ -39,7 +39,13 @@ pub enum BundleVersion {
 pub extend BundleVersion with Eq::{equal, not_equal}
 
 ///|
-pub extend BundleVersion with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend BundleVersion with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend BundleVersion with @debug.Debug::{to_repr}

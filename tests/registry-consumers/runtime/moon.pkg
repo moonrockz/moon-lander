@@ -1,5 +1,5 @@
 import {
-  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-runtime" @library,
 }
 
 // The wasm-gc entry runs the contract under the virtual-time driver.

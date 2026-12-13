@@ -9,10 +9,10 @@ fn main raise {
   let contract = @signalr.HubContract::new(@signalr.HubName::parse("pings")).server(
     ping,
   )
-  let hub = @hubs.bind(contract).on(ping, (_, _) => ()).build()
+  let hub = @library.bind(contract).on(ping, (_, _) => ()).build()
   assert_eq(hub.contract().hub_methods().length(), 1)
   let missing = try {
-    ignore(@hubs.bind(contract).build())
+    ignore(@library.bind(contract).build())
     false
   } catch {
     MissingHandlers(names) => names == [ping.name()]
@@ -21,7 +21,7 @@ fn main raise {
   assert_true(missing)
   let a = @signalr.ConnectionId::parse("a")
   let b = @signalr.ConnectionId::parse("b")
-  let members = @hubs.Membership::empty().connect(a, None).connect(b, None)
+  let members = @library.Membership::empty().connect(a, None).connect(b, None)
   assert_eq(members.resolve(Others(a)), [b])
   println("ok")
 }

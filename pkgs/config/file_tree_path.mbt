@@ -320,7 +320,13 @@ pub impl Compare for FileTreePath with fn compare(self, other) {
 }
 
 ///|
-pub extend FileTreePath with Compare::{compare, op_lt, op_le, op_gt, op_ge}
+pub extend FileTreePath with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 /// Whether `name` starts with an ASCII letter and `:`, as a drive does.

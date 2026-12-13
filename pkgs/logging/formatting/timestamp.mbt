@@ -32,7 +32,13 @@ pub struct LogTimestamp {
 pub extend LogTimestamp with Eq::{equal, not_equal}
 
 ///|
-pub extend LogTimestamp with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend LogTimestamp with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend LogTimestamp with Hash::{hash, hash_combine}

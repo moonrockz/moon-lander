@@ -15,6 +15,7 @@ import {
 #cfg(target="native")
 import {
   "moonbitlang/core/async/process",
+  "moonrockz/moon-lander-tests/test-child" @test_child,
 } for "wbtest"
 
 // The driver uses the async runtime. Pure parsing tests in hosting run on all

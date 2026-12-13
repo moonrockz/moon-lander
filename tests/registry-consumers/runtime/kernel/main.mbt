@@ -2,7 +2,7 @@
 /// A standalone kernel consumer: tasks and timers under a virtual clock, on
 /// each target, without an event loop.
 fn main raise {
-  let s = @kernel.Scheduler::new()
+  let s = @library.Scheduler::new()
   let log = []
   s.spawn(() => {
     s.sleep(30L)

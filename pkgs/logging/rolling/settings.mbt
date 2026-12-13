@@ -37,7 +37,13 @@ pub struct ByteCount {
 pub extend ByteCount with Eq::{equal, not_equal}
 
 ///|
-pub extend ByteCount with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend ByteCount with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend ByteCount with Hash::{hash, hash_combine}
@@ -149,7 +155,13 @@ pub struct LogFileStem {
 pub extend LogFileStem with Eq::{equal, not_equal}
 
 ///|
-pub extend LogFileStem with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend LogFileStem with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend LogFileStem with Hash::{hash, hash_combine}
@@ -234,7 +246,13 @@ pub struct FileByteLimit {
 pub extend FileByteLimit with Eq::{equal, not_equal}
 
 ///|
-pub extend FileByteLimit with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend FileByteLimit with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend FileByteLimit with Hash::{hash, hash_combine}
@@ -273,7 +291,13 @@ pub struct RetainedFileCount {
 pub extend RetainedFileCount with Eq::{equal, not_equal}
 
 ///|
-pub extend RetainedFileCount with Compare::{compare, op_lt, op_le, op_ge, op_gt}
+pub extend RetainedFileCount with Compare::{
+  compare,
+  lt as op_lt,
+  le as op_le,
+  ge as op_ge,
+  gt as op_gt,
+}
 
 ///|
 pub extend RetainedFileCount with Hash::{hash, hash_combine}

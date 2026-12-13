@@ -12,7 +12,7 @@ import {
 /// The stock release that the Moonx spec qualifies: the primary pin of
 /// `.config/mise/config.toml`. Change it with that pin.
 priv enum StockPin {
-  Stock1Rc1
+  Stock1Rc2
 }
 
 ///|
@@ -23,7 +23,7 @@ suberror StockPinError {
 ///|
 fn StockPin::parse(input : String) -> StockPin raise StockPinError {
   match input {
-    "1.0.0-rc1+3c0520448" => Stock1Rc1
+    "1.0.0-rc2+ca74ebe6d" => Stock1Rc2
     _ => raise UnsupportedStockPin(input)
   }
 }
@@ -31,18 +31,18 @@ fn StockPin::parse(input : String) -> StockPin raise StockPinError {
 ///|
 fn StockPin::text(self : StockPin) -> String {
   match self {
-    Stock1Rc1 => "1.0.0-rc1+3c0520448"
+    Stock1Rc2 => "1.0.0-rc2+ca74ebe6d"
   }
 }
 
 ///|
 test "StockPin accepts only the qualified stock release" {
-  for pin in [Stock1Rc1] {
+  for pin in [Stock1Rc2] {
     assert_eq(StockPin::parse(pin.text()).text(), pin.text())
   }
   for
     input in [
-      "", "0.10.20+65efd5b93", "1.0.0-rc1", "1.0.0", "1.0.0-rc1+3c0520448 ",
+      "", "0.10.20+65efd5b93", "1.0.0-rc1+3c0520448", "1.0.0-rc2", "1.0.0", "1.0.0-rc2+ca74ebe6d ",
     ] {
     let result = Ok(StockPin::parse(input)) catch { error => Err(error) }
     assert_true(result is Err(UnsupportedStockPin(_)))

@@ -1,6 +1,6 @@
 import {
   "moonrockz/signalr",
-  "moonrockz/signalr/server",
+  "moonrockz/signalr/server" @library,
   "moonbitlang/core/async",
   "moonbitlang/core/async/http",
 }

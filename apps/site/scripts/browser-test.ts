@@ -235,9 +235,21 @@ try {
   if ((await copy.count()) === 1) {
     check((await copy.getAttribute('data-tooltip')) === 'Copy', 'the copy button tooltip says "Copy"');
     const code = (await block.locator('code').innerText()).replace(/\n$/, '');
+    // The tooltip resets after two seconds. Capture the first change on this
+    // button before a busy host can miss it between Playwright calls.
+    const tooltip = await copy.evaluateHandle((button) => {
+      const change = { text: null as string | null };
+      const observer = new MutationObserver(() => {
+        change.text = button.getAttribute('data-tooltip');
+        observer.disconnect();
+      });
+      observer.observe(button, { attributeFilter: ['data-tooltip'] });
+      return change;
+    });
     await copy.click();
-    await copyPage.waitForSelector('.copy-button[data-tooltip="Copied"]', { timeout: 2000 }).catch(() => {});
-    check((await copy.getAttribute('data-tooltip')) === 'Copied', 'the tooltip says "Copied" after a click');
+    await copyPage.waitForFunction((change) => change.text !== null, tooltip);
+    check((await tooltip.jsonValue()).text === 'Copied', 'the tooltip says "Copied" after a click');
+    await tooltip.dispose();
     // The Windows clipboard stores line breaks as CRLF. Compare the full text
     // against the DOM's LF line breaks, preserving every other character.
     const copied = await copyPage.evaluate(() => navigator.clipboard.readText());

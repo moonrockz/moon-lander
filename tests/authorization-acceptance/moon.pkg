@@ -1,6 +1,7 @@
 import {
   "moonrockz/moon-lander-core/authorization" @auth,
   "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-logging" @logging,
   "moonrockz/moon-lander-mediator" @mediator,
   "moonrockz/moon-lander-mediator/async" @mediator_async,
   "moonrockz/moon-lander-hosting" @hosting,

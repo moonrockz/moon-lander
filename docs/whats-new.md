@@ -19,7 +19,8 @@ that resource hierarchy.
 
 The host supplies sign-in and API access providers. Each decision identifies
 the operation, resource and reason. Workers can check current grants after a
-queue delay or restart. See [how to install authorization](getting-started/install.md#use-authorization-on-its-own).
+queue delay or restart. [Install authorization](getting-started/install.md#use-authorization-on-its-own)
+and [choose a guide](guides/authorization/index.md).
 
 ## 0.20.0
 

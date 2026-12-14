@@ -1,14 +1,14 @@
 name = "moonrockz/moon-lander-eventing"
 
-version = "0.21.0"
+version = "0.22.0"
 
 import {
-  "moonrockz/moon-lander-core@0.21.0",
-  "moonrockz/moon-lander-logging@0.21.0",
-  "moonrockz/moon-lander-runtime@0.21.0",
-  "moonrockz/moon-lander-mediator@0.21.0",
-  "moonrockz/moon-lander-actors@0.21.0",
-  "moonrockz/moon-lander-hosting@0.21.0",
+  "moonrockz/moon-lander-core@0.22.0",
+  "moonrockz/moon-lander-logging@0.22.0",
+  "moonrockz/moon-lander-runtime@0.22.0",
+  "moonrockz/moon-lander-mediator@0.22.0",
+  "moonrockz/moon-lander-actors@0.22.0",
+  "moonrockz/moon-lander-hosting@0.22.0",
   "moonrockz/eventing@0.1.0",
 }
 

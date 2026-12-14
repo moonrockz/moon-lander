@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.22.0 - 2026-12-14
+
+All seventeen libraries share this minor version. Install
+`moonrockz/moon-lander-actors@0.22.0` and import
+`moonrockz/moon-lander-actors/workers` to route typed calls across fixed or
+elastic supervised worker pools on `wasm`, `wasm-gc`, `js` and `native`.
+
+### Added
+
+- `moonrockz/moon-lander-actors/workers`: local actor routers, per-slot
+  supervised worker pools with interactive and batch priority queues, elastic
+  pool supervision with rendezvous hashing and safe key handoff, `FirstAvailable`
+  readiness-based dispatch, bounded admission (`Reject`, `Suspend`, `WaitUntil`),
+  end-to-end request deadlines and opt-in coalescing of equivalent waiting reads
+  (#198).
+- `moonrockz/moon-lander-actors/runtime`: `ask_selected` chooses a target actor
+  before waiting and watches that actor's lifetime through admission and reply
+  (#198).
+- Authorization documentation guides that walk from a first access check to
+  delegated background work (#197).
+
+### Changed
+
+- Update `zig-cross` to 0.5.1 and pin MoonBit to `1.0.0-rc2` (#196).
+
 ## 0.21.0 - 2026-12-12
 
 All seventeen libraries share this minor version. Install

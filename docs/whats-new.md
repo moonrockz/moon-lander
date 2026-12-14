@@ -9,6 +9,19 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.22.0
+
+**Supervised elastic worker pools and bounded dispatch on four targets.** The
+new `moonrockz/moon-lander-actors/workers` package adds local actor routers,
+fixed and elastic supervised worker pools (1 to 64 slots), rendezvous hashing
+with safe key handoff, `FirstAvailable` readiness-based dispatch, bounded
+admission policies (`Reject`, `Suspend`, `WaitUntil`), end-to-end request
+deadlines and opt-in coalescing of equivalent waiting reads.
+
+Install it with `moon add moonrockz/moon-lander-actors@0.22.0`. The runtime
+also adds `ask_selected` so routed asks watch the selected actor's lifetime
+through both admission and reply.
+
 ## 0.21.0
 
 **Resource-aware authorization on four targets.** The new

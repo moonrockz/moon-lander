@@ -1,6 +1,6 @@
 name = "moonrockz/moon-lander-runtime"
 
-version = "0.23.0"
+version = "0.24.0"
 
 description = "The async runtime contract of the Moon-Lander framework: core async on native, js and wasm, and a scheduler kernel on wasm-gc"
 

@@ -1,13 +1,13 @@
 name = "moonrockz/moon-lander-hubs"
 
-version = "0.23.0"
+version = "0.24.0"
 
 import {
-  "moonrockz/signalr@0.23.0",
-  "moonrockz/moon-lander-core@0.23.0",
-  "moonrockz/moon-lander-logging@0.23.0",
-  "moonrockz/moon-lander-actors@0.23.0",
-  "moonrockz/moon-lander-hosting@0.23.0",
+  "moonrockz/signalr@0.24.0",
+  "moonrockz/moon-lander-core@0.24.0",
+  "moonrockz/moon-lander-logging@0.24.0",
+  "moonrockz/moon-lander-actors@0.24.0",
+  "moonrockz/moon-lander-hosting@0.24.0",
 }
 
 description = "Typed SignalR hubs for the Moon-Lander framework: handlers, addressing, groups and hosting"

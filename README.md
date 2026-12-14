@@ -207,7 +207,7 @@ script. Also update the assessed versions above.
 
 ## Layout and current scope
 
-- `moon.mod` holds the shared version, currently `0.23.0`.
+- `moon.mod` holds the shared version, currently `0.24.0`.
 - `moon.work` lists the workspace members.
 - `pkgs/core/` contains [`moonrockz/moon-lander-core`](pkgs/core/README.mbt.md),
   imported as `@lander_core`: the shared domain types `AppName` and `TimeLimit`.
@@ -215,6 +215,11 @@ script. Also update the assessed versions above.
   [`moonrockz/moon-lander-logging`](pkgs/logging/README.mbt.md), imported as
   `@logging`: the bring-your-own `Logger` trait, structured log events with
   message templates, and the built-in loggers.
+- `pkgs/diagnostics/` contains
+  [`moonrockz/moon-lander-diagnostics`](pkgs/diagnostics/README.mbt.md): the
+  zero-dependency shared diagnostics module (`span`, `location`, core
+  diagnostics/policy/bag, `render`, and `json` for canonical JSON/JSONL, LSP
+  3.17/MEP and SARIF 2.1.0) on all four targets.
 - `pkgs/runtime/` contains
   [`moonrockz/moon-lander-runtime`](pkgs/runtime/README.mbt.md), imported as
   `@runtime`: the async runtime contract of the framework. The root package is
@@ -332,6 +337,14 @@ publishes releases.
 
 ## Releases
 
+The `0.24.0` release publishes `moonrockz/moon-lander-diagnostics` for the
+first time (zero-dependency spans, locations, diagnostic models, terminal
+rendering, and JSON/JSONL/LSP/SARIF codecs on all four targets) and extends
+`moonrockz/moon-lander-eventing` with a scoped `EntityManager` in `actors` and
+bounded `maintenance_service` / `archive_service` jobs in `hosting`. Install
+them with `moon add moonrockz/moon-lander-diagnostics@0.24.0` and
+`moon add moonrockz/moon-lander-eventing@0.24.0`.
+
 The `0.23.0` release adds `moonrockz/moon-lander-actors/coordination` on all
 four targets for bounded typed `scatter_gather` and `map_reduce` with `All`,
 `FirstSuccessful`, `Quorum` and `BestEffort` completion policies, and extends
@@ -437,10 +450,10 @@ queries, runtime cell capability inspection, and Ion-backed metadata. See
 
 Release versions are shared across workspace members. The framework modules
 listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` and
-`moonrockz/signalr` are in the publication allowlist of seventeen libraries and publish
+`moonrockz/signalr` are in the publication allowlist of eighteen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
-for example `moon add moonrockz/moon-lander@0.23.0`. The workspace root, docs site, `tests`
+for example `moon add moonrockz/moon-lander@0.24.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
 
@@ -449,7 +462,7 @@ pull request that sets the version with `scripts/versions.mbtx set X.Y.Z` and
 adds the `## X.Y.Z` section to `CHANGELOG.md`. The Release workflow dry-runs
 its checks on that pull request. Merging it to `main` is the owner's approval:
 the workflow then runs the full check, publishes the public modules with the
-`MOONCAKES_USER_TOKEN` organization secret, verifies all seventeen published archives against approved checksums, runs isolated
+`MOONCAKES_USER_TOKEN` organization secret, verifies all eighteen published archives against approved checksums, runs isolated
 registry consumers and the format override checks on supported targets, and creates the GitHub
 release. See [the contributing guide](CONTRIBUTING.md).
 

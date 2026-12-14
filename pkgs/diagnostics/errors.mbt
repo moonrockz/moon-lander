@@ -22,6 +22,14 @@ pub enum DiagnosticRule {
   ControlCharacterInStage(Char)
   /// A bag count limit is below `1`.
   NonPositiveBagLimit(Int32)
+  /// A reconstructed bag has a negative dropped diagnostic count.
+  NegativeDroppedCount(Int32)
+  /// A reconstructed bag reports dropped diagnostics without a capacity limit.
+  DroppedWithoutLimit(Int32)
+  /// A reconstructed bag has more retained diagnostics than its configured limit.
+  ItemsExceedBagLimit(count~ : Int32, limit~ : Int32)
+  /// A reconstructed bag reports dropped failing diagnostics when `dropped_count` is `0`.
+  DroppedErrorsWithoutDrops
   /// A documentation URI is empty.
   EmptyDocumentationUri
   /// A code was registered twice in the same `CodeRegistry`.
@@ -57,6 +65,14 @@ pub fn DiagnosticError::message(self : DiagnosticError) -> String {
     ControlCharacterInStage(_) =>
       "stage name must not contain control characters"
     NonPositiveBagLimit(n) => "diagnostic bag limit \{n} must be at least 1"
+    NegativeDroppedCount(n) =>
+      "diagnostic bag dropped count \{n} must not be negative"
+    DroppedWithoutLimit(n) =>
+      "unlimited diagnostic bag cannot record \{n} dropped diagnostics"
+    ItemsExceedBagLimit(count~, limit~) =>
+      "diagnostic bag retains \{count} items, exceeding limit \{limit}"
+    DroppedErrorsWithoutDrops =>
+      "diagnostic bag cannot record dropped errors when dropped_count is 0"
     EmptyDocumentationUri => "documentation URI must not be empty"
     DuplicateRegistryCode(code) => "code '\{code}' is already registered"
     DowngradeNotAllowed(from~, to~) =>

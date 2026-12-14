@@ -347,3 +347,153 @@ test "SARIF 2.1.0 emits schema, tool rules, physical/logical locations, suppress
   assert_true(logicals.length() >= 2)
   assert_eq(changes.length(), 1)
 }
+
+///|
+test "bag_from_json restores truncation and dropped-error state and rejects inconsistent bags" {
+  let code = @diagnostics.Code::parse("E-TRUNC")
+  let warn = @diagnostics.Diagnostic::new(
+    code~,
+    severity=@diagnostics.Warning,
+    message="kept warning",
+  )
+  let err1 = @diagnostics.Diagnostic::new(
+    code~,
+    severity=@diagnostics.Error,
+    message="dropped error",
+  )
+  let err2 = @diagnostics.Diagnostic::new(
+    code~,
+    severity=@diagnostics.Error,
+    message="second error",
+  )
+
+  // Limit-1 bag: Warning retained, Error dropped -> incomplete with has_errors == true
+  let limit1 = @diagnostics.BagLimit::max_count(1)
+  let warn_then_err = @diagnostics.DiagnosticBag::from_array(
+    [warn, err1],
+    limit=limit1,
+  )
+  let decoded = @diag_json.bag_from_json(@diag_json.bag_to_json(warn_then_err))
+  assert_eq(decoded, warn_then_err)
+  assert_eq(decoded.dropped_count(), 1)
+  assert_true(!decoded.is_complete())
+  assert_true(decoded.has_errors())
+  assert_true(decoded.has_dropped_errors())
+
+  // Limit-1 bag: Error retained AND Error dropped -> exact equality preserved
+  let err_then_err = @diagnostics.DiagnosticBag::from_array(
+    [err1, err2],
+    limit=limit1,
+  )
+  assert_eq(
+    @diag_json.bag_from_json(@diag_json.bag_to_json(err_then_err)),
+    err_then_err,
+  )
+
+  // Payload omitting dropped_errors still infers dropped_failing from has_errors + dropped_count
+  let minimal_truncated = Json::object({
+    "schema_version": Json::number(1.0),
+    "limit": Json::number(1.0),
+    "complete": Json::boolean(false),
+    "dropped_count": Json::number(1.0),
+    "has_errors": Json::boolean(true),
+    "diagnostics": Json::array([
+      Json::object({
+        "code": Json::string("E-TRUNC"),
+        "severity": Json::string("warning"),
+        "message": Json::string("kept warning"),
+      }),
+    ]),
+  })
+  let decoded_minimal = @diag_json.bag_from_json(minimal_truncated)
+  assert_eq(decoded_minimal, warn_then_err)
+
+  // Contradictory complete=true with dropped_count=1 rejected
+  try
+    @diag_json.bag_from_json(
+      Json::object({
+        "schema_version": Json::number(1.0),
+        "limit": Json::number(1.0),
+        "complete": Json::boolean(true),
+        "dropped_count": Json::number(1.0),
+        "has_errors": Json::boolean(false),
+        "diagnostics": Json::array([]),
+      }),
+    )
+  catch {
+    @diag_json.InvalidPayload(
+      field="$.complete",
+      rule=@diag_json.InvalidDomainValue(_),
+    ) => ()
+    err => fail("unexpected: \{err.message()}")
+  } noraise {
+    _ => fail("expected inconsistent complete error")
+  }
+
+  // Contradictory has_errors=true with 0 dropped and no retained errors rejected
+  try
+    @diag_json.bag_from_json(
+      Json::object({
+        "schema_version": Json::number(1.0),
+        "limit": Json::number(1.0),
+        "complete": Json::boolean(true),
+        "dropped_count": Json::number(0.0),
+        "has_errors": Json::boolean(true),
+        "diagnostics": Json::array([]),
+      }),
+    )
+  catch {
+    @diag_json.InvalidPayload(
+      field="$.has_errors",
+      rule=@diag_json.InvalidDomainValue(_),
+    ) => ()
+    err => fail("unexpected: \{err.message()}")
+  } noraise {
+    _ => fail("expected inconsistent has_errors error")
+  }
+}
+
+///|
+test "canonical JSON, JSONL, and LSP preserve explicit Null metadata distinctly from absent data" {
+  let sid = @span.SourceId::parse("null_meta.mbt")
+  let sources = @span.SourceMap::empty().with_text(sid, "let x = 1\n")
+  let diag = @diagnostics.Diagnostic::new(
+    code=@diagnostics.Code::parse("E-NULL"),
+    severity=@diagnostics.Warning,
+    message="explicit null payload",
+    primary=@location.Source(
+      @location.SourceLocation::new(
+        sid,
+        span=@location.LineOnly(@span.Line::parse(1)),
+      ),
+    ),
+  ).with_data(Json::null())
+
+  // Canonical JSON
+  let decoded = @diag_json.diagnostic_from_json(
+    @diag_json.diagnostic_to_json(diag),
+  )
+  assert_eq(decoded, diag)
+  assert_eq(decoded.data(), Some(Json::null()))
+
+  // JSONL
+  let from_jsonl = @diag_json.diagnostics_from_jsonl(
+    @diag_json.diagnostic_to_jsonl_line(diag),
+  )
+  assert_eq(from_jsonl[0].data(), Some(Json::null()))
+
+  // Lossless MEP LSP
+  let lsp_mep = @diag_json.to_lsp_json(diag, sources)
+  let decoded_mep = @diag_json.from_lsp_json(lsp_mep)
+  assert_eq(decoded_mep, diag)
+  assert_eq(decoded_mep.data(), Some(Json::null()))
+
+  // Plain LSP
+  let lsp_plain = @diag_json.to_lsp_json(
+    diag,
+    sources,
+    options=@diag_json.LspOptions::plain(),
+  )
+  let decoded_plain = @diag_json.from_lsp_json(lsp_plain, source_id=sid)
+  assert_eq(decoded_plain.data(), Some(Json::null()))
+}

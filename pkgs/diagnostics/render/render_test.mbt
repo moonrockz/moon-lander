@@ -293,3 +293,81 @@ test "to_blocks and render_blocks preserve Elm-style block structure" {
   assert_true(rendered.contains("help: Convert the string"), msg=rendered)
   assert_true(!rendered.contains("\u001b"))
 }
+
+///|
+test "ColorMode::Always resets and reopens ANSI styling across embedded newlines" {
+  let id = @span.SourceId::parse("multi_msg.mbt")
+  let map = @span.SourceMap::empty().with_text(id, "let x = 1\n")
+  let diag = @diagnostics.Diagnostic::new(
+      code=@diagnostics.Code::parse("E-NEWLINE"),
+      severity=@diagnostics.Error,
+      title="first title line\nsecond title line",
+      message="primary message",
+    )
+    .with_label(
+      @diagnostics.Label::primary(
+        @location.Source(
+          @location.SourceLocation::new(
+            id,
+            span=@location.LineOnly(@span.Line::parse(1)),
+          ),
+        ),
+        message="label line 1\r\nlabel line 2",
+      ),
+    )
+    .with_note("note line 1\n\nnote line 3")
+
+  let colored = @render.render_codespan(
+    diag,
+    map,
+    config=@render.RenderConfig::default().with_color(@render.Always),
+  )
+  // Multi-line styled title resets before '\n' and reopens after '\n'
+  assert_true(
+    colored.contains(
+      "\u001b[1m: first title line\u001b[0m\n\u001b[1msecond title line\u001b[0m",
+    ),
+    msg=colored,
+  )
+  // Multi-line styled CRLF label resets before "\r\n" and reopens after "\r\n"
+  assert_true(
+    colored.contains(
+      "label line 1\u001b[0m\r\n\u001b[1;31mlabel line 2\u001b[0m",
+    ),
+    msg=colored,
+  )
+  for line in colored.split("\n") {
+    let s = line.to_owned()
+    if s.contains("\u001b[") {
+      assert_true(
+        s.contains("\u001b[0m"),
+        msg="unterminated ANSI on line: \{s}",
+      )
+    }
+  }
+
+  let colored_blocks = @render.render_blocks(
+    [
+      @render.Note([
+        @render.StyledChunk::new(@render.Note, "note line 1\n\nnote line 3"),
+      ]),
+    ],
+    color=@render.Always,
+  )
+  // Empty middle line inside a styled block does not emit dangling ANSI sequences
+  assert_true(
+    colored_blocks.contains(
+      "\u001b[1;36mnote line 1\u001b[0m\n\n\u001b[1;36mnote line 3\u001b[0m",
+    ),
+    msg=colored_blocks,
+  )
+  for line in colored_blocks.split("\n") {
+    let s = line.to_owned()
+    if s.contains("\u001b[") {
+      assert_true(
+        s.contains("\u001b[0m"),
+        msg="unterminated ANSI in blocks on line: \{s}",
+      )
+    }
+  }
+}

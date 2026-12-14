@@ -303,9 +303,32 @@ pub fn Diagnostic::with_suggestion(
 }
 
 ///|
+fn clone_json(value : Json) -> Json {
+  match value {
+    Null | True | False | Number(_) | String(_) => value
+    Array(items) => {
+      let copy : Array[Json] = []
+      for item in items {
+        copy.push(clone_json(item))
+      }
+      Json::array(copy)
+    }
+    Object(entries) => {
+      let copy : Map[String, Json] = Map([])
+      for k, v in entries {
+        copy[k] = clone_json(v)
+      }
+      Json::object(copy)
+    }
+  }
+}
+
+///|
 /// Return a copy with machine-readable `Json` metadata attached.
+/// Deep-copies mutable JSON arrays and objects so external mutation cannot
+/// affect the diagnostic.
 pub fn Diagnostic::with_data(self : Diagnostic, data : Json) -> Diagnostic {
-  { ..self, data: Some(data), }
+  { ..self, data: Some(clone_json(data)), }
 }
 
 ///|
@@ -405,9 +428,12 @@ pub fn Diagnostic::suppression(self : Diagnostic) -> Suppression? {
 }
 
 ///|
-/// Return the optional structured `Json` payload.
+/// Return a defensive copy of the optional structured `Json` payload.
 pub fn Diagnostic::data(self : Diagnostic) -> Json? {
-  self.data
+  match self.data {
+    Some(d) => Some(clone_json(d))
+    None => None
+  }
 }
 
 ///|

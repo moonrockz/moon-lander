@@ -116,6 +116,51 @@ pub fn DiagnosticBag::from_array(
 }
 
 ///|
+/// Reconstruct a `DiagnosticBag` from transported or serialized parts,
+/// enforcing bag capacity, dropped-count, and dropped-error invariants.
+pub fn DiagnosticBag::from_parts(
+  diagnostics : ReadOnlyArray[Diagnostic],
+  limit~ : BagLimit = BagLimit::unlimited(),
+  dropped_count~ : Int32 = 0,
+  dropped_errors~ : Bool = false,
+) -> DiagnosticBag raise DiagnosticError {
+  if dropped_count < 0 {
+    raise InvalidDiagnostic(
+      input=dropped_count.to_string(),
+      rule=NegativeDroppedCount(dropped_count),
+    )
+  }
+  if dropped_errors && dropped_count == 0 {
+    raise InvalidDiagnostic(
+      input="dropped_errors=true, dropped_count=0",
+      rule=DroppedErrorsWithoutDrops,
+    )
+  }
+  match limit.max {
+    None =>
+      if dropped_count > 0 {
+        raise InvalidDiagnostic(
+          input=dropped_count.to_string(),
+          rule=DroppedWithoutLimit(dropped_count),
+        )
+      }
+    Some(cap) =>
+      if diagnostics.length() > cap {
+        raise InvalidDiagnostic(
+          input=diagnostics.length().to_string(),
+          rule=ItemsExceedBagLimit(count=diagnostics.length(), limit=cap),
+        )
+      }
+  }
+  {
+    items: diagnostics,
+    limit,
+    dropped: dropped_count,
+    dropped_failing: dropped_errors,
+  }
+}
+
+///|
 /// Return a new bag with `diagnostic` added, or recorded as dropped when full.
 pub fn DiagnosticBag::push(
   self : DiagnosticBag,
@@ -181,6 +226,13 @@ pub fn DiagnosticBag::limit(self : DiagnosticBag) -> BagLimit {
 /// Return how many diagnostics were dropped due to the bag limit.
 pub fn DiagnosticBag::dropped_count(self : DiagnosticBag) -> Int32 {
   self.dropped
+}
+
+///|
+/// Return true when any active (unsuppressed) failing diagnostic (`Error` or
+/// `Danger`) was dropped after reaching the bag limit.
+pub fn DiagnosticBag::has_dropped_errors(self : DiagnosticBag) -> Bool {
+  self.dropped_failing
 }
 
 ///|

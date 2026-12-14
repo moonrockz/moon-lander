@@ -72,9 +72,42 @@ fn write_styled_segment(
       let code = ansi_code(style)
       if code.is_empty() {
         logger.write_string(text)
-      } else {
+        return
+      }
+      let len = text.length()
+      let mut seg_start = 0
+      let mut i = 0
+      while i < len {
+        let cu = text.code_unit_at(i)
+        if cu == '\n'.to_int().to_uint16() || cu == '\r'.to_int().to_uint16() {
+          if i > seg_start {
+            logger.write_string(code)
+            logger.write_substring(text, seg_start, i - seg_start)
+            logger.write_string(ansi_reset)
+          }
+          if cu == '\r'.to_int().to_uint16() &&
+            i + 1 < len &&
+            text.code_unit_at(i + 1) == '\n'.to_int().to_uint16() {
+            logger.write_string("\r\n")
+            i = i + 2
+          } else {
+            logger.write_char(
+              if cu == '\n'.to_int().to_uint16() {
+                '\n'
+              } else {
+                '\r'
+              },
+            )
+            i = i + 1
+          }
+          seg_start = i
+        } else {
+          i = i + 1
+        }
+      }
+      if seg_start < len {
         logger.write_string(code)
-        logger.write_string(text)
+        logger.write_substring(text, seg_start, len - seg_start)
         logger.write_string(ansi_reset)
       }
     }

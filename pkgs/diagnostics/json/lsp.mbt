@@ -344,7 +344,7 @@ pub fn from_lsp_json(
       )
     }
   }
-  if obj.get("data") is Some(data_val) && !(data_val is Null) {
+  if obj.get("data") is Some(data_val) {
     diag = diag.with_data(data_val)
   }
   diag

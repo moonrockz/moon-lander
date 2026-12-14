@@ -1012,7 +1012,7 @@ fn diagnostic_body_from_object(
       suppression_from_json(sup_val, "\{path}.suppression"),
     )
   }
-  if obj.get("data") is Some(d_val) && !(d_val is Null) {
+  if obj.get("data") is Some(d_val) {
     diag = diag.with_data(d_val)
   }
   diag
@@ -1065,6 +1065,7 @@ pub fn bag_to_json(bag : @diagnostics.DiagnosticBag) -> Json {
     "complete": Json::boolean(bag.is_complete()),
     "dropped_count": int_json(bag.dropped_count()),
     "has_errors": Json::boolean(bag.has_errors()),
+    "dropped_errors": Json::boolean(bag.has_dropped_errors()),
     "diagnostics": Json::array(items),
   }
   if bag.limit().limit() is Some(cap) {
@@ -1098,14 +1099,89 @@ pub fn bag_from_json(
     "$.diagnostics",
   )
   let diags : Array[@diagnostics.Diagnostic] = []
+  let mut retained_has_errors = false
   for i, item in arr {
     let dobj = expect_object(item, "$.diagnostics[\{i}]")
-    diags.push(diagnostic_body_from_object(dobj, "$.diagnostics[\{i}]"))
+    let diag = diagnostic_body_from_object(dobj, "$.diagnostics[\{i}]")
+    if diag.is_active_error() {
+      retained_has_errors = true
+    }
+    diags.push(diag)
   }
-  @diagnostics.DiagnosticBag::from_array(
+  let dropped_count = match obj.get("dropped_count") {
+    None | Some(Null) => 0
+    Some(v) => expect_int(v, "$.dropped_count")
+  }
+  if obj.get("complete") is Some(v) && !(v is Null) {
+    let complete = expect_bool(v, "$.complete")
+    if complete != (dropped_count == 0) {
+      raise InvalidPayload(
+        field="$.complete",
+        rule=InvalidDomainValue(
+          "complete (\{complete}) disagrees with dropped_count (\{dropped_count})",
+        ),
+      )
+    }
+  }
+  let has_errors_opt : Bool? = match obj.get("has_errors") {
+    None | Some(Null) => None
+    Some(v) => Some(expect_bool(v, "$.has_errors"))
+  }
+  let dropped_errors_opt : Bool? = match obj.get("dropped_errors") {
+    None | Some(Null) => None
+    Some(v) => Some(expect_bool(v, "$.dropped_errors"))
+  }
+  let dropped_errors = match dropped_errors_opt {
+    Some(de) => {
+      if has_errors_opt is Some(he) && he != (retained_has_errors || de) {
+        raise InvalidPayload(
+          field="$.has_errors",
+          rule=InvalidDomainValue(
+            "has_errors (\{he}) disagrees with diagnostics and dropped_errors (\{de})",
+          ),
+        )
+      }
+      de
+    }
+    None =>
+      match has_errors_opt {
+        Some(false) => {
+          if retained_has_errors {
+            raise InvalidPayload(
+              field="$.has_errors",
+              rule=InvalidDomainValue(
+                "has_errors is false despite active failing diagnostics",
+              ),
+            )
+          }
+          false
+        }
+        Some(true) => !retained_has_errors
+        None => false
+      }
+  }
+  @diagnostics.DiagnosticBag::from_parts(
     ReadOnlyArray::from_array(diags),
     limit~,
-  )
+    dropped_count~,
+    dropped_errors~,
+  ) catch {
+    err => {
+      let @diagnostics.InvalidDiagnostic(rule~, ..) = err
+      let field = match rule {
+        @diagnostics.NegativeDroppedCount(_)
+        | @diagnostics.DroppedWithoutLimit(_) => "$.dropped_count"
+        @diagnostics.ItemsExceedBagLimit(..) => "$.diagnostics"
+        @diagnostics.DroppedErrorsWithoutDrops =>
+          match dropped_errors_opt {
+            Some(_) => "$.dropped_errors"
+            None => "$.has_errors"
+          }
+        _ => "$"
+      }
+      raise InvalidPayload(field~, rule=InvalidDomainValue(err.message()))
+    }
+  }
 }
 
 ///|

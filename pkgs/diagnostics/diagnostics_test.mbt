@@ -294,3 +294,121 @@ test "CodeRegistry and SuppressionPolicy enforce upgrade-only overrides and flag
     _ => fail("expected DowngradeNotAllowed")
   }
 }
+
+///|
+test "Diagnostic with_data and data defensively deep-copy mutable JSON containers" {
+  let code = @diagnostics.Code::parse("E-DATA")
+  let inner_arr : Array[Json] = [Json::string("a")]
+  let inner_obj : Map[String, Json] = {
+    "items": Json::array(inner_arr),
+    "count": Json::number(1.0),
+  }
+  let diag = @diagnostics.Diagnostic::new(
+    code~,
+    severity=@diagnostics.Error,
+    message="with metadata",
+  ).with_data(Json::object(inner_obj))
+  let bag = @diagnostics.DiagnosticBag::from_array([diag])
+
+  // Mutating original containers after ingress must not alter diag or bag
+  inner_arr.push(Json::string("mutated-in"))
+  inner_obj["count"] = Json::number(99.0)
+
+  guard diag.data()
+    is Some(
+      Object(
+        { "items": Array(out_arr), "count": Number(1.0, ..), .. } as out_obj,
+      ),
+    ) else {
+    fail("ingress mutation leaked into Diagnostic::data()")
+  }
+  assert_eq(out_arr.length(), 1)
+
+  // Mutating returned containers after egress must not alter diag or bag
+  out_arr.push(Json::string("mutated-out"))
+  out_obj["count"] = Json::number(42.0)
+
+  guard bag.diagnostics()[0].data()
+    is Some(Object({ "items": Array(check_arr), "count": Number(1.0, ..), .. })) else {
+    fail("egress mutation leaked into DiagnosticBag")
+  }
+  assert_eq(check_arr.length(), 1)
+}
+
+///|
+test "DiagnosticBag::from_parts enforces truncation and dropped-error invariants" {
+  let code = @diagnostics.Code::parse("E-BAG")
+  let warn = @diagnostics.Diagnostic::new(
+    code~,
+    severity=@diagnostics.Warning,
+    message="warn",
+  )
+  let limit1 = @diagnostics.BagLimit::max_count(1)
+
+  // Valid reconstruction: 1 retained warning, 1 dropped failing diagnostic
+  let bag = @diagnostics.DiagnosticBag::from_parts(
+    [warn],
+    limit=limit1,
+    dropped_count=1,
+    dropped_errors=true,
+  )
+  assert_eq(bag.dropped_count(), 1)
+  assert_true(!bag.is_complete())
+  assert_true(bag.has_errors())
+  assert_true(bag.has_dropped_errors())
+
+  // Negative dropped_count rejected
+  try
+    @diagnostics.DiagnosticBag::from_parts(
+      [warn],
+      limit=limit1,
+      dropped_count=-1,
+    )
+  catch {
+    @diagnostics.InvalidDiagnostic(
+      rule=@diagnostics.NegativeDroppedCount(-1),
+      ..
+    ) => ()
+    err => fail("unexpected: \{err.message()}")
+  } noraise {
+    _ => fail("expected NegativeDroppedCount")
+  }
+
+  // Dropped items without limit rejected
+  try @diagnostics.DiagnosticBag::from_parts([warn], dropped_count=1) catch {
+    @diagnostics.InvalidDiagnostic(rule=@diagnostics.DroppedWithoutLimit(1), ..) =>
+      ()
+    err => fail("unexpected: \{err.message()}")
+  } noraise {
+    _ => fail("expected DroppedWithoutLimit")
+  }
+
+  // Retained items exceeding limit rejected
+  try @diagnostics.DiagnosticBag::from_parts([warn, warn], limit=limit1) catch {
+    @diagnostics.InvalidDiagnostic(
+      rule=@diagnostics.ItemsExceedBagLimit(count=2, limit=1),
+      ..
+    ) => ()
+    err => fail("unexpected: \{err.message()}")
+  } noraise {
+    _ => fail("expected ItemsExceedBagLimit")
+  }
+
+  // dropped_errors=true when dropped_count==0 rejected
+  try
+    @diagnostics.DiagnosticBag::from_parts(
+      [warn],
+      limit=limit1,
+      dropped_count=0,
+      dropped_errors=true,
+    )
+  catch {
+    @diagnostics.InvalidDiagnostic(
+      rule=@diagnostics.DroppedErrorsWithoutDrops,
+      ..
+    ) => ()
+    err => fail("unexpected: \{err.message()}")
+  } noraise {
+    _ => fail("expected DroppedErrorsWithoutDrops")
+  }
+}

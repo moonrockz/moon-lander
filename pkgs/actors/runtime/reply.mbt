@@ -92,8 +92,8 @@ async fn[M, R] ask_through(
   admit : async (M, (() -> Unit)?) -> Unit,
   life : Lifetime?,
   closed : ActorError,
+  reply~ : Reply[R] = Reply::new(),
 ) -> R? {
-  let reply : Reply[R] = Reply::new()
   let key = match life {
     Some(life) => life.watch(end => reply.end_with(Ended(end)))
     None => 0
@@ -215,4 +215,28 @@ pub async fn[M, R, T] Actor::try_ask(
   timeout~ : WaitPolicy = WaitPolicy::default(),
 ) -> T? {
   self.target.try_ask(build, timeout~)
+}
+
+///|
+/// Build one request and choose its target before waiting. Watch that exact
+/// actor lifetime through both admission and reply, as with a direct ask.
+pub async fn[M, R] ask_selected(
+  select : (M) -> ActorRef[M],
+  build : (Reply[R]) -> M,
+  timeout~ : WaitPolicy = WaitPolicy::default(),
+) -> R {
+  let reply = Reply::new()
+  let message = build(reply)
+  let target = select(message)
+  let answer = ask_through(
+    _ => message,
+    timeout,
+    (request, discard) => {
+      target.mailbox.put(target.life.address, request, discard?)
+    },
+    Some(target.life),
+    Closed(target.life.address),
+    reply~,
+  )
+  answer_or_timeout(answer, timeout)
 }

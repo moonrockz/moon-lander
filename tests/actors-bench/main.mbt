@@ -140,6 +140,8 @@ async fn rejected(
 
 ///|
 async fn main {
+  measure_worker_queue()
+  measure_managed_pools()
   let messages = Array::make(MESSAGES, 1)
   let handler : async (Int32, Int32) -> @actors.Next[Int32] = (total, value) => {
     @actors.Continue(total + value)

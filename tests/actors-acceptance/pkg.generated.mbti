@@ -78,6 +78,28 @@ pub async fn mailbox_unbounded_opt_in_more_than_128_messages_without_a_wait() ->
 
 pub async fn mailbox_unit_test_of_a_protocol_the_test_runner_keeps_the_noise_in_order() -> Unit
 
+pub async fn managed_admission() -> Unit
+
+pub async fn managed_at_dispatch() -> Unit
+
+pub async fn managed_cancelled_reads() -> Unit
+
+pub async fn managed_coalescing() -> Unit
+
+pub async fn managed_first_available() -> Unit
+
+pub async fn managed_last_expiry() -> Unit
+
+pub async fn managed_restart() -> Unit
+
+pub async fn managed_resume() -> Unit
+
+pub async fn managed_shared_deadline() -> Unit
+
+pub async fn managed_slow_start() -> Unit
+
+pub async fn managed_temporary_start() -> Unit
+
 pub async fn request_actor_fails_before_replying_every_caller_wakes_with_the_cause() -> Unit
 
 pub async fn request_ask_a_custom_destination_the_ask_returns_the_typed_response() -> Unit
@@ -94,6 +116,18 @@ pub async fn request_explicit_indefinite_wait_the_ask_wakes_with_closed() -> Uni
 
 pub async fn request_map_an_event_to_a_protocol_the_event_enters_the_same_mailbox() -> Unit
 
+pub async fn scaling_cold_contention() -> Unit
+
+pub async fn scaling_handoff() -> Unit
+
+pub async fn scaling_hot_key() -> Unit
+
+pub async fn scaling_retirement() -> Unit
+
+pub async fn scaling_rollback() -> Unit
+
+pub async fn scaling_shutdown() -> Unit
+
 pub async fn service_ask_error_permits_later_calls_the_next_call_sees_the_change() -> Unit
 
 pub async fn service_close_a_service_with_queued_calls_the_queued_caller_wakes_with_closed() -> Unit
@@ -109,6 +143,12 @@ pub async fn service_tell_failure_reaches_owner_the_service_ends_cleans_up_and_f
 pub async fn topic_fan_out_to_actors_each_actor_gets_one_event_without_waiting_for_handlers() -> Unit
 
 pub async fn topic_scope_removes_subscriptions_a_later_publication_excludes_the_subscriber() -> Unit
+
+pub async fn worker_deadline() -> Unit
+
+pub async fn worker_routes() -> Unit
+
+pub async fn worker_sessions() -> Unit
 
 // Errors
 #derive(@debug.Debug)

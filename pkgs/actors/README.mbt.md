@@ -6,12 +6,13 @@ actor's lifetime. No actor system, registry or host is necessary.
 
 For delayed work, [check the worker's current grant at dispatch](../../docs/guides/authorization/workers.md).
 
-The module has two packages:
+The module has three packages:
 
 | Package | Alias | Targets | Contents |
 | --- | --- | --- | --- |
 | `moonrockz/moon-lander-actors` | `@policy` | `wasm`, `wasm-gc`, `js`, `native` | Checked policy values: `MailboxCapacity`, `MessageCount`, `MailboxPolicy`, `Admission`, `PayloadPolicy`, `Schedule` |
 | `moonrockz/moon-lander-actors/runtime` | `@actors` | `wasm`, `wasm-gc`, `js`, `native` | Scopes, actors, references, replies and `Receive` values. See [the runtime guide](runtime/README.mbt.md) |
+| `moonrockz/moon-lander-actors/workers` | `@workers` | `wasm`, `wasm-gc`, `js`, `native` | [Actor groups and supervised worker sessions](workers/README.mbt.md) |
 
 The module imports `moonrockz/moon-lander-core`,
 `moonrockz/moon-lander-runtime` and `moonrockz/ion@0.8.0`. Its packages use
@@ -29,6 +30,7 @@ graph LR
   ion["Ion data model"] --> policy
   policy --> runtime["actors/runtime"]
   async[moonbitlang/core/async] --> runtime
+  runtime --> workers["actors/workers"]
 ```
 
 Each `mbt check` block on this page runs as a test with `mise run test` on all

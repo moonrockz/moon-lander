@@ -407,3 +407,128 @@ async test "maintenance_service and archive_service integrate with HostBuilder a
   assert_eq(maint_handle.val.unwrap().status().last_cursor(), Some(5))
   assert_eq(archive_handle.val.unwrap().stats().evicted().to_int(), 1)
 }
+
+///|
+priv suberror RaisedPassIoError {
+  TransientIo
+}
+
+///|
+async test "archive job rejects oversized selection before verification or cursor commit" {
+  let verified_count = Ref(0)
+  let evicted_count = Ref(0)
+  let failed_once : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let policy = @eventing_hosting.ArchivePolicy::new(
+    initial_cursor=3,
+    select_eligible=_ctx => {
+      // Returns 3 items when budget is 2 -> must be rejected before any work or commit.
+      @eventing_hosting.ArchiveSelection::Candidates(
+        items=["a", "b", "c"],
+        next_cursor=Some(6),
+        has_more=false,
+      )
+    },
+    verify=(id, _) => {
+      verified_count.val += 1
+      @eventing_hosting.ArchiveVerification::Verified(summary=id)
+    },
+    check_hold=(_, _, _) => @eventing_hosting.EvictionDecision::AllowEviction,
+    evict=(_, _) => {
+      evicted_count.val += 1
+      @eventing_hosting.EvictionOutcome::Evicted
+    },
+  )
+  let stop_after_one = @eventing_bridge.FailurePolicy::StopAfter(
+    max_failures=@eventing_bridge.FailureLimit::parse(1),
+    backoff=@eventing_bridge.BackoffPolicy::fixed(
+      @lander_core.TimeLimit::millis(5),
+    ),
+  )
+  @eventing_hosting.with_eventing(eventing => {
+    let handle = eventing.start_archive_job(
+      @lander_hosting.ServiceName::parse("oversized-archive"),
+      policy,
+      options=@eventing_hosting.MaintenanceJobOptions::default()
+        .with_work_budget(@eventing_hosting.WorkBudget::parse(2))
+        .with_failure_policy(stop_after_one)
+        .with_terminal_failure_mode(
+          @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+        ),
+      on_pass=(status, _) => {
+        if status.state()
+          is @eventing_hosting.MaintenanceJobState::Stopped(
+            reason=@eventing_hosting.MaintenanceStopReason::Failed(..),
+          ) {
+          ignore(failed_once.try_put(()) catch { _ => false })
+        }
+      },
+    )
+    failed_once.get()
+    handle.stop()
+    assert_eq(verified_count.val, 0)
+    assert_eq(evicted_count.val, 0)
+    assert_eq(handle.status().last_cursor(), Some(3))
+    assert_true(
+      handle.terminal_error()
+      is Some(@eventing_hosting.MaintenanceServiceError::WorkerFailed(..)),
+    )
+  })
+}
+
+///|
+async test "raised non-cancellation errors in run_pass route through failure policy and StopHost" {
+  let attempts = Ref(0)
+  let stop_after_two = @eventing_bridge.FailurePolicy::StopAfter(
+    max_failures=@eventing_bridge.FailureLimit::parse(2),
+    backoff=@eventing_bridge.BackoffPolicy::fixed(
+      @lander_core.TimeLimit::millis(5),
+    ),
+  )
+  let handle_ref : Ref[@eventing_hosting.RunningMaintenanceJob[Int32]?] = Ref(
+    None,
+  )
+  let outcome = @eventing_hosting.with_eventing(eventing => {
+    let builder = @lander_hosting.builder(
+        @lander_core.AppName::parse("raised-maint"),
+        [],
+      )
+      |> @lander_hosting.with_factory(_ => ())
+      |> @lander_hosting.working_dir(@lander_core.AbsolutePath::root())
+      |> @lander_hosting.skip_env_source
+      |> @lander_hosting.disable_environments
+      |> @lander_hosting.disable_standard_flags
+      |> @eventing_hosting.maintenance_service(
+        eventing,
+        "failing-pass",
+        _ctx => {
+          @eventing_hosting.MaintenanceJob::new(initial_cursor=4, run_pass=_pctx => {
+            attempts.val += 1
+            raise RaisedPassIoError::TransientIo
+          })
+        },
+        options=@eventing_hosting.MaintenanceJobOptions::default()
+          .with_failure_policy(stop_after_two)
+          .with_terminal_failure_mode(
+            @eventing_hosting.TerminalFailureMode::StopHost,
+          ),
+        started=h => handle_ref.val = Some(h),
+      )
+    let host = @lander_hosting.build_ready(builder)
+    @lander_hosting.run(host, ctx => {
+      let done : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+      ctx.lifetime.on_stopping(() => {
+        ignore(done.try_put(()) catch { _ => false })
+      })
+      if !ctx.stop_requested() {
+        done.get()
+      }
+    })
+  })
+  assert_eq(attempts.val, 2)
+  assert_eq(outcome.exit_code(), @lander_hosting.ExitCode::failure())
+  assert_eq(handle_ref.val.unwrap().status().last_cursor(), Some(4))
+  assert_true(
+    handle_ref.val.unwrap().terminal_error()
+    is Some(@eventing_hosting.MaintenanceServiceError::WorkerFailed(..)),
+  )
+}

@@ -229,10 +229,13 @@ pub fn[P, Id, Summary] archive_maintenance_job(
           MaintenancePassResult::RebuildRequired(reason~)
         ArchiveSelection::Candidates(items~, next_cursor~, has_more~) => {
           let limit = ctx.budget().to_int()
-          let take = if items.length() > limit { limit } else { items.length() }
-          let more_after = has_more || items.length() > limit
+          if items.length() > limit {
+            return MaintenancePassResult::Failed(
+              reason="archive selection exceeded work budget",
+            )
+          }
           let mut processed = @eventing_bridge.EventCount::zero()
-          for index in 0..<take {
+          for index in 0..<items.length() {
             if @runtime.is_being_cancelled() {
               return MaintenancePassResult::Failed(
                 reason="archive pass cancelled before verification",
@@ -315,7 +318,7 @@ pub fn[P, Id, Summary] archive_maintenance_job(
               Err(reason) => return MaintenancePassResult::Failed(reason~)
             }
           }
-          if more_after {
+          if has_more {
             MaintenancePassResult::Pending(cursor=next_cursor, processed~)
           } else {
             MaintenancePassResult::CaughtUp(cursor=next_cursor, processed~)

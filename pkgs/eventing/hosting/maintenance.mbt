@@ -283,7 +283,13 @@ pub fn[P] EventingScope::start_maintenance_job(
         budget=options.work_budget(),
         cursor=status_ref.val.last_cursor,
       )
-      let pass_result = (job.run_pass)(ctx)
+      let pass_result = (job.run_pass)(ctx) catch {
+        err if @runtime.is_being_cancelled() => raise err
+        _ =>
+          MaintenancePassResult::Failed(
+            reason="maintenance pass raised an error",
+          )
+      }
       if @runtime.is_being_cancelled() {
         return
       }

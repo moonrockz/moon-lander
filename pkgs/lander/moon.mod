@@ -1,12 +1,12 @@
 name = "moonrockz/moon-lander"
 
-version = "0.23.0"
+version = "0.24.0"
 
 import {
-  "moonrockz/moon-lander-core@0.23.0",
-  "moonrockz/moon-lander-config@0.23.0",
-  "moonrockz/moon-lander-mediator@0.23.0",
-  "moonrockz/moon-lander-hosting@0.23.0",
+  "moonrockz/moon-lander-core@0.24.0",
+  "moonrockz/moon-lander-config@0.24.0",
+  "moonrockz/moon-lander-mediator@0.24.0",
+  "moonrockz/moon-lander-hosting@0.24.0",
 }
 
 description = "MoonBit application framework without a user interface"

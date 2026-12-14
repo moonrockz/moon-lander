@@ -9,6 +9,21 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.24.0
+
+**Shared diagnostics module, scoped eventing entity manager, and bounded maintenance jobs on four targets.** The new zero-dependency module
+`moonrockz/moon-lander-diagnostics` adds checked source spans, lossless source
+and document locations, hierarchical diagnostic codes and suppression policies,
+multi-file codespan terminal rendering, and canonical JSON/JSONL, LSP 3.17/MEP
+and SARIF 2.1.0 codecs.
+`moonrockz/moon-lander-eventing/actors` adds the scoped `EntityManager` for
+concurrent stream recovery, bounded admission, and idle retirement, and
+`moonrockz/moon-lander-eventing/hosting` adds bounded `maintenance_service` and
+`archive_service` jobs.
+
+Install them with `moon add moonrockz/moon-lander-diagnostics@0.24.0` and
+`moon add moonrockz/moon-lander-eventing@0.24.0`.
+
 ## 0.23.0
 
 **Actor coordination and progressive worker pools on four targets.** The new

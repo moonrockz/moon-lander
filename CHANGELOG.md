@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.24.0 - 2026-12-14
+
+All eighteen libraries share this minor version. This release publishes the new
+zero-dependency module `moonrockz/moon-lander-diagnostics` for the first time
+and extends `moonrockz/moon-lander-eventing` with a scoped `EntityManager` and
+bounded hosted maintenance and archive jobs on `wasm`, `wasm-gc`, `js` and
+`native`.
+
+### Added
+
+- `moonrockz/moon-lander-diagnostics`: the new fourteenth framework module and
+  eighteenth published library (`moonbitlang/core` only, zero third-party or
+  sibling framework dependencies), organized into five acyclic packages across
+  all four targets (#202):
+  - `moonrockz/moon-lander-diagnostics/span`: checked source coordinates
+    (`SourceId`, `SourceOrigin`, `ByteOffset`, `Utf16Offset`, `Line`, `Column`,
+    `ColumnUnit`, `ByteSpan`, `Utf16Span`, `LineColRange`), indexed
+    `SourceText`, pure `SourceProvider`, and Unicode display-width calculation.
+  - `moonrockz/moon-lander-diagnostics/location`: lossless `Location` covering
+    `Source`, `DocumentPath` (with RFC 6901 projection), `Logical`, `Entry`,
+    and `Composite`.
+  - `moonrockz/moon-lander-diagnostics`: checked hierarchical `Code`,
+    five-level `Severity` (`Error`, `Danger`, `Warning`, `Info`, `Hint`) with
+    orthogonal `Suppression`, immutable `Diagnostic` with labels, notes, help,
+    examples, fix `Suggestion` / `TextEdit` and `data`, `CodeRegistry`, bounded
+    completeness-tracking `DiagnosticBag`, and pure `SuppressionPolicy`.
+  - `moonrockz/moon-lander-diagnostics/render`: pure short single-line
+    renderer, multi-file codespan terminal renderer with Unicode widths and
+    per-line ANSI painting, and structured styled-block projection without I/O.
+  - `moonrockz/moon-lander-diagnostics/json`: versioned lossless canonical JSON
+    and JSONL codecs, bidirectional LSP 3.17 / MEP conversion, and SARIF 2.1.0
+    emission.
+- `moonrockz/moon-lander-eventing/actors`: scoped `EntityManager` for managing
+  event-sourced entities inside one actor scope with shared per-stream
+  activations, concurrent recovery across independent streams, manager-local
+  ownership, bounded admission (`MaxPendingPerStream`, `MaxConcurrentStarts`),
+  `IdlePolicy` retirement (`KeepAlive` or `RetireAfter`), and graceful shutdown
+  (#204).
+- `moonrockz/moon-lander-eventing/hosting`: bounded `maintenance_service` and
+  `archive_service` jobs (`EventingScope::start_maintenance_job`,
+  `EventingScope::start_archive_job`) with positive `WorkBudget`, explicit
+  source cursors, distinct `MaintenancePassResult` outcomes (`CaughtUp`,
+  `Pending`, `Failed`, `RebuildRequired`), coalesced wake without overlapping
+  passes, and `ArchivePolicy` verification and removal-boundary hold checks
+  (#204).
+
+### Changed
+
+- CI: support the `ci:skip-macos` label on pull requests in
+  `.github/workflows/ci.yml` to skip macOS jobs when explicitly requested
+  (#204).
+
+### Fixed
+
+- `moonrockz/moon-lander-actors/coordination`: rename the free helper `self`
+  parameter in `state.mbt` (#203).
+
 ## 0.23.0 - 2026-12-14
 
 All seventeen libraries share this minor version. Install

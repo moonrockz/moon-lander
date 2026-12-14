@@ -33,8 +33,8 @@ The umbrella module `moonrockz/moon-lander` has the host, configuration and logg
 with good defaults. Most programs start with it:
 
 ```shell
-moon add moonrockz/moon-lander@0.23.0
-moon add moonrockz/moon-lander-config@0.23.0
+moon add moonrockz/moon-lander@0.24.0
+moon add moonrockz/moon-lander-config@0.24.0
 ```
 
 Add `moonrockz/moon-lander-config` too when your code reads configuration values, as
@@ -45,6 +45,7 @@ Add the optional modules when you need them:
 
 | Module | Add it for |
 | --- | --- |
+| `moonrockz/moon-lander-diagnostics` | Zero-dependency diagnostics, spans, locations, terminal rendering and JSON/LSP/SARIF codecs |
 | `moonrockz/moon-lander-actors` | Typed actors with timers and schedules |
 | `moonrockz/moon-lander-eventing` | Event sourcing and decider bridges for mediator, actors and hosting |
 | `moonrockz/moon-lander-hubs` | SignalR hubs in a host |
@@ -55,7 +56,7 @@ Add the optional modules when you need them:
 For example:
 
 ```shell
-moon add moonrockz/moon-lander-plugins@0.23.0
+moon add moonrockz/moon-lander-plugins@0.24.0
 ```
 
 ## Import the packages
@@ -73,7 +74,7 @@ import {
 For a command or a worker that only needs access checks, add the core module.
 
 ```shell
-moon add moonrockz/moon-lander-core@0.23.0
+moon add moonrockz/moon-lander-core@0.24.0
 ```
 
 Import the authorization package in the caller's `moon.pkg`.

@@ -9,6 +9,18 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.23.0
+
+**Actor coordination and progressive worker pools on four targets.** The new
+`moonrockz/moon-lander-actors/coordination` package adds bounded typed
+`scatter_gather` and `map_reduce` with `All`, `FirstSuccessful`, `Quorum` and
+`BestEffort` completion policies and end-to-end deadlines.
+`moonrockz/moon-lander-actors/workers` adds `ServiceDirectory` named routing,
+`ProgressiveSession` / `ProgressivePool` for multi-stage replies, opt-in
+`RetryPolicy::Idempotent`, and optional `HeartbeatSpec` liveness checks.
+
+Install it with `moon add moonrockz/moon-lander-actors@0.23.0`.
+
 ## 0.22.0
 
 **Supervised elastic worker pools and bounded dispatch on four targets.** The

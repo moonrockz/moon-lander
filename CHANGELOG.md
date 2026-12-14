@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.23.0 - 2026-12-14
+
+All seventeen libraries share this minor version. Install
+`moonrockz/moon-lander-actors@0.23.0` to use the new
+`moonrockz/moon-lander-actors/coordination` package for typed scatter-gather and
+map-reduce across actors and worker pools, plus `ServiceDirectory`,
+`ProgressivePool`, opt-in `RetryPolicy::Idempotent` and optional
+`HeartbeatSpec` in `moonrockz/moon-lander-actors/workers` on `wasm`, `wasm-gc`,
+`js` and `native`.
+
+### Added
+
+- `moonrockz/moon-lander-actors/coordination`: bounded typed `scatter_gather`
+  and `map_reduce` over actors and worker pools with `BranchId`, `FanOutLimit`,
+  `QuorumCount`, `CompletionPolicy` (`All`, `FirstSuccessful`, `Quorum`,
+  `BestEffort`), `GatherState` and end-to-end deadline enforcement across all
+  four targets (#200).
+- `moonrockz/moon-lander-actors/workers`: typed `ServiceName` and
+  `ServiceDirectory` for named service-to-pool routing, `ProgressiveSession`
+  and `ProgressivePool` for multi-stage streaming/progressive replies, opt-in
+  `RetryPolicy::Idempotent` for bounded retries on transient failures, and
+  optional `HeartbeatSpec` for worker liveness checks (#200).
+
 ## 0.22.0 - 2026-12-14
 
 All seventeen libraries share this minor version. Install

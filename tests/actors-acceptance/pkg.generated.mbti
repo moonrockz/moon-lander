@@ -16,6 +16,8 @@ pub async fn coordination_first_successful_cancels_slow() -> Unit
 
 pub async fn coordination_map_reduce_with_managed_pool() -> Unit
 
+pub async fn coordination_never_starts_expired_branches() -> Unit
+
 pub async fn coordination_quorum_unreachable_fails_early() -> Unit
 
 pub async fn counter_concurrent_producers_the_second_handler_starts_after_the_first_ends() -> Unit

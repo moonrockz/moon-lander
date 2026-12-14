@@ -517,3 +517,8 @@ test "heartbeat probe stays off by default and recovers unhealthy remote session
     heartbeat_probe_disabled_by_default_and_recovers_unhealthy_remote,
   )
 }
+
+///|
+test "scatter_gather never starts branches at or after deadline expiry" {
+  @driver.run_virtual(coordination_never_starts_expired_branches)
+}

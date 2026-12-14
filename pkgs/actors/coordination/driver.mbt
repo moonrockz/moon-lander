@@ -62,6 +62,11 @@ pub async fn[Q, R, E] scatter_gather(
               let task = group.spawn(no_wait=true, () => {
                 let mut sent = false
                 defer (if !sent { emit(BranchCancelled(id)) })
+                if deadline is Some(limit_at) && limit_at.expired() {
+                  sent = true
+                  emit(BranchExpired(id))
+                  return
+                }
                 let outcome = invoke(id, payload, deadline)
                 sent = true
                 match outcome {

@@ -176,3 +176,8 @@ async test "retry policy keeps no-replay default and bounds opt-in idempotent re
 async test "heartbeat probe stays off by default and recovers unhealthy remote sessions" {
   heartbeat_probe_disabled_by_default_and_recovers_unhealthy_remote()
 }
+
+///|
+async test "scatter_gather never starts branches at or after deadline expiry" {
+  coordination_never_starts_expired_branches()
+}

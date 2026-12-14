@@ -294,3 +294,53 @@ pub async fn coordination_map_reduce_with_managed_pool() -> Unit {
     pool.shutdown()
   })
 }
+
+///|
+/// Branches never invoke at or after deadline expiry, both when the deadline
+/// is already expired before launch and when earlier branches consume it.
+pub async fn coordination_never_starts_expired_branches() -> Unit {
+  let branches : ReadOnlyArray[@coordination.Branch[Int32]] = ReadOnlyArray::from_array([
+      make_branch("first", 1),
+      make_branch("second", 2),
+    ],
+  )
+  // 1. Already-expired deadline starts zero branches.
+  let stale = @workers.Deadline::after(@lander_core.TimeLimit::millis(5))
+  @runtime.sleep(10)
+  let calls_stale = Ref(0)
+  let r1 : @coordination.GatherReport[Int32, String] = @coordination.scatter_gather(
+    branches,
+    policy=All,
+    deadline=stale,
+    invoke=(_, value, _) => {
+      calls_stale.val += 1
+      Ok(value)
+    },
+  )
+  assert_eq(r1.status(), Expired)
+  assert_eq(calls_stale.val, 0)
+  assert_true(r1.entries()[0].outcome is Expired)
+  assert_true(r1.entries()[1].outcome is Expired)
+
+  // 2. With limit=1, when the first branch outlives the deadline, the second
+  //    branch never starts and is recorded as Expired.
+  let fresh = @workers.Deadline::after(@lander_core.TimeLimit::millis(15))
+  let started_second = Ref(false)
+  let r2 = @coordination.scatter_gather(
+    branches,
+    policy=BestEffort,
+    limit=@coordination.FanOutLimit::from_int(1),
+    deadline=fresh,
+    invoke=async fn(id, value, _) -> Result[Int32, String] noraise {
+      if id.to_string() == "second" {
+        started_second.val = true
+      } else {
+        @runtime.sleep(30)
+      }
+      Ok(value)
+    },
+  )
+  assert_true(r2.is_satisfied())
+  assert_false(started_second.val)
+  assert_true(r2.entries()[1].outcome is Expired)
+}

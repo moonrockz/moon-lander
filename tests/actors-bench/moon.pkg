@@ -1,6 +1,7 @@
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
   "moonrockz/moon-lander-actors/workers",
+  "moonrockz/moon-lander-actors/coordination",
   "moonrockz/moon-lander-core" @lander_core,
   "moonbitlang/core/async" @aio,
   "moonbitlang/core/bench",

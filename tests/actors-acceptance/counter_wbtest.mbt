@@ -126,3 +126,58 @@ async test "managed pool does not retry a temporary worker startup" {
 async test "managed pool applies restart budget to unexpected idle exits" {
   managed_idle_exit_budget()
 }
+
+///|
+async test "scatter_gather bounds concurrency and preserves original branch order" {
+  coordination_concurrency_and_order()
+}
+
+///|
+async test "scatter_gather FirstSuccessful cancels slow branches" {
+  coordination_first_successful_cancels_slow()
+}
+
+///|
+async test "scatter_gather Quorum fails early and cancels active branches" {
+  coordination_quorum_unreachable_fails_early()
+}
+
+///|
+async test "scatter_gather BestEffort returns partial successes at deadline" {
+  coordination_best_effort_deadline()
+}
+
+///|
+async test "scatter_gather external cancellation cleans up active branches" {
+  coordination_external_cancel_cleans_up()
+}
+
+///|
+async test "map_reduce folds ManagedPool results in deterministic partition order" {
+  coordination_map_reduce_with_managed_pool()
+}
+
+///|
+async test "service directory isolates saturated services and rejects unknown names" {
+  service_directory_isolates_saturated_service()
+}
+
+///|
+async test "progressive pool delivers ordered partials and drops late updates after timeout" {
+  progressive_pool_ordered_partials_and_late_drop()
+}
+
+///|
+async test "retry policy keeps no-replay default and bounds opt-in idempotent retries" {
+  retry_policy_no_replay_default_and_idempotent_opt_in()
+}
+
+///|
+async test "heartbeat probe stays off by default and recovers unhealthy remote sessions" {
+  heartbeat_probe_disabled_by_default_and_recovers_unhealthy_remote()
+}
+
+///|
+async test "scatter_gather never starts branches at or after deadline expiry" {
+  coordination_never_starts_expired_branches()
+}

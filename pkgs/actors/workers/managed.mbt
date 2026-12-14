@@ -202,13 +202,81 @@ fn[Q, R] ManagedPool::enqueue(
 
 ///|
 /// Admit one caller before enqueuing any work. A request deadline includes
-/// admission, initialization, queueing and execution. Never replay an invocation.
+/// admission, initialization, queueing and execution. By default (`NoRetry`)
+/// never replay an invocation; opt-in `Idempotent` retries stay bounded by the
+/// retry budget and remaining absolute deadline.
 pub async fn[Q, R] ManagedPool::call(
   self : ManagedPool[Q, R],
   priority : CallPriority,
   request : Q,
   admission~ : AdmissionPolicy = Reject,
   deadline? : Deadline,
+  retry~ : RetryPolicy = NoRetry,
+) -> R raise WorkerPoolError {
+  match retry {
+    NoRetry => self.call_once(priority, request, admission, deadline)
+    Idempotent(budget, retryable) => {
+      let mut retries_used = 0
+      for ;; {
+        let outcome : Result[R, WorkerPoolError] = Ok(
+          self.call_once(priority, request, admission, deadline),
+        ) catch {
+          err => Err(err)
+        }
+        match outcome {
+          Ok(reply) => return reply
+          Err(err) => {
+            if self.stopping || @runtime.is_being_cancelled() {
+              raise err
+            }
+            if err is (Stopping | Cancelled | Expired(_)) {
+              raise err
+            }
+            if !retryable(err) || retries_used >= budget.max_retries() {
+              raise err
+            }
+            let delay_ms = budget.delay_for(retries_used).to_millis()
+            if deadline is Some(limit) {
+              let remaining = limit.remaining_ms()
+              if remaining <= 0 || delay_ms >= remaining {
+                self.emit(DeadlineExpired(Queued))
+                raise Expired(Queued)
+              }
+            }
+            ignore(
+              @runtime.with_timeout_opt(delay_ms, () => {
+                while !self.stopping {
+                  self.stopped.wait()
+                }
+              }) catch {
+                _ => raise Cancelled
+              },
+            )
+            if self.stopping {
+              raise Stopping
+            }
+            if @runtime.is_being_cancelled() {
+              raise Cancelled
+            }
+            if deadline is Some(limit) && limit.expired() {
+              self.emit(DeadlineExpired(Queued))
+              raise Expired(Queued)
+            }
+            retries_used += 1
+          }
+        }
+      }
+    }
+  }
+}
+
+///|
+async fn[Q, R] ManagedPool::call_once(
+  self : ManagedPool[Q, R],
+  priority : CallPriority,
+  request : Q,
+  admission : AdmissionPolicy,
+  deadline : Deadline?,
 ) -> R raise WorkerPoolError {
   let submitted = @runtime.now()
   let permit = self.gate.acquire(admission, deadline) catch {
@@ -277,6 +345,7 @@ fn[Q, R] ManagedPool::seal(self : ManagedPool[Q, R]) -> Unit {
   }
   self.stopping = true
   self.gate.close()
+  self.stopped.broadcast()
   for item in self.queue {
     if item.started is None {
       item.finish(Err(Stopping))

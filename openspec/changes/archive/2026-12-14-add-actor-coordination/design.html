@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Actor coordination and Majordomo extensions: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Actor coordination and Majordomo extensions: design</h1>
+<p class="meta">add-actor-coordination | 2026-12-14 | proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#majordomo">Majordomo worker extensions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p><code>moonrockz/moon-lander-actors/workers</code> (shipped in 0.22.0) provides supervised fixed and elastic pools, rendezvous placement, <code>FirstAvailable</code> ready-credit dispatch, bounded admission, request deadlines and optional read coalescing. Multi-branch orchestration, named service routing, progressive partial replies, opt-in idempotent retries and remote heartbeat probes were intentionally deferred until single-request supervision was proven.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> Add a pure, portable coordination package (<code>moonrockz/moon-lander-actors/coordination</code>) for scatter-gather and map-reduce over any typed async target, and extend <code>moonrockz/moon-lander-actors/workers</code> with named services, progressive partial replies, opt-in idempotent retry and optional session heartbeats while preserving 0.22.0 compatibility and four-target portability.</p>
+<p><strong>Non-goals:</strong> ZeroMQ wire protocol, distributed clustering, consensus, state replication, automatic replay of non-idempotent active work, host resource probing, compiler/linter diagnostics (<code>lander-hkw</code>) and UI packages.</p>
+
+<h2 id="decisions">Decisions</h2>
+<p>Follow one worked example: an application loads four independent workspaces (<code>alpha</code>, <code>beta</code>, <code>gamma</code>, <code>delta</code>) under a 2-second deadline with concurrency limit 2. It accepts either <code>All</code> (strict board load) or <code>Quorum(3)</code> / <code>BestEffort</code> (degraded board load).</p>
+<pre aria-label="Scatter-gather and worker pool composition">Caller
+  │ scatter_gather(branches, policy, fan_out_limit, deadline)
+  ▼
+Coordinator (pure GatherState + structured task group)
+  ├── branch alpha ─┐
+  ├── branch beta  ─┼─► ManagedPool / ServiceDirectory / ActorRef
+  ├── branch gamma ─┤      ├── optional Partial progress updates
+  └── branch delta ─┘      └── opt-in Idempotent retry (bounded by deadline)
+  │
+  ▼ settled GatherOutcome (deterministic branch order) ─► pure reducer (map_reduce)</pre>
+
+<h3 id="coord-1">COORD-1. Separate the pure gather state machine from async execution (Owner)</h3>
+<p>Model scatter-gather state transitions as a pure value: <code>GatherState[R, E]::step(GatherEvent[R, E]) -&gt; (GatherState[R, E], ReadOnlyArray[GatherAction])</code>. Parse all invariants up front through smart constructors with private fields: <code>BranchId</code> (non-empty, unique within a run), <code>FanOutLimit</code> (positive integer), and <code>QuorumCount</code> (positive and no greater than the branch count). Pure state tests verify every policy transition, tie, cancellation and deadline boundary without timers or sleeps on all four targets.</p>
+<p>The async driver (<code>scatter_gather</code>) takes a caller-supplied async closure <code>(BranchId, Q, Deadline?) -&gt; Result[R, E]</code> so coordination works uniformly with <code>ManagedPool::call</code>, <code>WorkerPool::call</code>, <code>Router::ask</code>, or direct actor calls without introducing a second mailbox or process coupling.</p>
+
+<h3 id="coord-2">COORD-2. Enforce structured cancellation when a completion policy settles (Owner)</h3>
+<p>Run all branches inside one structured <code>@async.with_task_group</code> scope with at most <code>FanOutLimit</code> active tasks. Maintain explicit outcome slots indexed by original branch order so results are deterministic regardless of completion timing.</p>
+<table>
+<thead><tr><th>Policy</th><th>Settles early when</th><th>Remaining branches</th></tr></thead>
+<tbody>
+<tr><td><code>All</code></td><td>All branches succeed, or any branch fails/expires</td><td>Cancelled immediately on first failure or deadline</td></tr>
+<tr><td><code>FirstSuccessful</code></td><td>First branch succeeds, or all branches fail/expire</td><td>Cancelled immediately on first success</td></tr>
+<tr><td><code>Quorum(k)</code></td><td><code>k</code> branches succeed, or remaining possible successes fall below <code>k</code></td><td>Cancelled immediately once satisfied or unreachable</td></tr>
+<tr><td><code>BestEffort</code></td><td>All branches settle, or the deadline expires</td><td>Cancelled at deadline; returns all successes plus failure/expiry records</td></tr>
+</tbody></table>
+<p>Never start a pending branch at or past the monotonic deadline. When cancellation triggers, record unfinished branches with typed <code>Cancelled</code> or <code>Expired</code> outcomes and wait for the task group to drain before returning so no background task leaks.</p>
+
+<h3 id="coord-3">COORD-3. Build map-reduce as a thin pure layer over scatter-gather (Call)</h3>
+<p>Provide <code>map_reduce(partitions, map_fn, reduce_fn, policy, limit, deadline)</code> directly on top of <code>scatter_gather</code>. Validate partitions as a non-empty list, dispatch each partition with its stable index, and fold succeeded partition outputs in original partition order using the caller's pure reducer. Keep workspace-affine caches intact: consumers should scatter across independent workspaces first, and only partition within a workspace over immutable snapshots once local benchmarks prove a net gain.</p>
+
+<h2 id="majordomo">Majordomo worker extensions</h2>
+
+<h3 id="svc-1">SVC-1. Add typed service registration without a central broker bottleneck (Call)</h3>
+<p>Parse <code>ServiceName</code> with the same strict identifier rules as <code>ActorName</code> (non-empty, bounded length, valid ASCII characters). Provide <code>ServiceDirectory</code> mapping each <code>ServiceName</code> to its own independent pool (preserving each service's sizing, admission limits, and dispatch policy). A saturated service cannot starve another service's permits or queues. Unknown or deregistered services return a typed <code>UnknownService(ServiceName)</code> error immediately.</p>
+
+<h3 id="prog-1">PROG-1. Support progressive partial replies alongside single replies (Call)</h3>
+<p>Borrow partial/final reply semantics from <a href="https://rfc.zeromq.org/spec/18/">MDP 0.2</a> without adding a transport protocol. Keep <code>Session::Session</code> unchanged for single-reply workers and add an optional streaming constructor (or progress hook) that delivers <code>Partial(P)</code> updates tagged with <code>CallId</code> and session generation before the final <code>Result[R, String]</code>. Gate delivery on active call identity and generation so late partial updates emitted after timeout, cancellation, or final reply are dropped safely.</p>
+
+<h3 id="retry-1">RETRY-1. Keep no-replay as the default and gate retries behind explicit opt-in (Owner)</h3>
+<p>Non-idempotent work must never be replayed automatically after an uncertain execution failure. Keep <code>RetryPolicy::NoRetry</code> as the default on <code>ManagedPool::call</code>. Add <code>RetryPolicy::Idempotent(RetryBudget, (WorkerPoolError) -&gt; Bool)</code> with checked positive max attempts and backoff delays. Each retry rechecks the original absolute <code>Deadline</code>, stops immediately on shutdown, cancellation, or a non-retryable error, and never exceeds the caller's remaining deadline.</p>
+
+<h3 id="hb-1">HB-1. Keep heartbeats off for local child processes and opt-in for remote adapters (Owner)</h3>
+<p>Local child processes already provide exit observation, pipe closure and execution deadlines; a CPU-bound MoonBit worker can legitimately block between probes. Keep heartbeats disabled in <code>WorkerSpec::default()</code>. When a consumer configures a checked <code>HeartbeatSpec(interval, max_missed)</code> and supplies a probe closure on <code>Session</code>, the slot supervisor arms a periodic probe timer, counts consecutive missed probes, and triggers standard failure recovery (kill + restart budget + backoff) when missed probes reach <code>max_missed</code>.</p>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Scatter-gather over workspace-affine calls can thrash warm caches if split across processes</td><td>Document workspace-level scatter first; keep keyed rendezvous routing on pools and require immutable snapshots + benchmarks before intra-workspace splitting.</td></tr>
+<tr><td>Accidental replay of side-effecting calls if retries are misused</td><td>Default to <code>NoRetry</code>; require callers to opt in with both an explicit <code>Idempotent</code> variant and a failure classifier predicate.</td></tr>
+<tr><td>Slow or stuck progress callbacks delaying session completion</td><td>Keep progress sinks non-blocking or bounded, and drop updates once the call settles or cancels.</td></tr>
+<tr><td>False heartbeat kills on CPU-bound local workers</td><td>Disable heartbeats by default; activate only when a consumer explicitly supplies both <code>HeartbeatSpec</code> and a session probe hook.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>All changes are additive on top of <code>moonrockz/moon-lander-actors@0.22.0</code>. Existing <code>WorkerPool</code>, <code>ManagedPool</code>, <code>Router</code>, <code>Session</code>, and <code>WorkerSpec</code> constructors retain their exact signatures and default behavior. Consumers adopt <code>moonrockz/moon-lander-actors/coordination</code> and the new worker options incrementally in 0.23.0 without a breaking migration.</p>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Should <code>ServiceDirectory</code> support dynamic runtime registration/deregistration of services, or an immutable topology built at startup? Proposed Call: immutable at startup in group 2, with dynamic registration deferred unless a consumer needs hot service swaps.</li>
+<li>Should <code>BestEffort</code> treat zero successes before deadline as <code>Ok</code> with empty successes or a typed <code>NoSuccesses</code> error? Proposed Call: return a structured <code>GatherReport</code> containing every branch outcome plus a helper to require at least one success.</li>
+</ul>
+
+</main>
+</body>
+</html>

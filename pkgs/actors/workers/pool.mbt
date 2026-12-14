@@ -21,6 +21,7 @@ pub struct Session[Q, R] {
   priv close : () -> Unit
   priv kill : () -> Unit
   priv wait_exit : async () -> Int32 noraise
+  priv probe : (async () -> Result[Unit, String] noraise)?
 }
 
 ///|
@@ -31,8 +32,9 @@ pub fn[Q, R] Session::Session(
   close~ : () -> Unit,
   kill~ : () -> Unit,
   wait_exit~ : async () -> Int32 noraise,
+  probe? : async () -> Result[Unit, String] noraise,
 ) -> Session[Q, R] {
-  { initialize, invoke, close, kill, wait_exit, }
+  { initialize, invoke, close, kill, wait_exit, probe, }
 }
 
 ///|
@@ -87,6 +89,8 @@ priv enum SlotCommand[Q, R] {
   ProcessExited(session_gen~ : Int64, code~ : Int32)
   IdleTick(idle_gen~ : Int64)
   BackoffTick(backoff_gen~ : Int64)
+  HeartbeatOk(session_gen~ : Int64)
+  HeartbeatMissed(session_gen~ : Int64, reason~ : String)
   Shutdown
 }
 
@@ -109,6 +113,7 @@ priv struct WorkerSlot[Q, R] {
   mut session_gen : Int64
   mut timer : @runtime.Task[Unit]?
   mut timer_gen : Int64
+  mut heartbeat_task : @runtime.Task[Unit]?
   mut next_call_id : CallId
   mut stopping : Bool
   stopped_flag : Ref[Bool]
@@ -139,6 +144,7 @@ fn[Q, R] WorkerSlot::WorkerSlot(
     session_gen: 0L,
     timer: None,
     timer_gen: 0L,
+    heartbeat_task: None,
     next_call_id: CallId::first(),
     stopping: false,
     stopped_flag: Ref(false),
@@ -388,6 +394,48 @@ async fn[Q, R] WorkerSlot::apply_actions(
       ScheduleBackoffRetry(..) | ScheduleIdleCheck(..) => ()
     }
   }
+  // Optional heartbeat probe runs only while Ready when both spec and session
+  // opt in. Busy workers are bounded by call_timeout / deadline, never probes.
+  match (next.state(), self.spec.heartbeat(), self.session) {
+    (Ready(..), Some(hb), Some(session)) if session.probe is Some(probe) =>
+      if self.heartbeat_task is None {
+        let gen = self.session_gen
+        let interval_ms = hb.interval().to_millis()
+        self.heartbeat_task = Some(
+          group.spawn(no_wait=true, () => {
+            while !self.stopping && self.session_gen == gen {
+              @runtime.sleep(interval_ms)
+              if self.stopping || self.session_gen != gen {
+                break
+              }
+              let outcome = @runtime.with_timeout_opt(interval_ms, () => probe()) catch {
+                err => Some(Err(@debug.to_string(err)))
+              }
+              if self.stopping || self.session_gen != gen {
+                break
+              }
+              match outcome {
+                Some(Ok(_)) => self.push(HeartbeatOk(session_gen=gen))
+                Some(Err(reason)) =>
+                  self.push(HeartbeatMissed(session_gen=gen, reason~))
+                None =>
+                  self.push(
+                    HeartbeatMissed(
+                      session_gen=gen,
+                      reason="heartbeat probe timed out after \{interval_ms} ms",
+                    ),
+                  )
+              }
+            }
+          }),
+        )
+      }
+    _ =>
+      if self.heartbeat_task is Some(task) {
+        task.cancel()
+        self.heartbeat_task = None
+      }
+  }
   // Only one deadline is live per slot. Replacing it releases the old
   // sleeper immediately, including on a busy stream of short calls.
   if self.timer is Some(timer) {
@@ -435,6 +483,10 @@ async fn[Q, R] WorkerSlot::run(self : WorkerSlot[Q, R]) -> Unit {
     }
     if self.spawn_task is Some(task) {
       self.spawn_task = None
+      task.cancel()
+    }
+    if self.heartbeat_task is Some(task) {
+      self.heartbeat_task = None
       task.cancel()
     }
     if self.session is Some(session) {
@@ -628,6 +680,10 @@ async fn[Q, R] WorkerSlot::handle(
     BackoffTick(backoff_gen~) if backoff_gen == self.timer_gen =>
       BackoffElapsed(now~)
     IdleTick(..) | BackoffTick(..) => return Continue(supervisor)
+    HeartbeatOk(session_gen~) if session_gen == self.session_gen => HeartbeatOk
+    HeartbeatMissed(session_gen~, reason~) if session_gen == self.session_gen =>
+      HeartbeatMissed(reason~, now~)
+    HeartbeatOk(..) | HeartbeatMissed(..) => return Continue(supervisor)
     Shutdown => StopRequested(now~)
   }
   let (next, actions) = supervisor.step(event)

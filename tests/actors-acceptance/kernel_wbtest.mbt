@@ -465,3 +465,60 @@ test "managed pool does not retry a temporary worker startup" {
 test "managed pool applies restart budget to unexpected idle exits" {
   @driver.run_virtual(managed_idle_exit_budget)
 }
+
+///|
+test "scatter_gather bounds concurrency and preserves original branch order" {
+  @driver.run_virtual(coordination_concurrency_and_order)
+}
+
+///|
+test "scatter_gather FirstSuccessful cancels slow branches" {
+  @driver.run_virtual(coordination_first_successful_cancels_slow)
+}
+
+///|
+test "scatter_gather Quorum fails early and cancels active branches" {
+  @driver.run_virtual(coordination_quorum_unreachable_fails_early)
+}
+
+///|
+test "scatter_gather BestEffort returns partial successes at deadline" {
+  @driver.run_virtual(coordination_best_effort_deadline)
+}
+
+///|
+test "scatter_gather external cancellation cleans up active branches" {
+  @driver.run_virtual(coordination_external_cancel_cleans_up)
+}
+
+///|
+test "map_reduce folds ManagedPool results in deterministic partition order" {
+  @driver.run_virtual(coordination_map_reduce_with_managed_pool)
+}
+
+///|
+test "service directory isolates saturated services and rejects unknown names" {
+  @driver.run_virtual(service_directory_isolates_saturated_service)
+}
+
+///|
+test "progressive pool delivers ordered partials and drops late updates after timeout" {
+  @driver.run_virtual(progressive_pool_ordered_partials_and_late_drop)
+}
+
+///|
+test "retry policy keeps no-replay default and bounds opt-in idempotent retries" {
+  @driver.run_virtual(retry_policy_no_replay_default_and_idempotent_opt_in)
+}
+
+///|
+test "heartbeat probe stays off by default and recovers unhealthy remote sessions" {
+  @driver.run_virtual(
+    heartbeat_probe_disabled_by_default_and_recovers_unhealthy_remote,
+  )
+}
+
+///|
+test "scatter_gather never starts branches at or after deadline expiry" {
+  @driver.run_virtual(coordination_never_starts_expired_branches)
+}

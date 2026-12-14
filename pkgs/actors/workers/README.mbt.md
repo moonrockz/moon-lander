@@ -129,3 +129,38 @@ reports slot queue wait and unexpected exits. The [managed pool
 examples](../../../tests/actors-acceptance/managed.mbt) and [elastic
 examples](../../../tests/actors-acceptance/scaling.mbt) use in-memory
 sessions. Run `mise run bench:actors -- native` for manual comparisons.
+
+## Named services, partial replies, retries and heartbeats
+
+- **`ServiceDirectory`:** Register independent `ManagedPool` instances under
+  parsed `ServiceName` keys so saturation in one service never consumes another
+  service's admission permits.
+- **`ProgressivePool` / `ProgressiveSession`:** Emit ordered typed partial
+  updates during an active call while keeping `Session::Session` unchanged for
+  single-reply workers. Late updates after completion, timeout or cancellation
+  are dropped automatically.
+- **`RetryPolicy`:** Defaults to `NoRetry` so active work is never replayed
+  automatically. Callers with idempotent work can opt in with
+  `Idempotent(RetryBudget, classifier)`, bounded by both the retry budget and
+  the original absolute `Deadline`.
+- **`HeartbeatSpec`:** Disabled by default in `WorkerSpec::default()` for local
+  child processes. Remote or long-lived sessions can opt in with a positive
+  probe interval, a positive `max_missed` count, and a `probe` callback on
+  `Session::Session`.
+
+```mbt check
+///|
+test "parse service name, retry budget and heartbeat spec" {
+  let service = @workers.ServiceName::parse("analysis")
+  let retry = @workers.RetryBudget(max_retries=2, backoff=[
+    @lander_core.TimeLimit::millis(10),
+  ])
+  let heartbeat = @workers.HeartbeatSpec(
+    interval=@lander_core.TimeLimit::millis(50),
+    max_missed=2,
+  )
+  assert_eq(service.to_string(), "analysis")
+  assert_eq(retry.max_retries(), 2)
+  assert_eq(heartbeat.max_missed(), 2)
+}
+```

@@ -6,6 +6,20 @@ import {
 }
 
 // Values
+pub async fn coordination_best_effort_deadline() -> Unit
+
+pub async fn coordination_concurrency_and_order() -> Unit
+
+pub async fn coordination_external_cancel_cleans_up() -> Unit
+
+pub async fn coordination_first_successful_cancels_slow() -> Unit
+
+pub async fn coordination_map_reduce_with_managed_pool() -> Unit
+
+pub async fn coordination_never_starts_expired_branches() -> Unit
+
+pub async fn coordination_quorum_unreachable_fails_early() -> Unit
+
 pub async fn counter_concurrent_producers_the_second_handler_starts_after_the_first_ends() -> Unit
 
 pub async fn counter_counter_with_default_settings_the_reply_is_one() -> Unit
@@ -35,6 +49,8 @@ pub fn directory_valid_names_and_boundaries_and_invalid_names_with_their_rule() 
 pub async fn events_opt_in_channel_two_scopes_share_one_runtimeevents_value() -> Unit
 
 pub async fn events_wait_for_ended_a_test_observes_the_end_event_instead_of_polling_status() -> Unit
+
+pub async fn heartbeat_probe_disabled_by_default_and_recovers_unhealthy_remote() -> Unit
 
 pub async fn lifetime_cancel_during_a_wait_queued_work_does_not_run_and_pending_asks_wake() -> Unit
 
@@ -102,6 +118,8 @@ pub async fn managed_slow_start() -> Unit
 
 pub async fn managed_temporary_start() -> Unit
 
+pub async fn progressive_pool_ordered_partials_and_late_drop() -> Unit
+
 pub async fn request_actor_fails_before_replying_every_caller_wakes_with_the_cause() -> Unit
 
 pub async fn request_ask_a_custom_destination_the_ask_returns_the_typed_response() -> Unit
@@ -118,6 +136,8 @@ pub async fn request_explicit_indefinite_wait_the_ask_wakes_with_closed() -> Uni
 
 pub async fn request_map_an_event_to_a_protocol_the_event_enters_the_same_mailbox() -> Unit
 
+pub async fn retry_policy_no_replay_default_and_idempotent_opt_in() -> Unit
+
 pub async fn scaling_cold_contention() -> Unit
 
 pub async fn scaling_handoff() -> Unit
@@ -133,6 +153,8 @@ pub async fn scaling_shutdown() -> Unit
 pub async fn service_ask_error_permits_later_calls_the_next_call_sees_the_change() -> Unit
 
 pub async fn service_close_a_service_with_queued_calls_the_queued_caller_wakes_with_closed() -> Unit
+
+pub async fn service_directory_isolates_saturated_service() -> Unit
 
 pub async fn service_expected_rejection_an_error_value_goes_to_the_caller_and_the_next_request_works() -> Unit
 

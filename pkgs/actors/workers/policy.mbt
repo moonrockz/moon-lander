@@ -227,6 +227,7 @@ pub struct WorkerSpec {
   priv call_timeout : @lander_core.TimeLimit
   priv idle_timeout : @lander_core.TimeLimit
   priv stop_grace : @lander_core.TimeLimit
+  priv heartbeat : HeartbeatSpec?
 }
 
 ///|
@@ -237,6 +238,7 @@ pub fn WorkerSpec::WorkerSpec(
   call_timeout? : @lander_core.TimeLimit,
   idle_timeout? : @lander_core.TimeLimit,
   stop_grace? : @lander_core.TimeLimit,
+  heartbeat? : HeartbeatSpec,
 ) -> WorkerSpec {
   let default_call = @lander_core.TimeLimit::seconds(60) catch { _ => panic() }
   let default_idle = @lander_core.TimeLimit::seconds(300) catch { _ => panic() }
@@ -247,6 +249,7 @@ pub fn WorkerSpec::WorkerSpec(
     call_timeout: call_timeout.unwrap_or(default_call),
     idle_timeout: idle_timeout.unwrap_or(default_idle),
     stop_grace: stop_grace.unwrap_or(default_stop),
+    heartbeat,
   }
 }
 
@@ -285,6 +288,13 @@ pub fn WorkerSpec::idle_timeout(self : WorkerSpec) -> @lander_core.TimeLimit {
 /// Grace period allowed for a worker to exit after stdin closes.
 pub fn WorkerSpec::stop_grace(self : WorkerSpec) -> @lander_core.TimeLimit {
   self.stop_grace
+}
+
+///|
+/// Optional liveness probe schedule (`None` by default for local child
+/// processes).
+pub fn WorkerSpec::heartbeat(self : WorkerSpec) -> HeartbeatSpec? {
+  self.heartbeat
 }
 
 ///|

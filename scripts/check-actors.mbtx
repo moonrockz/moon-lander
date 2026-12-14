@@ -38,6 +38,7 @@ let runtime_targets : Array[String] = ["wasm", "js", "native"]
 /// targets that it supports.
 let paths : Array[(String, Array[String])] = [
   ("pkgs/actors", all_targets),
+  ("pkgs/actors/workers", all_targets),
   ("pkgs/actors/runtime", runtime_targets),
   ("tests/actors-acceptance", all_targets),
 ]
@@ -162,13 +163,15 @@ test "legs give the policy root and the acceptance suite on four targets" {
     assert_true(all.contains(("pkgs/actors/runtime", target)), msg=target)
   }
   assert_false(all.contains(("pkgs/actors/runtime", "wasm-gc")))
-  assert_eq(all.length(), 11)
+  assert_eq(all.length(), 15)
   assert_eq(legs(["wasm-gc"]), [
     ("pkgs/actors", "wasm-gc"),
+    ("pkgs/actors/workers", "wasm-gc"),
     ("tests/actors-acceptance", "wasm-gc"),
   ])
   assert_eq(legs(["native"]), [
     ("pkgs/actors", "native"),
+    ("pkgs/actors/workers", "native"),
     ("pkgs/actors/runtime", "native"),
     ("tests/actors-acceptance", "native"),
   ])
@@ -226,7 +229,8 @@ async test "a leg that runs zero tests fails the check" {
   )
   for
     path in [
-      "pkgs", "pkgs/actors", "pkgs/actors/runtime", "tests", "tests/actors-acceptance",
+      "pkgs", "pkgs/actors", "pkgs/actors/runtime", "pkgs/actors/workers", "tests",
+      "tests/actors-acceptance",
     ] {
     @fs.mkdir("\{dir}/\{path}")
   }
@@ -234,6 +238,8 @@ async test "a leg that runs zero tests fails the check" {
   let runtime_pkg = "supported_targets = \"wasm+js+native\"\n"
   @fs.write_file("\{dir}/pkgs/actors/moon.pkg", "")
   @fs.write_file("\{dir}/pkgs/actors/policy_test.mbt", one_test)
+  @fs.write_file("\{dir}/pkgs/actors/workers/moon.pkg", "")
+  @fs.write_file("\{dir}/pkgs/actors/workers/queue_test.mbt", one_test)
   @fs.write_file("\{dir}/pkgs/actors/runtime/moon.pkg", runtime_pkg)
   @fs.write_file("\{dir}/pkgs/actors/runtime/runtime_test.mbt", one_test)
   // The acceptance package has code but no test, so its wasm leg runs zero tests.

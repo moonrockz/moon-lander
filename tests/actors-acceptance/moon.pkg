@@ -4,6 +4,7 @@
 
 import {
   "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/moon-lander-actors/workers",
   "moonrockz/moon-lander-core" @lander_core,
   "moonrockz/moon-lander-runtime" @runtime,
   "moonrockz/moon-lander-logging" @logging,

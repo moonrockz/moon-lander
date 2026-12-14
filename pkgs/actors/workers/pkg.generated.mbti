@@ -1,0 +1,377 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-actors/workers"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-actors",
+  "moonrockz/moon-lander-actors/runtime",
+  "moonrockz/moon-lander-core",
+}
+
+// Values
+pub let max_pool_size : Int32
+
+pub fn rendezvous_score(UInt64, Slot) -> UInt64
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ElasticPolicyError {
+  InvertedBounds(minimum~ : PoolSize, maximum~ : PoolSize)
+  InvalidSlot(Int32)
+  EmptyMembership
+  DuplicateSlot(Slot)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror QueueLimitError {
+  NonPositivePending(Int32)
+  NonPositiveWaiters(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerConfigError {
+  InvalidRestartCount(Int32)
+  InvalidPoolSize(Int32)
+  EmptyBackoffSchedule
+  InvalidCallId(Int64)
+}
+pub fn WorkerConfigError::equal(Self, Self) -> Bool
+pub fn WorkerConfigError::not_equal(Self, Self) -> Bool
+pub fn WorkerConfigError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror WorkerPoolError {
+  RestartBudgetExhausted
+  Stopping
+  TimedOut(String)
+  WorkerFailed(String)
+  Cancelled
+  Overloaded
+  Expired(ExpiryPhase)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AdmissionPolicy {
+  Reject
+  Suspend
+  WaitUntil(Deadline)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct CallId {
+  // private fields
+}
+pub fn CallId::CallId(Int64) -> Self raise WorkerConfigError
+pub fn CallId::compare(Self, Self) -> Int32
+pub fn CallId::equal(Self, Self) -> Bool
+pub fn CallId::first() -> Self
+pub fn CallId::hash(Self) -> Int32
+pub fn CallId::hash_combine(Self, Hasher) -> Unit
+pub fn CallId::next(Self) -> Self
+pub fn CallId::not_equal(Self, Self) -> Bool
+pub fn CallId::to_int64(Self) -> Int64
+pub fn CallId::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CallPriority {
+  Interactive
+  Batch
+}
+pub fn CallPriority::equal(Self, Self) -> Bool
+pub fn CallPriority::not_equal(Self, Self) -> Bool
+pub fn CallPriority::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct Deadline {
+  // private fields
+}
+pub fn Deadline::after(@moon-lander-core.TimeLimit) -> Self
+pub fn Deadline::expired(Self) -> Bool
+pub fn Deadline::remaining_ms(Self) -> Int32
+
+pub(all) enum DispatchPolicy[Q] {
+  Keyed((Q) -> UInt64, (Q, Q) -> Bool)
+  FirstAvailable
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ElasticPolicy {
+  // private fields
+}
+pub fn ElasticPolicy::ElasticPolicy(minimum~ : PoolSize, maximum~ : PoolSize, threshold~ : @moon-lander-core.TimeLimit, cooldown~ : @moon-lander-core.TimeLimit, idle~ : @moon-lander-core.TimeLimit) -> Self raise ElasticPolicyError
+pub fn ElasticPolicy::cooldown(Self) -> @moon-lander-core.TimeLimit
+pub fn ElasticPolicy::idle(Self) -> @moon-lander-core.TimeLimit
+pub fn ElasticPolicy::maximum(Self) -> PoolSize
+pub fn ElasticPolicy::minimum(Self) -> PoolSize
+pub fn ElasticPolicy::threshold(Self) -> @moon-lander-core.TimeLimit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExpiryPhase {
+  Admission
+  Queued
+  Execution
+}
+
+pub struct ManagedPool[Q, R] {
+  // private fields
+}
+pub async fn[Q, R] ManagedPool::call(Self[Q, R], CallPriority, Q, admission? : AdmissionPolicy, deadline? : Deadline) -> R raise WorkerPoolError
+pub fn[Q, R] ManagedPool::metrics(Self[Q, R]) -> PoolMetrics
+pub async fn[Q, R] ManagedPool::shutdown(Self[Q, R]) -> Unit noraise
+pub fn[Q, R] ManagedPool::start(launch~ : (async () -> Unit) -> Unit, driver~ : async (Slot) -> Result[Session[Q, R], String] noraise, sizing~ : PoolSizing, dispatch~ : DispatchPolicy[Q], limits~ : QueueLimits, spec? : WorkerSpec, now? : () -> WorkerTime, observe? : async (WorkerEvent) -> Unit noraise, coalesce? : (Q, Q) -> Bool, measure? : (PoolMetrics) -> Unit) -> Self[Q, R]
+
+pub struct Membership {
+  // private fields
+}
+pub fn Membership::Membership(ReadOnlyArray[Slot]) -> Self raise ElasticPolicyError
+pub fn Membership::select(Self, UInt64) -> Slot
+pub fn Membership::slots(Self) -> ReadOnlyArray[Slot]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PoolEvent {
+  Snapshot
+  Submitted
+  Dispatched(Slot)
+  Completed(Slot, Int64)
+  DeadlineExpired(ExpiryPhase)
+  Rejected
+  Grew(Slot)
+  Removed(Slot)
+  StartupFailed(Slot)
+  Handoff
+  Stop
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PoolMetrics {
+  slots : Int32
+  live : Int32
+  ready : Int32
+  pending : Int32
+  waiting : Int32
+  revision : Int64
+  reason : PoolEvent
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PoolSize {
+  // private fields
+}
+pub fn PoolSize::PoolSize(Int32) -> Self raise WorkerConfigError
+pub fn PoolSize::compare(Self, Self) -> Int32
+pub fn PoolSize::default() -> Self
+pub fn PoolSize::equal(Self, Self) -> Bool
+pub fn PoolSize::hash(Self) -> Int32
+pub fn PoolSize::hash_combine(Self, Hasher) -> Unit
+pub fn PoolSize::not_equal(Self, Self) -> Bool
+pub fn PoolSize::slot(Self, UInt64) -> Slot
+pub fn PoolSize::to_int(Self) -> Int32
+pub fn PoolSize::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PoolSizing {
+  Fixed(PoolSize)
+  Elastic(ElasticPolicy)
+}
+pub fn PoolSizing::maximum(Self) -> PoolSize
+pub fn PoolSizing::minimum(Self) -> PoolSize
+
+#derive(@debug.Debug)
+pub struct PriorityCallQueue {
+  // private fields
+}
+pub fn PriorityCallQueue::dequeue(Self) -> (QueuedCall?, Self)
+pub fn PriorityCallQueue::drain_all(Self) -> (ReadOnlyArray[QueuedCall], Self)
+pub fn PriorityCallQueue::empty() -> Self
+pub fn PriorityCallQueue::enqueue(Self, CallId, CallPriority) -> Self
+pub fn PriorityCallQueue::equal(Self, Self) -> Bool
+pub fn PriorityCallQueue::is_empty(Self) -> Bool
+pub fn PriorityCallQueue::length(Self) -> Int32
+pub fn PriorityCallQueue::not_equal(Self, Self) -> Bool
+pub fn PriorityCallQueue::remove(Self, CallId) -> (Bool, Self)
+pub fn PriorityCallQueue::to_repr(Self) -> @debug.Repr
+pub impl Eq for PriorityCallQueue
+
+#derive(Eq, @debug.Debug)
+pub struct QueueLimits {
+  // private fields
+}
+pub fn QueueLimits::QueueLimits(pending~ : Int32, waiters~ : Int32) -> Self raise QueueLimitError
+pub fn QueueLimits::pending(Self) -> Int32
+pub fn QueueLimits::waiters(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QueuedCall {
+  call_id : CallId
+  priority : CallPriority
+}
+pub fn QueuedCall::equal(Self, Self) -> Bool
+pub fn QueuedCall::not_equal(Self, Self) -> Bool
+pub fn QueuedCall::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct RestartBudget {
+  // private fields
+}
+pub fn RestartBudget::RestartBudget(max_restarts~ : RestartCount, window~ : @moon-lander-core.TimeLimit, backoff~ : ReadOnlyArray[@moon-lander-core.TimeLimit]) -> Self raise WorkerConfigError
+pub fn RestartBudget::backoff(Self) -> ReadOnlyArray[@moon-lander-core.TimeLimit]
+pub fn RestartBudget::backoff_for(Self, RestartCount) -> @moon-lander-core.TimeLimit
+pub fn RestartBudget::default() -> Self
+pub fn RestartBudget::equal(Self, Self) -> Bool
+pub fn RestartBudget::max_restarts(Self) -> RestartCount
+pub fn RestartBudget::not_equal(Self, Self) -> Bool
+pub fn RestartBudget::to_repr(Self) -> @debug.Repr
+pub fn RestartBudget::window(Self) -> @moon-lander-core.TimeLimit
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct RestartCount {
+  // private fields
+}
+pub fn RestartCount::RestartCount(Int32) -> Self raise WorkerConfigError
+pub fn RestartCount::compare(Self, Self) -> Int32
+pub fn RestartCount::equal(Self, Self) -> Bool
+pub fn RestartCount::hash(Self) -> Int32
+pub fn RestartCount::hash_combine(Self, Hasher) -> Unit
+pub fn RestartCount::not_equal(Self, Self) -> Bool
+pub fn RestartCount::to_int(Self) -> Int32
+pub fn RestartCount::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RestartPolicy {
+  Permanent
+  Transient
+  Temporary
+}
+pub fn RestartPolicy::equal(Self, Self) -> Bool
+pub fn RestartPolicy::not_equal(Self, Self) -> Bool
+pub fn RestartPolicy::to_repr(Self) -> @debug.Repr
+
+pub struct Router[M] {
+  // private fields
+}
+pub fn[M] Router::Router(ReadOnlyArray[@runtime.ActorRef[M]], routing? : Routing[M]) -> Self[M] raise WorkerConfigError
+pub async fn[M, R] Router::ask(Self[M], (@runtime.Reply[R]) -> M, timeout? : @runtime.WaitPolicy) -> R
+pub async fn[M] Router::send(Self[M], M) -> Unit raise @runtime.ActorError
+pub fn[M] Router::try_send(Self[M], M) -> @moon-lander-actors.Admission
+
+pub(all) enum Routing[M] {
+  RoundRobin
+  Keyed((M) -> UInt64)
+}
+
+pub struct Session[Q, R] {
+  // private fields
+}
+pub fn[Q, R] Session::Session(initialize~ : async () -> Result[Unit, String] noraise, invoke~ : async (CallId, Q) -> Result[R, String] noraise, close~ : () -> Unit, kill~ : () -> Unit, wait_exit~ : async () -> Int32 noraise) -> Self[Q, R]
+
+#derive(Eq, @debug.Debug)
+pub struct Slot {
+  // private fields
+}
+pub fn Slot::from_int(Int32) -> Self raise ElasticPolicyError
+pub fn Slot::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupervisorAction {
+  SpawnWorker
+  DispatchCall(call_id~ : CallId)
+  FailCall(call_id~ : CallId, reason~ : String)
+  FailRestartBudgetExhausted(call_id~ : CallId)
+  FailStopping(call_id~ : CallId)
+  CloseWorkerInput
+  KillWorker
+  RecordUnexpectedExit(reason~ : String)
+  ScheduleBackoffRetry(until~ : WorkerTime)
+  ScheduleIdleCheck(until~ : WorkerTime)
+}
+pub fn SupervisorAction::equal(Self, Self) -> Bool
+pub fn SupervisorAction::not_equal(Self, Self) -> Bool
+pub fn SupervisorAction::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupervisorEvent {
+  CallArrived(call_id~ : CallId, priority~ : CallPriority, now~ : WorkerTime)
+  CancelQueued(call_id~ : CallId)
+  HandshakeOk(now~ : WorkerTime)
+  SpawnOrHandshakeFailed(reason~ : String, now~ : WorkerTime)
+  CallFinished(call_id~ : CallId, now~ : WorkerTime)
+  FinalReply(call_id~ : CallId, now~ : WorkerTime)
+  WorkerExitedUnexpectedly(reason~ : String, now~ : WorkerTime)
+  WorkerCrashedOrTimedOut(reason~ : String, timed_out~ : Bool, now~ : WorkerTime)
+  BackoffElapsed(now~ : WorkerTime)
+  IdleExpired(now~ : WorkerTime)
+  StopRequested(now~ : WorkerTime)
+  ChildExitedOrKilled(now~ : WorkerTime)
+}
+pub fn SupervisorEvent::equal(Self, Self) -> Bool
+pub fn SupervisorEvent::not_equal(Self, Self) -> Bool
+pub fn SupervisorEvent::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SupervisorState {
+  Idle
+  Starting
+  Ready(idle_since~ : WorkerTime)
+  Busy(active_call~ : CallId, started_at~ : WorkerTime)
+  Backoff(until~ : WorkerTime)
+  Escalated
+  IdleRetiring
+  ShuttingDown(active_call~ : CallId?)
+  Stopped
+}
+pub fn SupervisorState::equal(Self, Self) -> Bool
+pub fn SupervisorState::not_equal(Self, Self) -> Bool
+pub fn SupervisorState::to_repr(Self) -> @debug.Repr
+
+pub(all) enum WorkerEvent {
+  Dispatched(Slot, Int64)
+  UnexpectedExit(Slot, String)
+}
+
+pub struct WorkerPool[Q, R] {
+  // private fields
+}
+pub async fn[Q, R] WorkerPool::call(Self[Q, R], CallPriority, Q) -> R raise WorkerPoolError
+pub async fn[Q, R] WorkerPool::shutdown(Self[Q, R]) -> Unit noraise
+pub fn[Q, R] WorkerPool::start(launch~ : (async () -> Unit) -> Unit, driver~ : async (Slot) -> Result[Session[Q, R], String] noraise, size? : PoolSize, routing? : Routing[Q], spec? : WorkerSpec, now? : () -> WorkerTime, observe? : async (WorkerEvent) -> Unit noraise) -> Self[Q, R]
+
+#derive(Eq, @debug.Debug)
+pub struct WorkerSpec {
+  // private fields
+}
+pub fn WorkerSpec::WorkerSpec(restart_policy? : RestartPolicy, restart_budget? : RestartBudget, call_timeout? : @moon-lander-core.TimeLimit, idle_timeout? : @moon-lander-core.TimeLimit, stop_grace? : @moon-lander-core.TimeLimit) -> Self
+pub fn WorkerSpec::call_timeout(Self) -> @moon-lander-core.TimeLimit
+pub fn WorkerSpec::default() -> Self
+pub fn WorkerSpec::equal(Self, Self) -> Bool
+pub fn WorkerSpec::idle_timeout(Self) -> @moon-lander-core.TimeLimit
+pub fn WorkerSpec::not_equal(Self, Self) -> Bool
+pub fn WorkerSpec::restart_budget(Self) -> RestartBudget
+pub fn WorkerSpec::restart_policy(Self) -> RestartPolicy
+pub fn WorkerSpec::stop_grace(Self) -> @moon-lander-core.TimeLimit
+pub fn WorkerSpec::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkerSupervisor {
+  // private fields
+}
+pub fn WorkerSupervisor::WorkerSupervisor(spec? : WorkerSpec) -> Self
+pub fn WorkerSupervisor::equal(Self, Self) -> Bool
+pub fn WorkerSupervisor::not_equal(Self, Self) -> Bool
+pub fn WorkerSupervisor::queue(Self) -> PriorityCallQueue
+pub fn WorkerSupervisor::restart_timestamps(Self) -> ReadOnlyArray[WorkerTime]
+pub fn WorkerSupervisor::spec(Self) -> WorkerSpec
+pub fn WorkerSupervisor::state(Self) -> SupervisorState
+pub fn WorkerSupervisor::step(Self, SupervisorEvent) -> (Self, ReadOnlyArray[SupervisorAction])
+pub fn WorkerSupervisor::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct WorkerTime {
+  // private fields
+}
+pub fn WorkerTime::WorkerTime(Int64) -> Self
+pub fn WorkerTime::to_int64(Self) -> Int64
+
+// Type aliases
+
+// Traits

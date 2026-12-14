@@ -1,0 +1,16 @@
+import {
+  "moonrockz/moon-lander-core" @lander_core,
+  "moonrockz/moon-lander-runtime" @runtime,
+  "moonrockz/moon-lander-actors/runtime" @actors,
+  "moonrockz/moon-lander-actors" @policy,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/list",
+  "moonbitlang/core/int64",
+}
+
+#cfg(any(target="native", target="js", target="wasm"))
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+supported_targets = "wasm+wasm-gc+js+native"

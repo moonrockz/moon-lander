@@ -10,6 +10,8 @@ import {
 }
 
 // Values
+pub async fn[M, R] ask_selected((M) -> ActorRef[M], (Reply[R]) -> M, timeout? : WaitPolicy) -> R
+
 pub fn[M, R] done(R) -> Receive[M, R]
 
 pub fn[M] poll(on_empty~ : () -> Receive[M, M]) -> Receive[M, M]

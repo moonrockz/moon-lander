@@ -360,3 +360,108 @@ test "an actor replies after a wait of 50 ms on the virtual clock" {
   assert_eq(reply, 7)
   assert_eq(end, 50L)
 }
+
+///|
+test "routing selects one actor and observes its exact lifetime" {
+  @driver.run_virtual(worker_routes)
+}
+
+///|
+test "slot supervisors isolate a failed call and seal shutdown" {
+  @driver.run_virtual(worker_sessions)
+}
+
+///|
+test "a deadline kills just the blocked keyed session" {
+  @driver.run_virtual(worker_deadline)
+}
+
+///|
+test "managed pool keeps a cancelled session busy and prioritizes the shared queue" {
+  @driver.run_virtual(managed_first_available)
+}
+
+///|
+test "managed pool bounds producers and shuts down at capacity" {
+  @driver.run_virtual(managed_admission)
+}
+
+///|
+test "managed pool charges each waiting read and isolates keys and priorities" {
+  @driver.run_virtual(managed_coalescing)
+}
+
+///|
+test "managed pool distinguishes execution expiry and worker failure without replay" {
+  @driver.run_virtual(managed_restart)
+}
+
+///|
+test "managed pool prunes orphaned reads and excludes active calls from coalescing" {
+  @driver.run_virtual(managed_cancelled_reads)
+}
+
+///|
+test "managed pool excludes a request expiring at dispatch" {
+  @driver.run_virtual(managed_at_dispatch)
+}
+
+///|
+test "scaling pool fences an active key and preserves priority through handoff" {
+  @driver.run_virtual(scaling_handoff)
+}
+
+///|
+test "scaling pool avoids growth for a single hot key" {
+  @driver.run_virtual(scaling_hot_key)
+}
+
+///|
+test "scaling pool retains the original membership after failed startup" {
+  @driver.run_virtual(scaling_rollback)
+}
+
+///|
+test "scaling pool retires idle capacity before reusing the slot" {
+  @driver.run_virtual(scaling_retirement)
+}
+
+///|
+test "scaling pool cancels startup and settles waiting work at shutdown" {
+  @driver.run_virtual(scaling_shutdown)
+}
+
+///|
+test "managed pool transfers admission capacity and keeps equal requests separate by default" {
+  @driver.run_virtual(managed_resume)
+}
+
+///|
+test "managed pool rejects expired work after a slow handshake" {
+  @driver.run_virtual(managed_slow_start)
+}
+
+///|
+test "managed pool keeps a shared invocation alive until the last recipient leaves" {
+  @driver.run_virtual(managed_shared_deadline)
+}
+
+///|
+test "a blocked first handshake allows independent keyed growth" {
+  @driver.run_virtual(scaling_cold_contention)
+}
+
+///|
+test "managed pool retires when the final live reader expires" {
+  @driver.run_virtual(managed_last_expiry)
+}
+
+///|
+test "managed pool does not retry a temporary worker startup" {
+  @driver.run_virtual(managed_temporary_start)
+}
+
+///|
+test "managed pool applies restart budget to unexpected idle exits" {
+  @driver.run_virtual(managed_idle_exit_budget)
+}

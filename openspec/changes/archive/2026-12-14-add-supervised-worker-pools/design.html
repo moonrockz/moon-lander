@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervised worker pools: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Supervised worker pools: design</h1>
+<p class="meta">add-supervised-worker-pools | 2026-12-14 | fixed pools implemented, elasticity and bounded dispatch proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#dispatch">Readiness and admission</a></li>
+<li><a href="#coordination">Future coordination</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>A workspace read can wait for a long build in one child process. The host must stay responsive. The actor runtime schedules cooperative tasks. Processes let independent builds use separate cores.</p>
+<h2 id="goals">Goals and non-goals</h2>
+<p>Share selection, scheduling and recovery. Keep the wire format, process handles and cache with the application. Do not add a second event loop or change mailboxes.</p>
+<h2 id="decisions">Decisions</h2>
+<h3>ROUTE-1. Select once (Call)</h3>
+<p>In a fixed pool, use hash modulo size to select a slot so later reads find the warm cache. A change of size can remap keys. Independent jobs can use round robin for uniform costs or FirstAvailable for variable costs. Each round-robin attempt takes its turn before suspension. Use an ordered group of actor references for direct sends. A directory has no stable member order. Only the pool owns sessions.</p>
+<h3>RUN-1. Separate selection from supervision (Call)</h3>
+<p>Each slot has a Moon-Lander actor. It owns the pure supervisor state. A task group runs initialization, calls, exit observation and the current deadline. These tasks send events back to the actor. A session failure affects one slot. An error in the actor itself propagates to the owning scope. The session factory supplies typed operations. A read goes ahead of waiting builds but cannot interrupt an active call. Two persistent FIFO queues share unchanged data between states. No lock or busy wait is needed.</p>
+<p>Use the ownership distinction from <a href="https://pekko.apache.org/docs/pekko/current/typed/routers.html">Pekko routers</a>. Use the independent recovery policy of an <a href="https://www.erlang.org/doc/apps/stdlib/supervisor.html">OTP one-for-one supervisor</a>. Like a <a href="https://hexdocs.pm/gleam_otp/gleam/otp/factory_supervisor.html">Gleam factory supervisor</a>, the pool acquires children on demand. Group membership alone gives no policy for ordering, affinity or overload.</p>
+<h3>POOL-1. Give one actor control of elastic membership (Owner)</h3>
+<p>Consider a long build for <code>luna</code> and a read for <code>atlas</code>. Both start on slot 0. A second slot can run the read while the build continues. A second read for <code>luna</code> alone cannot use that parallelism.</p>
+<pre aria-label="Elastic pool ownership and message flow">Caller → current routing snapshot → slot actor → session
+                     ↑                   │
+              pool supervisor ← demand and lifecycle events</pre>
+<p>Keep the fixed constructor and actor groups unchanged. ManagedPool accepts one dispatch policy. Keyed takes a stable unsigned 64-bit hash and equality on the original request keys. FirstAvailable requires no key. One pool actor owns membership, resize timers and handoffs. Each logical slot has one lazy actor for the lifetime of the pool. That actor owns its active call, session generation, idle timer and restart budget. A dormant actor can retain restart history without keeping a session open.</p>
+<p>Run a pure scaling policy over explicit clock readings, demand and lifecycle events. Keep one resize in progress. Tag reports with slot identity, incarnation and revision. Reject stale reports and coalesce repeated pressure signals. Child process failure uses the slot budget. A supervisor actor failure closes admission, resolves pending calls and tears down the owning scope.</p>
+<h3>SIZE-1. Grow only for work that can move (Call)</h3>
+<p>Parse a checked elastic policy with minimum and maximum pool sizes (1 ≤ minimum ≤ maximum ≤ 64), a positive queue wait threshold, a cooldown and an idle interval. Minimum counts logical slots. A session starts on demand. The host chooses the ceiling. The framework does no host probing.</p>
+<ol>
+<li>For keyed work, on contention arm one check for the oldest waiting call. At the deadline check that two distinct keys still contend and that adding a slot would separate waiting work from another key. While the first session initializes, compare waiting requests for that owner with the first live queued key. Ignore a single hot key, backoff alone and cancelled requests.</li>
+<li>For independent work, test for a pending job at the threshold with no credit or unused slot that could serve it. A slot in backoff alone does not justify growth.</li>
+<li>Try available slot IDs in ascending order. For keyed work pick the first addition that separates work. For independent work pick the first eligible ID. Reserve capacity before startup. Count starting and retiring slots against the maximum. Publish the addition only after initialization succeeds. On failure retain the old snapshot, clean up the candidate and apply its backoff and restart budget. Reuse of a slot ID must not clear that budget.</li>
+<li>After the cooldown, check demand again. When a slot has no queued, reserved or active work for the idle interval, retire one eligible slot above the minimum. Prefer the longest idle slot and then the lowest ID. Seal it before removing it from the snapshot. Wait for exit before reusing its capacity. A session can still retire at the minimum without removing its logical slot.</li>
+</ol>
+<h3>HASH-1. Use rendezvous hashing for elastic pools (Owner)</h3>
+<p>Score each eligible stable slot ID independently. The highest unsigned score wins. Break ties with the lowest ID. Membership order, array position, pool size and process generation do not enter the score. Adding a member can move a key only to that member. Removing a member moves only its keys. Selection takes one score per member. A modulo operation stays cheaper for a fixed pool.</p>
+<p>Portable score (Call). Use unsigned 64-bit arithmetic with wraparound and logical shifts. Use the original key for equality even if two hashes collide.</p>
+<pre><code>x = keyHash XOR ((slotId + 1) * 0x9e3779b97f4a7c15)
+x = (x XOR (x &gt;&gt; 30)) * 0xbf58476d1ce4e5b9
+x = (x XOR (x &gt;&gt; 27)) * 0x94d049bb133111eb
+score = x XOR (x &gt;&gt; 31)</code></pre>
+<p>Example with UTF-8 FNV-1a keys. With slots 0 and 1, <code>luna</code> scores <code>311ec1a0209eba1f</code> and <code>2f480aca9b514020</code>. It stays on 0. <code>atlas</code> scores <code>dc8f499e6c01e756</code> and <code>f9538e9f24e986e1</code>. It moves to 1.</p>
+<h3>MOVE-1. Transfer waiting calls exactly once (Call)</h3>
+<p>Hold pending calls in admission order in a bounded pool queue. Check the interactive tier first. A keyed request with no backlog can reserve its ready owner directly. In one non-suspending turn on the cooperative scheduler, publish a new set of slot IDs, increment the revision and update the owner of every waiting call in place. Each entry retains its permit, deadline, priority and cancellation handle. The queue scan costs time proportional to its bounded depth. It avoids copying or forwarding messages between mailboxes.</p>
+<p>Lookup and reservation cannot suspend between reading membership and reserving a slot. The reservation fences the key across subsequent revisions. A different slot must wait until the old reservation settles, even if the original caller cancels. The slot checks the offer number and generation before accepting. Only definite refusal releases an unstarted reservation for selection again. A failed candidate leaves the old snapshot unchanged. Placement confers no stream ownership or single-writer guarantee across pools.</p>
+<h3>PERF-1. Keep the existing scheduler (Call)</h3>
+<p>A ring buffer with a fixed size needs an overflow policy. A busy wait would occupy the cooperative scheduler. Two immutable queues remove the copying cost and retain cancellation by ID. Enqueue and dequeue have amortized constant cost on the live state path. Cancellation still scans the queue. One slot needs at most one idle or backoff timer.</p>
+<p>Run <code>mise run bench:actors -- native</code> to compare the previous array copy pattern with the FIFO queues. A local run at depth 1,024 took 2,023 and 39 ns per enqueue and dequeue pair respectively. These numbers exclude actor scheduling, IPC, application work and cache effects.</p>
+<p><a href="https://docs.libuv.org/en/v1.x/design.html">libuv</a> can offload native work to threads. <a href="https://manpages.debian.org/testing/libev-dev/ev.3.en.html">libev</a> can watch I/O and timers. Neither makes a cooperative MoonBit handler run on another core. Keep the portable scheduler and use separate processes for CPU work.</p>
+<p>In a native manual trial, 96 concurrent jobs each paused once and every eighth job waited 3 ms. This deliberately sends all slow jobs to the same fixed modulo slot. The fastest of five bursts took 48.2 ms on one fixed keyed slot, 40.1 ms on four fixed keyed slots and 15.6 ms on one to four elastic keyed slots. FirstAvailable took 12.3 ms on four fixed slots and 14.0 ms on one to four elastic slots. Respective p95 queue waits were 47, 33, 12, 10 and 11 ms. Each trial checked all 96 replies and the checksum. The in-memory trial excludes processes and caches.</p>
+<h3>STOP-1. End one lifetime (Call)</h3>
+<p>If the read times out, kill that session and report the failure. Do not replay the read. Ignore stale events by generation. If the session exits before a buffered final reply arrives, return the reply and apply the failure policy before dispatching again. Limit restarts per slot. Seal admission before stopping slots and wait for cleanup. Shutdown takes precedence over resizing. Cancel timers, reject held calls, stop every candidate and retiring slot, and ignore late readiness messages.</p>
+<h2 id="dispatch">Readiness and admission</h2>
+<h3>READY-1. Match independent work to available sessions (Owner)</h3>
+<p>Borrow readiness-based dispatch from the <a href="https://rfc.zeromq.org/spec/7/">Majordomo protocol</a>. A job that can run anywhere should wait for the next available worker. A workspace read still requires its owner. A busy owner retains its keys, even when another worker is ready. Use the existing typed session interface, exit observation and call timers. No transport change is necessary.</p>
+<table>
+<thead><tr><th>Policy</th><th>When to select</th><th>Where calls wait</th></tr></thead>
+<tbody>
+<tr><td>RoundRobin</td><td>At submission, in fixed order</td><td>Selected slot</td></tr>
+<tr><td>Keyed</td><td>At submission, by modulo or rendezvous</td><td>Owner slot or its handoff</td></tr>
+<tr><td>FirstAvailable</td><td>When a session offers capacity</td><td>One shared priority queue per pool</td></tr>
+</tbody></table>
+<p>For example, A starts a long job, B starts a short job and C is free. C receives the next independent job. If all are busy, the next job stays unassigned. When B finishes, it takes the oldest interactive job before the oldest batch job. No active job is interrupted. If the pool is cold, pending demand starts eligible sessions lazily, one per unmatched job up to the current size. Count starts already in progress.</p>
+<p>Each slot emits one ready credit after successful initialization and after each completed call on a reusable session. Match the oldest valid credit first. Identify a credit by slot ID, incarnation, session generation and increasing offer number. Consume it before sending a reservation. The slot must confirm the same offer before invocation. Ignore duplicate, late and revoked offers. A confirmed refusal before invocation restores the job in its original order. An uncertain outcome fails the job without replay.</p>
+<p>Busy, starting, draining, failed and stopped sessions have zero credits. An active caller that cancels cannot release the session early. Remove credits before retirement. A slot with a reservation cannot retire. Session failure and escalation keep their existing budgets. Fail waiting jobs if all slots have exhausted their budgets and no eligible capacity remains.</p>
+<h3>ADMIT-1. Bound the work before sending it (Owner)</h3>
+<p>Make a positive pending limit mandatory for the new elastic and FirstAvailable policies. Existing fixed pools can opt in. Reserve a permit before appending a submission to any mailbox. Count pending callers once across mailbox, shared queue, slot queues, reservations and handoffs. Release the permit exactly once at dispatch or pre-dispatch termination. Active calls are bounded separately by slot count. Control messages such as exit and shutdown never consume work permits.</p>
+<ul>
+<li><code>Reject</code> returns a typed overload result immediately when full.</li>
+<li><code>Suspend</code> leaves the request with its producer until admission. Keep only a bounded FIFO of waiter notifications. Reject overflow of this separate positive limit.</li>
+<li><code>WaitUntil</code> uses the same wait path with the earlier of its admission deadline and the request deadline. Cancellation and shutdown wake waiters and release reservations.</li>
+</ul>
+<p>Optional <code>Coalesce</code> is a separate choice for equivalent reads that are still queued. The consumer supplies an equality key covering all inputs, authorization scope and freshness. Only equal priority calls may join. Every caller retains its own permit, cancellation and deadline. Detach one caller without cancelling the others. Remove the queued operation when none remain. Never join an active operation. Keep coalescing off by default.</p>
+<h3>TIME-1. Keep one request deadline (Owner)</h3>
+<p>Convert a caller budget once to an absolute deadline on the pool's monotonic clock. Include admission, startup, backoff, queueing, transfer and execution. Use one clock domain for all comparisons. Recheck at dispatch. A call at or past its deadline cannot start. Report the phase of expiry. Waiting expiry neither kills a healthy worker nor spends its restart budget. Drop expired work before deciding to grow.</p>
+<p>For an active call, keep the existing execution timeout as an upper bound. Expire each waiting recipient independently. If the last live deadline expires during execution, apply active timeout cleanup and ignore late replies. A caller cancellation alone does not retract active work. At shutdown seal admission, wake blocked producers and settle pending callers exactly once. Include capacity, credits, rejected calls, expiries by phase and queue wait in the observer. Never log request bodies.</p>
+<h2 id="coordination">Future coordination</h2>
+<p>Plan scatter-gather as a separate actor coordination capability after pool dispatch is measured. A scoped coordinator would issue a bounded set of correlated child calls and collect results by input identity under a shared deadline. Completion policies would include All, FirstSuccessful, Quorum and BestEffort. Stop waiting when success becomes impossible or the deadline passes. Cancel unused waits and ignore late replies. A failure to receive a result does not prove that work stopped.</p>
+<p>Measure the benefit of LeastLoaded before adding load estimates. Investigate partial replies and MapReduce only for workloads with clear aggregation and partition rules. Defer service registration, network heartbeats and ZeroMQ transport to a remote-worker design. Any future replay would require explicit idempotency and deduplication rules.</p>
+<h2 id="risks">Risks and trade-offs</h2>
+<p>A moved key can lose a warm cache. Rendezvous hashing cannot guarantee an even load. A hot key can still block its own slot. Strict priority can delay batch work. Compare queue costs separately from process and cache time. Report the membership revision, size, queue depth, wait, resize reason, startup failures and handoff count without recording raw keys. Measure interactive tail latency before raising limits.</p>
+<h2 id="migration">Migration plan</h2>
+<p>Keep the fixed pool tests. Drive elastic scenarios with a virtual clock and in-memory workers, then test the Mission Control process adapter. Consumers can return to fixed sizing at startup. Existing direct sends keep their semantics. A consumer can revert its adapter and dependency together.</p>
+<h2 id="open-questions">Open questions</h2>
+<p>Would sustained interactive demand justify a different fairness policy? Keep strict priority for this change and measure batch wait separately.</p>
+</main></body></html>

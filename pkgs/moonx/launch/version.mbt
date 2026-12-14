@@ -4,7 +4,7 @@
 priv struct PackageVersion(String)
 
 ///|
-let package_version : PackageVersion = PackageVersion("0.21.0")
+let package_version : PackageVersion = PackageVersion("0.22.0")
 
 ///|
 fn PackageVersion::text(self : PackageVersion) -> String {

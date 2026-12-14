@@ -1,6 +1,6 @@
 name = "moonrockz/sigstore"
 
-version = "0.21.0"
+version = "0.22.0"
 
 import {
   "moonbitstack/mooncrypt@0.5.3",

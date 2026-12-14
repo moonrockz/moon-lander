@@ -1,10 +1,10 @@
 name = "moonrockz/moon-lander-mediator"
 
-version = "0.21.0"
+version = "0.22.0"
 
 import {
-  "moonrockz/moon-lander-core@0.21.0",
-  "moonrockz/moon-lander-runtime@0.21.0",
+  "moonrockz/moon-lander-core@0.22.0",
+  "moonrockz/moon-lander-runtime@0.22.0",
 }
 
 description = "Typed requests, events and middleware for the Moon-Lander framework"

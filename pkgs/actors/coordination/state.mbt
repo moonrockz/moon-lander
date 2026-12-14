@@ -239,17 +239,17 @@ pub fn[R, E] GatherState::step(
 
 ///|
 fn[R, E] apply_branch_outcome(
-  self : GatherState[R, E],
+  state : GatherState[R, E],
   slots : Array[SlotStatus[R, E]],
   id : BranchId,
   outcome : BranchOutcome[R, E],
   caused_by_expiry~ : Bool,
 ) -> (GatherState[R, E], ReadOnlyArray[GatherAction]) {
-  guard self.index_of(id) is Some(index) else {
-    return (self, ReadOnlyArray::from_array([]))
+  guard state.index_of(id) is Some(index) else {
+    return (state, ReadOnlyArray::from_array([]))
   }
   guard slots[index] is Active else {
-    return (self, ReadOnlyArray::from_array([]))
+    return (state, ReadOnlyArray::from_array([]))
   }
   slots[index] = Done(outcome)
   let mut succeeded = 0
@@ -271,87 +271,87 @@ fn[R, E] apply_branch_outcome(
   } else {
     Failed
   }
-  match self.policy {
+  match state.policy {
     All =>
       if succeeded == slots.length() {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           Satisfied,
           Cancelled,
         )
       } else if !(outcome is Succeeded(_)) {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           failure_status,
           Cancelled,
         )
       } else {
-        launch_available(self.order, slots, self.policy, self.limit)
+        launch_available(state.order, slots, state.policy, state.limit)
       }
     FirstSuccessful =>
       if succeeded >= 1 {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           Satisfied,
           Cancelled,
         )
       } else if remaining == 0 {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           failure_status,
           Cancelled,
         )
       } else {
-        launch_available(self.order, slots, self.policy, self.limit)
+        launch_available(state.order, slots, state.policy, state.limit)
       }
     Quorum(k) => {
       let needed = k.to_int()
       if succeeded >= needed {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           Satisfied,
           Cancelled,
         )
       } else if succeeded + remaining < needed {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           failure_status,
           Cancelled,
         )
       } else {
-        launch_available(self.order, slots, self.policy, self.limit)
+        launch_available(state.order, slots, state.policy, state.limit)
       }
     }
     BestEffort =>
       if remaining == 0 {
         settle_state(
-          self.order,
+          state.order,
           slots,
-          self.policy,
-          self.limit,
+          state.policy,
+          state.limit,
           Satisfied,
           Cancelled,
         )
       } else {
-        launch_available(self.order, slots, self.policy, self.limit)
+        launch_available(state.order, slots, state.policy, state.limit)
       }
   }
 }

@@ -39,6 +39,7 @@ supported_targets = "wasm+wasm-gc+js+native"
 options(
   targets: {
     "decider_test.mbt": [ "wasm", "js", "native" ],
+    "entity_manager_test.mbt": [ "wasm", "js", "native" ],
     "projection_test.mbt": [ "wasm", "js", "native" ],
     "README.mbt.md": [ "wasm", "js", "native" ],
   },

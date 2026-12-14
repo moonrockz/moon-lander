@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-event-sourced-entity-manager</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-event-sourced-entity-manager</h1>
+<p class="meta">OpenSpec change | 2026-12-14 | Approved</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>Mission Control uses a serialized registry for each session runtime. A registry lookup can wait for both a tail read and the startup of a DeciderActor. The <a href="proposal.md">proposal</a> separates the short ownership decision from these waits. The existing actor already performs replay, snapshot recovery and optimistic append.</p>
+<h2 id="goals">Goals and non-goals</h2>
+<p>Keep one writer per stream in a manager. Preserve the actor's scope, cancellation and reply rules. Let hosts run periodic work with an explicit progress type. Ownership ends at the manager boundary. Applications keep their own ordered publishers, policy checks and storage clients.</p>
+<h2 id="decisions">Decisions</h2>
+<h3 id="key-1">KEY-1. Resolve the key before activation (Call)</h3>
+<p>Use a typed key resolver and a fixed protocol per manager. A session key resolves to stream A. Two aliases for A share one entry. Its address identifies an actor lifetime only. An application supplies the store, decider, codec, metadata, retry and snapshot settings. Model limits with checked positive values and idle policy with explicit disabled and timed cases. Default to keeping entities active until scope exit. See the <a href="specs/eventing-entities/spec.md">entity contract</a>.</p>
+<p>Expose typed execute and state operations. Keep actor handles private so a caller cannot outlive a retirement decision. A direct map of handles would let one caller send to a closing actor while another starts a replacement.</p>
+<h3 id="act-1">ACT-1. Reserve ownership without waiting on I/O (Call)</h3>
+<p>The private registry applies a pure transition to an entry and returns actions. An owned task performs each read or cleanup outside the registry. The registry processes completion only for the matching generation. An obsolete startup must still release its resources. No registry operation waits for a mailbox, reply or journal.</p>
+<table><thead><tr><th>Entry for A</th><th>Incoming command</th><th>Transition</th></tr></thead>
+<tbody>
+<tr><td>Absent</td><td>Reserve one generation and queue the first caller.</td><td>Start one recovery task.</td></tr>
+<tr><td>Activating</td><td>Join the bounded queue.</td><td>On success, admit in order. On recoverable failure, release all callers and clean up.</td></tr>
+<tr><td>Active</td><td>Dispatch to the existing writer.</td><td>Start an idle timer only when no operation remains.</td></tr>
+<tr><td>Retiring</td><td>Wait within the same queue and deadline limits.</td><td>Join the old lifetime before reactivation.</td></tr>
+</tbody></table>
+<p>Suppose A waits on slow storage. A second call for A shares that startup and a request for B runs independently. Bound pending calls per stream and active starts across the manager. When full, report capacity without creating new work. Use acknowledgements to test B before releasing A.</p>
+<h3 id="life-1">LIFE-1. Preserve one admission and deadline (Call)</h3>
+<p>Carry the original deadline from lookup through reply. Remove a cancelled waiter before admission. After admission keep an internal completion observer even if the caller leaves. A timed-out client cannot cause a duplicate append or early retirement. Use a per-stream admission queue with one dispatcher and independent bounded work across streams. Forward the original metadata and keep store-conflict retries inside the DeciderActor.</p>
+<p>A state query reads the warm entity. It does not poll other writers. Another manager can write A and trigger conflict recovery on the next append. Applications that require exclusive ownership across hosts must arrange it independently.</p>
+<p>Cancel an idle timer on new work and check both generation and activity before retirement. Observe terminal actors and discard stale handles. On graceful stop, close ingress first, release requests still waiting for startup, drain admitted operations and join all lifetimes. Owner cancellation uses ordinary scope cleanup. Recoverable startup errors travel as values. Unhandled actor failure retains existing scope failure semantics.</p>
+<h3 id="job-1">JOB-1. Keep progress with the source (Call)</h3>
+<p>The existing hosted projection service handles ordered catch-up. Reuse its lifecycle under <code>with_eventing</code>. Add a typed bounded job interface in the hosting bridge for sources with different progress models. Keep the actors and hosting subpackages independent. A job receives an explicit clock, work budget and last durable cursor. Its sink commits output and progress together or supplies idempotent writes with progress last. Treat pending, caught up, failed and rebuild required as distinct results.</p>
+<p>For the proposed Git journal a consumer supplies verified per-stream prefixes. An ordered store uses its own global position. Keep cursor types distinct. A wake during a pass schedules one later pass. Apply the host failure policy and stop issuing wakes during shutdown. Join the current pass or cancel it under the existing stop policy. See <a href="specs/eventing-maintenance/spec.md">maintenance requirements</a>.</p>
+<p>For an archive job the application selects eligible records, supplies verification and rechecks holds at the removal boundary. The host schedules the work. A failed comparison or cancellation before verification leaves the source intact. The bridge imports no Git, SQLite, factory or RDF code.</p>
+<h2 id="risks">Risks and trade-offs</h2>
+<table><thead><tr><th>Risk</th><th>Mitigation</th></tr></thead><tbody>
+<tr><td>Activation creates too many readers.</td><td>Limit concurrent starts and reject excess queued work explicitly.</td></tr>
+<tr><td>Timeout races with cleanup.</td><td>Track admitted work independently from client waiters and fence stale callbacks by generation.</td></tr>
+<tr><td>Consumer loses publication order.</td><td>Keep per-session sequence tracking outside the manager. Test reverse completion and restart before a consumer switches.</td></tr>
+<tr><td>Dependency versions differ across repositories.</td><td>Compile a consumer against one compatible released set. Keep transport adapters outside the framework.</td></tr>
+</tbody></table>
+<h2 id="migration">Migration plan</h2>
+<p>Land the manager with an in-memory store and a two-stream example. Add optional retirement, then the hosted jobs. Test native, JS, Wasm and Wasm GC with deterministic drivers. Consumers can retain the existing direct actor API. To switch back, stop and join the manager before starting another writer for the same stream. No stream conversion is necessary.</p>
+<p>See the <a href="tasks.md">implementation tasks</a>.</p>
+</main>
+</body>
+</html>

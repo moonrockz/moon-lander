@@ -11,6 +11,12 @@ import {
 }
 
 // Values
+pub fn[P, Id, Summary] archive_maintenance_job(ArchivePolicy[P, Id, Summary]) -> (MaintenanceJob[P], () -> ArchiveStats)
+
+pub fn[S, P, Id, Summary] archive_service(@moon-lander-hosting.HostBuilder[S], EventingScope, &@moon-lander-hosting.IntoServiceName, async (@moon-lander-hosting.Context[S]) -> ArchivePolicy[P, Id, Summary], options? : MaintenanceJobOptions, clock? : @eventing.Clock, on_pass? : (MaintenanceJobStatus[P], ArchiveStats) -> Unit, started? : (RunningArchiveJob[P]) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
+pub fn[S, P] maintenance_service(@moon-lander-hosting.HostBuilder[S], EventingScope, &@moon-lander-hosting.IntoServiceName, async (@moon-lander-hosting.Context[S]) -> MaintenanceJob[P], options? : MaintenanceJobOptions, clock? : @eventing.Clock, on_pass? : (MaintenanceJobStatus[P]) -> Unit, started? : (RunningMaintenanceJob[P]) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
+
 pub fn[S, E] projection_service(@moon-lander-hosting.HostBuilder[S], EventingScope, &@moon-lander-hosting.IntoServiceName, async (@moon-lander-hosting.Context[S]) -> @eventing.CatchUpRunner[E], options? : ProjectionServiceOptions, logger? : &@moon-lander-logging.Logger, observer? : @moon-lander-eventing.EventingObserver, started? : (RunningProjection) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
 
 pub fn[S, E, C, ES : @eventing.EventStore, CS : @eventing.CheckpointStore] reactor_service(@moon-lander-hosting.HostBuilder[S], EventingScope, &@moon-lander-hosting.IntoServiceName, projection_name~ : @eventing.ProjectionName, store~ : ES, checkpoints~ : CS, codec~ : @eventing.EventCodec[E], reactor~ : @eventing.Reactor[E, C], dispatch~ : async (@moon-lander-hosting.Context[S], C, @eventing.EventMetadata) -> Unit raise @eventing.EventStoreError, batch_size? : @eventing.BatchSize, upcaster? : @eventing.Upcaster, stream_type? : @eventing.StreamType, options? : ProjectionServiceOptions, logger? : &@moon-lander-logging.Logger, observer? : @moon-lander-eventing.EventingObserver, started? : (RunningProjection) -> Unit) -> @moon-lander-hosting.HostBuilder[S] raise @moon-lander-hosting.HostError
@@ -20,6 +26,28 @@ pub fn runtime_clock() -> @eventing.Clock
 pub async fn[X] with_eventing(async (EventingScope) -> X) -> X
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror MaintenanceConfigError {
+  NonPositiveWorkBudget(value~ : Int32)
+}
+pub fn MaintenanceConfigError::equal(Self, Self) -> Bool
+pub fn MaintenanceConfigError::message(Self) -> String
+pub fn MaintenanceConfigError::not_equal(Self, Self) -> Bool
+pub fn MaintenanceConfigError::output(Self, &Logger) -> Unit
+pub fn MaintenanceConfigError::to_repr(Self) -> @debug.Repr
+pub fn MaintenanceConfigError::to_string(Self) -> String
+pub impl Show for MaintenanceConfigError
+
+pub(all) suberror MaintenanceServiceError {
+  BuildFailed(service~ : @moon-lander-hosting.ServiceName, cause~ : Error)
+  WorkerFailed(service~ : @moon-lander-hosting.ServiceName, reason~ : String)
+  RebuildRequired(service~ : @moon-lander-hosting.ServiceName, reason~ : String)
+}
+pub fn MaintenanceServiceError::message(Self) -> String
+pub fn MaintenanceServiceError::output(Self, &Logger) -> Unit
+pub fn MaintenanceServiceError::to_string(Self) -> String
+pub impl Show for MaintenanceServiceError
+
 pub(all) suberror ProjectionServiceError {
   BuildFailed(service~ : @moon-lander-hosting.ServiceName, cause~ : Error)
   StartupFailed(service~ : @moon-lander-hosting.ServiceName, projection~ : @eventing.ProjectionName, error~ : @eventing.EventStoreError)
@@ -31,6 +59,38 @@ pub fn ProjectionServiceError::to_string(Self) -> String
 pub impl Show for ProjectionServiceError
 
 // Types and methods
+pub struct ArchivePolicy[P, Id, Summary] {
+  // private fields
+}
+pub fn[P, Id, Summary] ArchivePolicy::new(initial_cursor? : P, select_eligible~ : async (MaintenancePassContext[P]) -> ArchiveSelection[P, Id], verify~ : async (Id, @eventing.Timestamp) -> ArchiveVerification[Summary], check_hold~ : async (Id, Summary, @eventing.Timestamp) -> EvictionDecision, evict~ : async (Id, Summary) -> EvictionOutcome, commit_cursor? : async (P) -> Result[Unit, String]) -> Self[P, Id, Summary]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ArchiveSelection[P, Id] {
+  Candidates(items~ : ReadOnlyArray[Id], next_cursor~ : P?, has_more~ : Bool)
+  Failed(reason~ : String)
+  RebuildRequired(reason~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ArchiveStats {
+  // private fields
+}
+pub fn ArchiveStats::equal(Self, Self) -> Bool
+pub fn ArchiveStats::evicted(Self) -> @moon-lander-eventing.EventCount
+pub fn ArchiveStats::eviction_failures(Self) -> @moon-lander-eventing.EventCount
+pub fn ArchiveStats::not_equal(Self, Self) -> Bool
+pub fn ArchiveStats::skipped_held(Self) -> @moon-lander-eventing.EventCount
+pub fn ArchiveStats::to_repr(Self) -> @debug.Repr
+pub fn ArchiveStats::verification_failures(Self) -> @moon-lander-eventing.EventCount
+pub fn ArchiveStats::zero() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ArchiveVerification[Summary] {
+  Verified(summary~ : Summary)
+  Mismatch(reason~ : String)
+  Failed(reason~ : String)
+}
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum CatchUpMode {
   SingleBatch
@@ -56,7 +116,116 @@ pub fn CodecFailurePolicy::to_repr(Self) -> @debug.Repr
 pub struct EventingScope {
   // private fields
 }
+pub fn[P, Id, Summary] EventingScope::start_archive_job(Self, @moon-lander-hosting.ServiceName, ArchivePolicy[P, Id, Summary], options? : MaintenanceJobOptions, clock? : @eventing.Clock, on_pass? : (MaintenanceJobStatus[P], ArchiveStats) -> Unit, on_stop_host? : () -> Unit) -> RunningArchiveJob[P]
+pub fn[P] EventingScope::start_maintenance_job(Self, @moon-lander-hosting.ServiceName, MaintenanceJob[P], options? : MaintenanceJobOptions, clock? : @eventing.Clock, on_pass? : (MaintenanceJobStatus[P]) -> Unit, on_stop_host? : () -> Unit) -> RunningMaintenanceJob[P]
 pub async fn[E] EventingScope::start_projection(Self, @moon-lander-hosting.ServiceName, @eventing.CatchUpRunner[E], options? : ProjectionServiceOptions, logger? : &@moon-lander-logging.Logger, observer? : @moon-lander-eventing.EventingObserver, on_stop_host? : () -> Unit) -> RunningProjection
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvictionDecision {
+  AllowEviction
+  Hold(reason~ : String)
+}
+pub fn EvictionDecision::equal(Self, Self) -> Bool
+pub fn EvictionDecision::not_equal(Self, Self) -> Bool
+pub fn EvictionDecision::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EvictionOutcome {
+  Evicted
+  Failed(reason~ : String)
+}
+pub fn EvictionOutcome::equal(Self, Self) -> Bool
+pub fn EvictionOutcome::not_equal(Self, Self) -> Bool
+pub fn EvictionOutcome::to_repr(Self) -> @debug.Repr
+
+pub struct MaintenanceJob[P] {
+  // private fields
+}
+pub fn[P] MaintenanceJob::new(initial_cursor? : P, run_pass~ : async (MaintenancePassContext[P]) -> MaintenancePassResult[P]) -> Self[P]
+
+#derive(Eq, @debug.Debug)
+pub struct MaintenanceJobOptions {
+  // private fields
+}
+pub fn MaintenanceJobOptions::default() -> Self
+pub fn MaintenanceJobOptions::equal(Self, Self) -> Bool
+pub fn MaintenanceJobOptions::failure_policy(Self) -> @moon-lander-eventing.FailurePolicy
+pub fn MaintenanceJobOptions::not_equal(Self, Self) -> Bool
+pub fn MaintenanceJobOptions::poll_interval(Self) -> @moon-lander-core.TimeLimit
+pub fn MaintenanceJobOptions::run_on_start(Self) -> Bool
+pub fn MaintenanceJobOptions::schedule_mode(Self) -> MaintenanceScheduleMode
+pub fn MaintenanceJobOptions::terminal_failure_mode(Self) -> TerminalFailureMode
+pub fn MaintenanceJobOptions::to_repr(Self) -> @debug.Repr
+pub fn MaintenanceJobOptions::with_failure_policy(Self, @moon-lander-eventing.FailurePolicy) -> Self
+pub fn MaintenanceJobOptions::with_poll_interval(Self, @moon-lander-core.TimeLimit) -> Self
+pub fn MaintenanceJobOptions::with_run_on_start(Self, Bool) -> Self
+pub fn MaintenanceJobOptions::with_schedule_mode(Self, MaintenanceScheduleMode) -> Self
+pub fn MaintenanceJobOptions::with_terminal_failure_mode(Self, TerminalFailureMode) -> Self
+pub fn MaintenanceJobOptions::with_work_budget(Self, WorkBudget) -> Self
+pub fn MaintenanceJobOptions::work_budget(Self) -> WorkBudget
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaintenanceJobState {
+  Running
+  BackingOff(attempt~ : @moon-lander-eventing.AttemptCount)
+  RebuildRequired(reason~ : String)
+  Stopped(reason~ : MaintenanceStopReason)
+}
+pub fn MaintenanceJobState::equal(Self, Self) -> Bool
+pub fn MaintenanceJobState::not_equal(Self, Self) -> Bool
+pub fn MaintenanceJobState::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct MaintenanceJobStatus[P] {
+  // private fields
+}
+pub fn[P] MaintenanceJobStatus::completed_passes(Self[P]) -> @moon-lander-eventing.EventCount
+pub fn[P] MaintenanceJobStatus::consecutive_failures(Self[P]) -> @moon-lander-eventing.AttemptCount?
+pub fn[P] MaintenanceJobStatus::last_cursor(Self[P]) -> P?
+pub fn[P] MaintenanceJobStatus::last_error(Self[P]) -> String?
+pub fn[P] MaintenanceJobStatus::last_pass_processed(Self[P]) -> @moon-lander-eventing.EventCount
+pub fn[P] MaintenanceJobStatus::service_name(Self[P]) -> @moon-lander-hosting.ServiceName
+pub fn[P] MaintenanceJobStatus::state(Self[P]) -> MaintenanceJobState
+pub fn[P] MaintenanceJobStatus::total_processed(Self[P]) -> @moon-lander-eventing.EventCount
+
+#derive(Eq, @debug.Debug)
+pub struct MaintenancePassContext[P] {
+  // private fields
+}
+pub fn[P] MaintenancePassContext::budget(Self[P]) -> WorkBudget
+pub fn[P] MaintenancePassContext::cursor(Self[P]) -> P?
+pub fn[P] MaintenancePassContext::new(now~ : @eventing.Timestamp, budget~ : WorkBudget, cursor~ : P?) -> Self[P]
+pub fn[P] MaintenancePassContext::now(Self[P]) -> @eventing.Timestamp
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaintenancePassResult[P] {
+  CaughtUp(cursor~ : P?, processed~ : @moon-lander-eventing.EventCount)
+  Pending(cursor~ : P?, processed~ : @moon-lander-eventing.EventCount)
+  Failed(reason~ : String)
+  RebuildRequired(reason~ : String)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum MaintenanceScheduleMode {
+  SinglePass
+  DrainPending
+}
+pub fn MaintenanceScheduleMode::equal(Self, Self) -> Bool
+pub fn MaintenanceScheduleMode::hash(Self) -> Int32
+pub fn MaintenanceScheduleMode::hash_combine(Self, Hasher) -> Unit
+pub fn MaintenanceScheduleMode::not_equal(Self, Self) -> Bool
+pub fn MaintenanceScheduleMode::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MaintenanceStopReason {
+  GracefulStop
+  Failed(reason~ : String)
+  RebuildRequired(reason~ : String)
+  Cancelled
+}
+pub fn MaintenanceStopReason::equal(Self, Self) -> Bool
+pub fn MaintenanceStopReason::not_equal(Self, Self) -> Bool
+pub fn MaintenanceStopReason::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct ProjectionServiceOptions {
@@ -105,6 +274,25 @@ pub fn ProjectionServiceStatus::state(Self) -> ProjectionServiceState
 pub fn ProjectionServiceStatus::to_repr(Self) -> @debug.Repr
 pub fn ProjectionServiceStatus::total_events_processed(Self) -> @moon-lander-eventing.EventCount
 
+pub struct RunningArchiveJob[P] {
+  // private fields
+}
+pub fn[P] RunningArchiveJob::service_name(Self[P]) -> @moon-lander-hosting.ServiceName
+pub fn[P] RunningArchiveJob::stats(Self[P]) -> ArchiveStats
+pub fn[P] RunningArchiveJob::status(Self[P]) -> MaintenanceJobStatus[P]
+pub async fn[P] RunningArchiveJob::stop(Self[P]) -> Unit
+pub fn[P] RunningArchiveJob::terminal_error(Self[P]) -> MaintenanceServiceError?
+pub fn[P] RunningArchiveJob::wake(Self[P]) -> Unit
+
+pub struct RunningMaintenanceJob[P] {
+  // private fields
+}
+pub fn[P] RunningMaintenanceJob::service_name(Self[P]) -> @moon-lander-hosting.ServiceName
+pub fn[P] RunningMaintenanceJob::status(Self[P]) -> MaintenanceJobStatus[P]
+pub async fn[P] RunningMaintenanceJob::stop(Self[P]) -> Unit
+pub fn[P] RunningMaintenanceJob::terminal_error(Self[P]) -> MaintenanceServiceError?
+pub fn[P] RunningMaintenanceJob::wake(Self[P]) -> Unit
+
 pub struct RunningProjection {
   // private fields
 }
@@ -136,6 +324,27 @@ pub fn TerminalFailureMode::hash(Self) -> Int32
 pub fn TerminalFailureMode::hash_combine(Self, Hasher) -> Unit
 pub fn TerminalFailureMode::not_equal(Self, Self) -> Bool
 pub fn TerminalFailureMode::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct WorkBudget {
+  // private fields
+}
+pub fn WorkBudget::compare(Self, Self) -> Int32
+pub fn WorkBudget::default() -> Self
+pub fn WorkBudget::equal(Self, Self) -> Bool
+pub fn WorkBudget::ge(Self, Self) -> Bool
+pub fn WorkBudget::gt(Self, Self) -> Bool
+pub fn WorkBudget::hash(Self) -> Int32
+pub fn WorkBudget::hash_combine(Self, Hasher) -> Unit
+pub fn WorkBudget::le(Self, Self) -> Bool
+pub fn WorkBudget::lt(Self, Self) -> Bool
+pub fn WorkBudget::not_equal(Self, Self) -> Bool
+pub fn WorkBudget::output(Self, &Logger) -> Unit
+pub fn WorkBudget::parse(Int32) -> Self raise MaintenanceConfigError
+pub fn WorkBudget::to_int(Self) -> Int32
+pub fn WorkBudget::to_repr(Self) -> @debug.Repr
+pub fn WorkBudget::to_string(Self) -> String
+pub impl Show for WorkBudget
 
 // Type aliases
 

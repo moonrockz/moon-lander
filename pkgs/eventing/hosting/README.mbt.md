@@ -216,3 +216,108 @@ async test "hosted reactor service propagates correlation and causation metadata
   assert_eq(dispatched, [("ship-order-7", Some("corr-7"), Some("evt-7"))])
 }
 ```
+
+## Bounded maintenance and archive jobs
+
+Use `maintenance_service` (or `EventingScope::start_maintenance_job`) to host
+periodic work against sources whose progress model differs from a single global
+event-store position (for example, per-stream verified prefixes or independent
+journal branches). Keep storage, Git, SQLite, publication, and retention
+decisions in caller-supplied adapters:
+
+- Supply a checked positive `WorkBudget` (`WorkBudget::parse` rejects zero or
+  negative limits before a job starts), an explicit `@eventing.Clock`, and your
+  own source cursor type `P`.
+- Return distinct `MaintenancePassResult[P]` values: `CaughtUp`, `Pending`,
+  `Failed` (retains the prior committed cursor for retry), and
+  `RebuildRequired` (halts scheduling without advancing past divergence).
+- Wakes arriving while a pass runs coalesce into at most one follow-up pass; no
+  two passes of the same job ever overlap.
+- Use `archive_service` (or `EventingScope::start_archive_job`) with an
+  `ArchivePolicy` that supplies `select_eligible`, `verify`, removal-boundary
+  `check_hold`, and `evict`. Failed verification, holds, or cancellation before
+  verification leave the source intact and retain the prior committed cursor.
+- Rollback: removing a hosted maintenance or archive job leaves existing
+  `projection_service` and `reactor_service` workers unchanged.
+
+```mbt check
+///|
+test "configure bounded maintenance job options with positive WorkBudget" {
+  let budget = @eventing_hosting.WorkBudget::parse(10)
+  let options = @eventing_hosting.MaintenanceJobOptions::default()
+    .with_work_budget(budget)
+    .with_schedule_mode(@eventing_hosting.MaintenanceScheduleMode::SinglePass)
+    .with_terminal_failure_mode(
+      @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+    )
+  assert_eq(options.work_budget().to_int(), 10)
+  assert_eq(
+    options.schedule_mode(),
+    @eventing_hosting.MaintenanceScheduleMode::SinglePass,
+  )
+}
+```
+
+```mbt check
+///|
+#cfg(not(target="wasm-gc"))
+async test "hosted maintenance and archive services run bounded passes and stop cleanly" {
+  let done : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let handle_ref : Ref[@eventing_hosting.RunningArchiveJob[Int32]?] = Ref(None)
+  let outcome = @eventing_hosting.with_eventing(eventing => {
+    let builder = @lander_hosting.builder(
+        @lander_core.AppName::parse("ledger-maintenance"),
+        [],
+      )
+      |> @lander_hosting.with_factory(_ => ())
+      |> @lander_hosting.working_dir(@lander_core.AbsolutePath::root())
+      |> @lander_hosting.skip_env_source
+      |> @lander_hosting.disable_environments
+      |> @lander_hosting.disable_standard_flags
+      |> @eventing_hosting.archive_service(
+        eventing,
+        "retention-archive",
+        _ctx => {
+          @eventing_hosting.ArchivePolicy::new(
+            initial_cursor=0,
+            select_eligible=_pctx => {
+              @eventing_hosting.ArchiveSelection::Candidates(
+                items=["stream-1", "stream-2"],
+                next_cursor=Some(2),
+                has_more=false,
+              )
+            },
+            verify=(id, _) => {
+              @eventing_hosting.ArchiveVerification::Verified(summary=id)
+            },
+            check_hold=(id, _, _) => {
+              if id == "stream-2" {
+                @eventing_hosting.EvictionDecision::Hold(reason="active hold")
+              } else {
+                @eventing_hosting.EvictionDecision::AllowEviction
+              }
+            },
+            evict=(_, _) => @eventing_hosting.EvictionOutcome::Evicted,
+          )
+        },
+        options=@eventing_hosting.MaintenanceJobOptions::default()
+          .with_work_budget(@eventing_hosting.WorkBudget::parse(10))
+          .with_poll_interval(@lander_core.TimeLimit::seconds(60)),
+        on_pass=(status, _) => {
+          if status.last_cursor() == Some(2) {
+            ignore(done.try_put(()) catch { _ => false })
+          }
+        },
+        started=h => handle_ref.val = Some(h),
+      )
+    let host = @lander_hosting.build_ready(builder)
+    @lander_hosting.run(host, ctx => {
+      done.get()
+      ctx.lifetime.stop_application()
+    })
+  })
+  assert_eq(outcome.exit_code(), @lander_hosting.ExitCode::success())
+  assert_eq(handle_ref.val.unwrap().stats().evicted().to_int(), 1)
+  assert_eq(handle_ref.val.unwrap().stats().skipped_held().to_int(), 1)
+}
+```

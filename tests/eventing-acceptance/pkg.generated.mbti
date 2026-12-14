@@ -17,6 +17,10 @@ pub fn order_codec() -> @eventing.EventCodec[OrderEvent]
 
 pub fn order_decider() -> @eventing.Decider[OrderCommand, OrderState, OrderEvent, OrderRejection]
 
+pub async fn scenario_entity_manager_lifecycle() -> Unit
+
+pub async fn scenario_maintenance_and_archive_jobs() -> Unit
+
 pub async fn scenario_mediator_actor_and_hosted_projection() -> Unit
 
 pub fn scenario_sync_mediator_pipeline() -> Unit raise

@@ -87,5 +87,35 @@ async fn demo() -> Unit {
       ) else {
       abort("expected GracefulStop")
     }
+    let maint_done : @lander_runtime.Queue[Unit] = @lander_runtime.Queue(
+      kind=Unbounded,
+    )
+    let maint_handle = eventing.start_maintenance_job(
+      @lander_hosting.ServiceName::parse("items-maintenance"),
+      @eventing_hosting.MaintenanceJob::new(initial_cursor=0, run_pass=_ctx => {
+        @eventing_hosting.MaintenancePassResult::CaughtUp(
+          cursor=Some(1),
+          processed=@eventing_bridge.EventCount::parse(1) catch {
+            _ => @eventing_bridge.EventCount::zero()
+          },
+        )
+      }),
+      options=@eventing_hosting.MaintenanceJobOptions::default()
+        .with_work_budget(@eventing_hosting.WorkBudget::parse(4))
+        .with_poll_interval(@lander_core.TimeLimit::seconds(60))
+        .with_terminal_failure_mode(
+          @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+        ),
+      on_pass=status => {
+        if status.last_cursor() == Some(1) {
+          ignore(maint_done.try_put(()) catch { _ => false })
+        }
+      },
+    )
+    maint_done.get()
+    maint_handle.stop()
+    guard maint_handle.status().last_cursor() == Some(1) else {
+      abort("expected maintenance cursor 1")
+    }
   })
 }

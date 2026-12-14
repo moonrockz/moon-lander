@@ -92,3 +92,86 @@ test "actor bridge enums support equality and debug formatting" {
     ),
   )
 }
+
+///|
+test "MaxPendingPerStream and MaxConcurrentStarts validate positive bounds" {
+  assert_eq(@eventing_actors.MaxPendingPerStream::parse(1).to_int(), 1)
+  assert_eq(@eventing_actors.MaxPendingPerStream::default().to_int(), 64)
+  assert_eq(@eventing_actors.MaxConcurrentStarts::parse(1).to_int(), 1)
+  assert_eq(@eventing_actors.MaxConcurrentStarts::default().to_int(), 16)
+
+  let zero_pending : Result[
+    @eventing_actors.MaxPendingPerStream,
+    @eventing_actors.EntityLimitError,
+  ] = Ok(@eventing_actors.MaxPendingPerStream::parse(0)) catch {
+    err => Err(err)
+  }
+  assert_true(
+    zero_pending
+    is Err(@eventing_actors.EntityLimitError::NonPositivePendingLimit(value=0)),
+  )
+
+  let neg_pending : Result[
+    @eventing_actors.MaxPendingPerStream,
+    @eventing_actors.EntityLimitError,
+  ] = Ok(@eventing_actors.MaxPendingPerStream::parse(-3)) catch {
+    err => Err(err)
+  }
+  assert_true(
+    neg_pending
+    is Err(@eventing_actors.EntityLimitError::NonPositivePendingLimit(value=-3)),
+  )
+
+  let zero_starts : Result[
+    @eventing_actors.MaxConcurrentStarts,
+    @eventing_actors.EntityLimitError,
+  ] = Ok(@eventing_actors.MaxConcurrentStarts::parse(0)) catch {
+    err => Err(err)
+  }
+  assert_true(
+    zero_starts
+    is Err(
+      @eventing_actors.EntityLimitError::NonPositiveConcurrentStarts(value=0),
+    ),
+  )
+
+  let neg_starts : Result[
+    @eventing_actors.MaxConcurrentStarts,
+    @eventing_actors.EntityLimitError,
+  ] = Ok(@eventing_actors.MaxConcurrentStarts::parse(-1)) catch {
+    err => Err(err)
+  }
+  assert_true(
+    neg_starts
+    is Err(
+      @eventing_actors.EntityLimitError::NonPositiveConcurrentStarts(value=-1),
+    ),
+  )
+}
+
+///|
+test "EntityManagerOptions builders are immutable and preserve defaults" {
+  let defaults = @eventing_actors.EntityManagerOptions::default()
+  let pending = @eventing_actors.MaxPendingPerStream::parse(4)
+  let starts = @eventing_actors.MaxConcurrentStarts::parse(2)
+  let idle_delay = @lander_core.TimeLimit::seconds(10)
+  let cleanup = @lander_core.TimeLimit::seconds(2)
+  let custom = defaults
+    .with_max_pending_per_stream(pending)
+    .with_max_concurrent_starts(starts)
+    .with_idle_policy(@eventing_actors.IdlePolicy::RetireAfter(idle_delay))
+    .with_cleanup_limit(cleanup)
+
+  assert_eq(defaults.max_pending_per_stream().to_int(), 64)
+  assert_eq(defaults.max_concurrent_starts().to_int(), 16)
+  assert_eq(defaults.idle_policy(), @eventing_actors.IdlePolicy::KeepAlive)
+  assert_eq(defaults.cleanup_limit(), @lander_core.TimeLimit::seconds(5))
+
+  assert_eq(custom.max_pending_per_stream(), pending)
+  assert_eq(custom.max_concurrent_starts(), starts)
+  assert_eq(
+    custom.idle_policy(),
+    @eventing_actors.IdlePolicy::RetireAfter(idle_delay),
+  )
+  assert_eq(custom.cleanup_limit(), cleanup)
+}

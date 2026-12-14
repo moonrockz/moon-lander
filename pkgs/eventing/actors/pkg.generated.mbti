@@ -18,6 +18,32 @@ pub fn[E, C] reactor_projection_handler(@eventing.Reactor[E, C], async (C, @even
 pub fn[E, C, M] reactor_subject_projection_handler(@eventing.Reactor[E, C], @runtime.Subject[M], (C, @eventing.EventMetadata) -> M) -> @eventing.ProjectionHandler[E]
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror EntityLimitError {
+  NonPositivePendingLimit(value~ : Int32)
+  NonPositiveConcurrentStarts(value~ : Int32)
+}
+pub fn EntityLimitError::equal(Self, Self) -> Bool
+pub fn EntityLimitError::message(Self) -> String
+pub fn EntityLimitError::not_equal(Self, Self) -> Bool
+pub fn EntityLimitError::output(Self, &Logger) -> Unit
+pub fn EntityLimitError::to_repr(Self) -> @debug.Repr
+pub fn EntityLimitError::to_string(Self) -> String
+pub impl Show for EntityLimitError
+
+#derive(@debug.Debug)
+pub suberror EntityManagerError {
+  CapacityReached(stream_id~ : @eventing.StreamId, kind~ : EntityCapacityKind)
+  TimedOut(stream_id~ : @eventing.StreamId, limit~ : @moon-lander-core.TimeLimit)
+  StoreError(stream_id~ : @eventing.StreamId, error~ : @eventing.EventStoreError)
+  Stopped(stream_id~ : @eventing.StreamId)
+  ActorFailed(stream_id~ : @eventing.StreamId, error~ : Error)
+}
+pub fn EntityManagerError::message(Self) -> String
+pub fn EntityManagerError::output(Self, &Logger) -> Unit
+pub fn EntityManagerError::to_repr(Self) -> @debug.Repr
+pub fn EntityManagerError::to_string(Self) -> String
+pub impl Show for EntityManagerError
 
 // Types and methods
 #derive(Eq, Hash, @debug.Debug)
@@ -75,10 +101,105 @@ pub(all) enum DeciderMessage[C, S, E, R] {
   Stop
 }
 
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EntityCapacityKind {
+  PendingQueueFull(limit~ : MaxPendingPerStream)
+  ConcurrentStartsFull(limit~ : MaxConcurrentStarts)
+}
+pub fn EntityCapacityKind::equal(Self, Self) -> Bool
+pub fn EntityCapacityKind::hash(Self) -> Int32
+pub fn EntityCapacityKind::hash_combine(Self, Hasher) -> Unit
+pub fn EntityCapacityKind::not_equal(Self, Self) -> Bool
+pub fn EntityCapacityKind::to_repr(Self) -> @debug.Repr
+
+pub struct EntityManager[K, C, S, E, R] {
+  // private fields
+}
+pub fn[K, C, S, E, R] EntityManager::cancel(Self[K, C, S, E, R]) -> Unit
+pub async fn[K, C, S, E, R] EntityManager::execute(Self[K, C, S, E, R], K, C, metadata? : @eventing.EventMetadata, timeout? : @runtime.WaitPolicy) -> @eventing.CommandOutcome[S, E, R]
+pub async fn[K, C, S, E, R] EntityManager::join(Self[K, C, S, E, R]) -> Unit
+pub fn[K, C, S, E, R, ES : @eventing.EventStore] EntityManager::spawn(@runtime.Scope, resolve_key~ : (K) -> @eventing.StreamId, store~ : ES, decider~ : @eventing.Decider[C, S, E, R], codec~ : @eventing.EventCodec[E], id_generator~ : @eventing.IdGenerator, upcaster? : @eventing.Upcaster, stream_type? : @eventing.StreamType, read_batch_size? : @eventing.BatchSize, retry_policy? : @eventing.RetryPolicy, snapshots? : SnapshotConfig[S], terminal_behavior? : TerminalBehavior, fan_out? : EventFanOut[E], observer? : @moon-lander-eventing.EventingObserver, options? : EntityManagerOptions, on_stop? : (@eventing.StreamId) -> async () -> Unit, name? : @moon-lander-actors.ActorName) -> Self[K, C, S, E, R] raise @runtime.ActorError
+pub async fn[K, C, S, E, R] EntityManager::state(Self[K, C, S, E, R], K, timeout? : @runtime.WaitPolicy) -> S
+pub fn[K, C, S, E, R] EntityManager::status(Self[K, C, S, E, R]) -> @runtime.ActorStatus
+pub async fn[K, C, S, E, R] EntityManager::stop(Self[K, C, S, E, R]) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct EntityManagerOptions {
+  // private fields
+}
+pub fn EntityManagerOptions::cleanup_limit(Self) -> @moon-lander-core.TimeLimit
+pub fn EntityManagerOptions::default() -> Self
+pub fn EntityManagerOptions::equal(Self, Self) -> Bool
+pub fn EntityManagerOptions::idle_policy(Self) -> IdlePolicy
+pub fn EntityManagerOptions::mailbox(Self) -> @moon-lander-actors.MailboxPolicy
+pub fn EntityManagerOptions::max_concurrent_starts(Self) -> MaxConcurrentStarts
+pub fn EntityManagerOptions::max_pending_per_stream(Self) -> MaxPendingPerStream
+pub fn EntityManagerOptions::not_equal(Self, Self) -> Bool
+pub fn EntityManagerOptions::to_repr(Self) -> @debug.Repr
+pub fn EntityManagerOptions::with_cleanup_limit(Self, @moon-lander-core.TimeLimit) -> Self
+pub fn EntityManagerOptions::with_idle_policy(Self, IdlePolicy) -> Self
+pub fn EntityManagerOptions::with_mailbox(Self, @moon-lander-actors.MailboxPolicy) -> Self
+pub fn EntityManagerOptions::with_max_concurrent_starts(Self, MaxConcurrentStarts) -> Self
+pub fn EntityManagerOptions::with_max_pending_per_stream(Self, MaxPendingPerStream) -> Self
+
 pub(all) enum EventFanOut[E] {
   Topic(@runtime.Topic[@eventing.StoredEvent[E]])
   Subject(@runtime.Subject[@eventing.StoredEvent[E]])
 }
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum IdlePolicy {
+  KeepAlive
+  RetireAfter(@moon-lander-core.TimeLimit)
+}
+pub fn IdlePolicy::default() -> Self
+pub fn IdlePolicy::equal(Self, Self) -> Bool
+pub fn IdlePolicy::hash(Self) -> Int32
+pub fn IdlePolicy::hash_combine(Self, Hasher) -> Unit
+pub fn IdlePolicy::not_equal(Self, Self) -> Bool
+pub fn IdlePolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MaxConcurrentStarts {
+  // private fields
+}
+pub fn MaxConcurrentStarts::compare(Self, Self) -> Int32
+pub fn MaxConcurrentStarts::default() -> Self
+pub fn MaxConcurrentStarts::equal(Self, Self) -> Bool
+pub fn MaxConcurrentStarts::ge(Self, Self) -> Bool
+pub fn MaxConcurrentStarts::gt(Self, Self) -> Bool
+pub fn MaxConcurrentStarts::hash(Self) -> Int32
+pub fn MaxConcurrentStarts::hash_combine(Self, Hasher) -> Unit
+pub fn MaxConcurrentStarts::le(Self, Self) -> Bool
+pub fn MaxConcurrentStarts::lt(Self, Self) -> Bool
+pub fn MaxConcurrentStarts::not_equal(Self, Self) -> Bool
+pub fn MaxConcurrentStarts::output(Self, &Logger) -> Unit
+pub fn MaxConcurrentStarts::parse(Int32) -> Self raise EntityLimitError
+pub fn MaxConcurrentStarts::to_int(Self) -> Int32
+pub fn MaxConcurrentStarts::to_repr(Self) -> @debug.Repr
+pub fn MaxConcurrentStarts::to_string(Self) -> String
+pub impl Show for MaxConcurrentStarts
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct MaxPendingPerStream {
+  // private fields
+}
+pub fn MaxPendingPerStream::compare(Self, Self) -> Int32
+pub fn MaxPendingPerStream::default() -> Self
+pub fn MaxPendingPerStream::equal(Self, Self) -> Bool
+pub fn MaxPendingPerStream::ge(Self, Self) -> Bool
+pub fn MaxPendingPerStream::gt(Self, Self) -> Bool
+pub fn MaxPendingPerStream::hash(Self) -> Int32
+pub fn MaxPendingPerStream::hash_combine(Self, Hasher) -> Unit
+pub fn MaxPendingPerStream::le(Self, Self) -> Bool
+pub fn MaxPendingPerStream::lt(Self, Self) -> Bool
+pub fn MaxPendingPerStream::not_equal(Self, Self) -> Bool
+pub fn MaxPendingPerStream::output(Self, &Logger) -> Unit
+pub fn MaxPendingPerStream::parse(Int32) -> Self raise EntityLimitError
+pub fn MaxPendingPerStream::to_int(Self) -> Int32
+pub fn MaxPendingPerStream::to_repr(Self) -> @debug.Repr
+pub fn MaxPendingPerStream::to_string(Self) -> String
+pub impl Show for MaxPendingPerStream
 
 pub struct ProjectionActor {
   // private fields

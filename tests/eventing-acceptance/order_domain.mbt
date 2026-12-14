@@ -406,3 +406,160 @@ pub fn scenario_sync_mediator_pipeline() -> Unit raise {
   ] = Ok(rejecting.send((), ())) catch { err => Err(err) }
   assert_true(rejected_err is Err(@mediator.MediatorError::Rejected(_)))
 }
+
+///|
+/// Cross-target acceptance scenario exercising `EntityManager` command
+/// execution, warm state queries, reopen from persistence, two independent
+/// streams, and idle retirement under virtual time on all four targets
+/// (including `wasm-gc`).
+pub async fn scenario_entity_manager_lifecycle() -> Unit {
+  let store = @eventing_mem.InMemoryEventStore(
+    clock=@eventing_hosting.runtime_clock(),
+  )
+  let clock = @actors_rt.TestClock::new()
+  let options = @eventing_actors.EntityManagerOptions::default()
+    .with_max_pending_per_stream(@eventing_actors.MaxPendingPerStream::parse(4))
+    .with_max_concurrent_starts(@eventing_actors.MaxConcurrentStarts::parse(2))
+    .with_idle_policy(
+      @eventing_actors.IdlePolicy::RetireAfter(
+        @lander_core.TimeLimit::millis(50),
+      ),
+    )
+  @actors_rt.scope(clock~, scope => {
+    let mgr = @eventing_actors.EntityManager::spawn(
+      scope,
+      resolve_key=(key : String) => {
+        @eventing.StreamId("order-\{key}") catch {
+          _ => abort("valid stream id")
+        }
+      },
+      store~,
+      decider=order_decider(),
+      codec=order_codec(),
+      id_generator=sequential_ids("acc-em"),
+      options~,
+    )
+    let r1 = mgr.execute("a", PlaceOrder(3))
+    let r2 = mgr.execute("b", PlaceOrder(9))
+    assert_true(r1 is Accepted(state=Placed(3), ..))
+    assert_true(r2 is Accepted(state=Placed(9), ..))
+    assert_eq(mgr.state("a"), OrderState::Placed(3))
+    assert_eq(mgr.state("b"), OrderState::Placed(9))
+    // Idle retire both entities under virtual time, then recover from store.
+    clock.advance(@lander_core.TimeLimit::millis(60))
+    assert_eq(mgr.state("a"), OrderState::Placed(3))
+    assert_true(
+      mgr.execute("a", ConfirmOrder) is Accepted(state=Confirmed(3), ..),
+    )
+    mgr.stop()
+  })
+  // Reopen in a fresh manager verifies persisted state survives shutdown.
+  @actors_rt.scope(scope => {
+    let reopened = @eventing_actors.EntityManager::spawn(
+      scope,
+      resolve_key=(key : String) => {
+        @eventing.StreamId("order-\{key}") catch {
+          _ => abort("valid stream id")
+        }
+      },
+      store~,
+      decider=order_decider(),
+      codec=order_codec(),
+      id_generator=sequential_ids("acc-em-reopen"),
+    )
+    assert_eq(reopened.state("a"), OrderState::Confirmed(3))
+    assert_eq(reopened.state("b"), OrderState::Placed(9))
+    reopened.stop()
+  })
+}
+
+///|
+/// Cross-target acceptance scenario exercising bounded maintenance jobs and
+/// archive jobs with caller-defined cursors, verification, holds, and clean
+/// shutdown on all four targets (including `wasm-gc`).
+pub async fn scenario_maintenance_and_archive_jobs() -> Unit {
+  let maint_done : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let archive_done : @runtime.Queue[Unit] = @runtime.Queue(kind=Unbounded)
+  let evicted : Array[String] = []
+  @eventing_hosting.with_eventing(eventing => {
+    let maint = eventing.start_maintenance_job(
+      @hosting.ServiceName::parse("acc-maintenance"),
+      @eventing_hosting.MaintenanceJob::new(initial_cursor=0, run_pass=ctx => {
+        let cur = ctx.cursor().unwrap_or(0)
+        let step = ctx.budget().to_int()
+        let next = cur + step
+        let count = @eventing_bridge.EventCount::parse(step) catch {
+          _ => @eventing_bridge.EventCount::zero()
+        }
+        if next < 20 {
+          @eventing_hosting.MaintenancePassResult::Pending(
+            cursor=Some(next),
+            processed=count,
+          )
+        } else {
+          @eventing_hosting.MaintenancePassResult::CaughtUp(
+            cursor=Some(next),
+            processed=count,
+          )
+        }
+      }),
+      options=@eventing_hosting.MaintenanceJobOptions::default()
+        .with_work_budget(@eventing_hosting.WorkBudget::parse(10))
+        .with_poll_interval(@lander_core.TimeLimit::seconds(60))
+        .with_terminal_failure_mode(
+          @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+        ),
+      on_pass=status => {
+        if status.last_cursor() == Some(20) {
+          ignore(maint_done.try_put(()) catch { _ => false })
+        }
+      },
+    )
+    let archive = eventing.start_archive_job(
+      @hosting.ServiceName::parse("acc-archive"),
+      @eventing_hosting.ArchivePolicy::new(
+        initial_cursor=0,
+        select_eligible=_ctx => {
+          @eventing_hosting.ArchiveSelection::Candidates(
+            items=["ord-1", "ord-2"],
+            next_cursor=Some(2),
+            has_more=false,
+          )
+        },
+        verify=(id, _) => {
+          @eventing_hosting.ArchiveVerification::Verified(summary=id)
+        },
+        check_hold=(id, _, _) => {
+          if id == "ord-2" {
+            @eventing_hosting.EvictionDecision::Hold(reason="retained")
+          } else {
+            @eventing_hosting.EvictionDecision::AllowEviction
+          }
+        },
+        evict=(id, _) => {
+          evicted.push(id)
+          @eventing_hosting.EvictionOutcome::Evicted
+        },
+      ),
+      options=@eventing_hosting.MaintenanceJobOptions::default()
+        .with_poll_interval(@lander_core.TimeLimit::seconds(60))
+        .with_terminal_failure_mode(
+          @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+        ),
+      on_pass=(status, _) => {
+        if status.last_cursor() == Some(2) {
+          ignore(archive_done.try_put(()) catch { _ => false })
+        }
+      },
+    )
+    maint_done.get()
+    archive_done.get()
+    maint.stop()
+    archive.stop()
+    assert_eq(maint.status().last_cursor(), Some(20))
+    assert_eq(maint.status().total_processed().to_int(), 20)
+    assert_eq(evicted, ["ord-1"])
+    assert_eq(archive.stats().evicted().to_int(), 1)
+    assert_eq(archive.stats().skipped_held().to_int(), 1)
+  })
+}

@@ -248,3 +248,62 @@ async test "ProjectionActor processes events on wake and propagates reactor line
   ])
 }
 ```
+
+## Scoped `EntityManager`
+
+Use `EntityManager` to manage a typed group of event-sourced entities inside
+one actor scope. Each caller key resolves to a `@eventing.StreamId` before
+activation, equivalent keys share one activation in admission order, and
+independent streams recover concurrently without holding the registry across
+storage reads.
+
+Ownership is local to one manager instance. Underlying actor handles stay
+private so callers cannot send messages past idle retirement or shutdown.
+Configure bounded admission with `MaxPendingPerStream`, `MaxConcurrentStarts`,
+and `IdlePolicy` (default `KeepAlive`).
+
+On graceful `stop()`, the manager closes ingress first, releases callers still
+waiting for startup or retirement with `Stopped`, drains admitted operations on
+active entities, cleans up any delayed startups that finish after stop begins,
+and joins every owned actor before returning. Cancelling the owner scope
+applies ordinary actor scope cancellation and cleanup rules.
+
+```mbt check
+///|
+#cfg(not(target="wasm-gc"))
+async test "EntityManager manages two independent streams with manager-local ownership" {
+  let store = @eventing_mem.InMemoryEventStore(
+    clock=@eventing.Clock::fixed(@eventing.Timestamp::zero()),
+  )
+  let options = @eventing_actors.EntityManagerOptions::default()
+    .with_max_pending_per_stream(@eventing_actors.MaxPendingPerStream::parse(8))
+    .with_max_concurrent_starts(@eventing_actors.MaxConcurrentStarts::parse(4))
+    .with_idle_policy(
+      @eventing_actors.IdlePolicy::RetireAfter(
+        @lander_core.TimeLimit::seconds(30),
+      ),
+    )
+  @actors_rt.scope(scope => {
+    let manager = @eventing_actors.EntityManager::spawn(
+      scope,
+      resolve_key=(name : String) => {
+        @eventing.StreamId("counter-\{name}") catch {
+          _ => panic()
+        }
+      },
+      store~,
+      decider=counter_decider(),
+      codec=counter_codec(),
+      id_generator=counter_ids(),
+      options~,
+    )
+    let a = manager.execute("alpha", Increment(2))
+    let b = manager.execute("beta", Increment(5))
+    assert_true(a.is_accepted())
+    assert_true(b.is_accepted())
+    assert_eq(manager.state("alpha"), Open(2))
+    assert_eq(manager.state("beta"), Open(5))
+    manager.stop()
+  })
+}
+```

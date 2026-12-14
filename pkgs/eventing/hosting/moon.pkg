@@ -46,5 +46,7 @@ options(
   targets: {
     "hosting_test.mbt": [ "wasm", "js", "native" ],
     "hosting_gc_test.mbt": [ "wasm-gc" ],
+    "maintenance_test.mbt": [ "wasm", "js", "native" ],
+    "maintenance_gc_test.mbt": [ "wasm-gc" ],
   },
 )

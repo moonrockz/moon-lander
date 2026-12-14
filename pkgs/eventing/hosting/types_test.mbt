@@ -114,3 +114,93 @@ test "runtime_clock produces non-negative timestamp on every target" {
   let clock = @eventing_hosting.runtime_clock()
   assert_true(clock.now().epoch_millis() >= 0L)
 }
+
+///|
+test "WorkBudget rejects zero and negative limits before any job starts" {
+  assert_eq(@eventing_hosting.WorkBudget::parse(1).to_int(), 1)
+  assert_eq(@eventing_hosting.WorkBudget::default().to_int(), 64)
+
+  let zero : Result[
+    @eventing_hosting.WorkBudget,
+    @eventing_hosting.MaintenanceConfigError,
+  ] = Ok(@eventing_hosting.WorkBudget::parse(0)) catch { err => Err(err) }
+  assert_true(
+    zero
+    is Err(
+      @eventing_hosting.MaintenanceConfigError::NonPositiveWorkBudget(value=0),
+    ),
+  )
+
+  let neg : Result[
+    @eventing_hosting.WorkBudget,
+    @eventing_hosting.MaintenanceConfigError,
+  ] = Ok(@eventing_hosting.WorkBudget::parse(-5)) catch { err => Err(err) }
+  assert_true(
+    neg
+    is Err(
+      @eventing_hosting.MaintenanceConfigError::NonPositiveWorkBudget(value=-5),
+    ),
+  )
+}
+
+///|
+test "MaintenanceJobOptions builders are immutable and preserve defaults" {
+  let defaults = @eventing_hosting.MaintenanceJobOptions::default()
+  let budget = @eventing_hosting.WorkBudget::parse(10)
+  let custom = defaults
+    .with_poll_interval(@lander_core.TimeLimit::millis(500))
+    .with_work_budget(budget)
+    .with_schedule_mode(@eventing_hosting.MaintenanceScheduleMode::SinglePass)
+    .with_terminal_failure_mode(
+      @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+    )
+    .with_run_on_start(false)
+
+  assert_eq(defaults.poll_interval(), @lander_core.TimeLimit::seconds(1))
+  assert_eq(defaults.work_budget().to_int(), 64)
+  assert_eq(
+    defaults.schedule_mode(),
+    @eventing_hosting.MaintenanceScheduleMode::DrainPending,
+  )
+  assert_eq(
+    defaults.terminal_failure_mode(),
+    @eventing_hosting.TerminalFailureMode::StopHost,
+  )
+  assert_true(defaults.run_on_start())
+
+  assert_eq(custom.poll_interval(), @lander_core.TimeLimit::millis(500))
+  assert_eq(custom.work_budget(), budget)
+  assert_eq(
+    custom.schedule_mode(),
+    @eventing_hosting.MaintenanceScheduleMode::SinglePass,
+  )
+  assert_eq(
+    custom.terminal_failure_mode(),
+    @eventing_hosting.TerminalFailureMode::StopServiceOnly,
+  )
+  assert_false(custom.run_on_start())
+}
+
+///|
+test "MaintenanceServiceError messages omit untrusted causes and raw reasons" {
+  let service = @lander_hosting.ServiceName::parse("ledger-maintenance")
+  let secret = "sk-maintenance-secret"
+  let err = @eventing_hosting.MaintenanceServiceError::BuildFailed(
+    service~,
+    cause=SecretBuildError::LeakAttempt(secret),
+  )
+  assert_true(err.message().contains("ledger-maintenance"))
+  assert_false(err.message().contains(secret))
+  let worker_err = @eventing_hosting.MaintenanceServiceError::WorkerFailed(
+    service~,
+    reason=secret,
+  )
+  assert_true(worker_err.message().contains("ledger-maintenance"))
+  assert_false(worker_err.message().contains(secret))
+  let rebuild_err = @eventing_hosting.MaintenanceServiceError::RebuildRequired(
+    service~,
+    reason=secret,
+  )
+  assert_true(rebuild_err.message().contains("ledger-maintenance"))
+  assert_false(rebuild_err.message().contains(secret))
+}

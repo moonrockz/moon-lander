@@ -73,5 +73,30 @@ async fn demo() -> Unit {
     }
     let current = actor.state()
     guard current == 7 else { abort("expected hydrated state 7") }
+    let manager = @eventing_actors.EntityManager::spawn(
+      scope,
+      resolve_key=(name : String) => {
+        @eventing.StreamId("managed-\{name}") catch {
+          _ => panic()
+        }
+      },
+      store~,
+      decider~,
+      codec~,
+      id_generator=ids,
+      options=@eventing_actors.EntityManagerOptions::default()
+        .with_max_pending_per_stream(
+          @eventing_actors.MaxPendingPerStream::parse(4),
+        )
+        .with_max_concurrent_starts(
+          @eventing_actors.MaxConcurrentStarts::parse(2),
+        ),
+    )
+    let mgr_outcome = manager.execute("a", Add(5))
+    guard mgr_outcome is Accepted(state=5, ..) else {
+      abort("expected manager Accepted(5)")
+    }
+    guard manager.state("a") == 5 else { abort("expected manager state 5") }
+    manager.stop()
   })
 }

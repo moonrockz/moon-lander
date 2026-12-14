@@ -9,6 +9,16 @@ async test "cross-package mediator, actors, and EventingScope projection run end
 }
 
 ///|
+async test "EntityManager two-stream lifecycle, idle retirement, and reopen run end-to-end" {
+  scenario_entity_manager_lifecycle()
+}
+
+///|
+async test "Maintenance and archive jobs enforce budgets, holds, and clean shutdown end-to-end" {
+  scenario_maintenance_and_archive_jobs()
+}
+
+///|
 async test "full HostBuilder run with projection_service, reactor_service, mediator, and DeciderActor" {
   let clock = @eventing_hosting.runtime_clock()
   let order_store = @eventing_mem.InMemoryEventStore(clock~)

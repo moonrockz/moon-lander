@@ -1,0 +1,118 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-diagnostics/render"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-diagnostics",
+  "moonrockz/moon-lander-diagnostics/span",
+}
+
+// Values
+pub fn render_bag_codespan(@moon-lander-diagnostics.DiagnosticBag, &@span.SourceProvider, config? : RenderConfig) -> String
+
+pub fn render_bag_short(@moon-lander-diagnostics.DiagnosticBag, &@span.SourceProvider, config? : RenderConfig) -> String
+
+pub fn render_blocks(ReadOnlyArray[Block], color? : ColorMode) -> String
+
+pub fn render_codespan(@moon-lander-diagnostics.Diagnostic, &@span.SourceProvider, config? : RenderConfig) -> String
+
+pub fn render_short(@moon-lander-diagnostics.Diagnostic, &@span.SourceProvider, config? : RenderConfig) -> String
+
+pub fn to_blocks(@moon-lander-diagnostics.Diagnostic, &@span.SourceProvider, config? : RenderConfig) -> ReadOnlyArray[Block]
+
+pub fn write_blocks(&Logger, ReadOnlyArray[Block], color? : ColorMode) -> Unit
+
+pub fn write_codespan(&Logger, @moon-lander-diagnostics.Diagnostic, &@span.SourceProvider, config? : RenderConfig) -> Unit
+
+pub fn write_short(&Logger, @moon-lander-diagnostics.Diagnostic, &@span.SourceProvider, config? : RenderConfig) -> Unit
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror RenderError {
+  InvalidRenderConfig(input~ : String, rule~ : RenderRule)
+}
+pub fn RenderError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Block {
+  Heading(ReadOnlyArray[StyledChunk])
+  Text(ReadOnlyArray[StyledChunk])
+  Excerpt(source~ : String, lines~ : ReadOnlyArray[ExcerptLine])
+  Note(ReadOnlyArray[StyledChunk])
+  Help(ReadOnlyArray[StyledChunk])
+  Example(String)
+  Suggestion(message~ : String, applicability~ : @moon-lander-diagnostics.Applicability, snippet~ : String?)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ColorMode {
+  Always
+  Never
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ExcerptLine {
+  // private fields
+}
+pub fn ExcerptLine::chunks(Self) -> ReadOnlyArray[StyledChunk]
+pub fn ExcerptLine::is_highlighted(Self) -> Bool
+pub fn ExcerptLine::line_number(Self) -> @span.Line?
+pub fn ExcerptLine::new(ReadOnlyArray[StyledChunk], line_number? : @span.Line, highlighted? : Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct RenderConfig {
+  // private fields
+}
+pub fn RenderConfig::color(Self) -> ColorMode
+pub fn RenderConfig::context_lines(Self) -> Int32
+pub fn RenderConfig::default() -> Self
+pub fn RenderConfig::max_width(Self) -> Int32?
+pub fn RenderConfig::show_suppressed(Self) -> Bool
+pub fn RenderConfig::tab_width(Self) -> @span.TabWidth
+pub fn RenderConfig::unicode(Self) -> Bool
+pub fn RenderConfig::with_color(Self, ColorMode) -> Self
+pub fn RenderConfig::with_context_lines(Self, Int32) -> Self raise RenderError
+pub fn RenderConfig::with_max_width(Self, Int32?) -> Self raise RenderError
+pub fn RenderConfig::with_show_suppressed(Self, Bool) -> Self
+pub fn RenderConfig::with_tab_width(Self, @span.TabWidth) -> Self
+pub fn RenderConfig::with_unicode(Self, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub enum RenderRule {
+  NegativeContextLines(Int32)
+  NonPositiveMaxWidth(Int32)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Style {
+  Plain
+  Bold
+  Dim
+  Error
+  Danger
+  Warning
+  Info
+  Hint
+  PrimaryLabel
+  SecondaryLabel
+  Gutter
+  SourceHeader
+  Note
+  Help
+  Example
+  Suggestion
+}
+
+#derive(Eq, @debug.Debug)
+pub struct StyledChunk {
+  // private fields
+}
+pub fn StyledChunk::new(Style, String) -> Self
+pub fn StyledChunk::plain(String) -> Self
+pub fn StyledChunk::style(Self) -> Style
+pub fn StyledChunk::text(Self) -> String
+
+// Type aliases
+
+// Traits

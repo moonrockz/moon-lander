@@ -21,6 +21,7 @@ import {
 priv enum ReleaseLibrary {
   Core
   Logging
+  Diagnostics
   Runtime
   Config
   Mediator
@@ -63,6 +64,7 @@ fn ReleaseLibrary::parse_name(
   match input {
     "moonrockz/moon-lander-core" => Core
     "moonrockz/moon-lander-logging" => Logging
+    "moonrockz/moon-lander-diagnostics" => Diagnostics
     "moonrockz/moon-lander-runtime" => Runtime
     "moonrockz/moon-lander-config" => Config
     "moonrockz/moon-lander-mediator" => Mediator
@@ -87,6 +89,7 @@ fn ReleaseLibrary::fixture_name(self : ReleaseLibrary) -> String {
   match self {
     Core => "core"
     Logging => "logging"
+    Diagnostics => "diagnostics"
     Runtime => "runtime"
     Config => "config"
     Mediator => "mediator"
@@ -584,6 +587,15 @@ async fn main {
           )
         }
       }
+      if candidate.library is Diagnostics {
+        // The diagnostics module imports only the MoonBit core library.
+        let leaks = diagnostics_graph_leaks(graph)
+        guard leaks.is_empty() else {
+          fail(
+            "The diagnostics consumer graph has \{leaks.join(", ")}; the diagnostics module imports only the MoonBit core library: \{graph}",
+          )
+        }
+      }
       if candidate.library is Actors {
         // A standalone actor consumer resolves no application module or parser.
         let leaks = actor_graph_leaks(graph)
@@ -899,6 +911,7 @@ fn runtime_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Core,
     Logging,
+    Diagnostics,
     Config,
     Mediator,
     LoggingHostingAsync,
@@ -942,10 +955,58 @@ test "the runtime consumers run the kernel on four targets and the driver on was
 }
 
 ///|
+/// The modules in the `moon tree` output `graph` that a diagnostics consumer
+/// must not resolve: every other release library and external module.
+fn diagnostics_graph_leaks(graph : String) -> Array[String] {
+  let forbidden = [
+    Core,
+    Logging,
+    Runtime,
+    Config,
+    Mediator,
+    LoggingHostingAsync,
+    Actors,
+    Hosting,
+    Moonx,
+    Lander,
+    Notebooks,
+    OpenRpc,
+    Sigstore,
+    Signalr,
+    Hubs,
+    Plugins,
+    Eventing,
+  ].map(library => library.name())
+  forbidden.push("moonbitlang/async")
+  forbidden.push("moonrockz/ion")
+  forbidden.push("moonrockz/eventing")
+  forbidden.push("moonbit-community/toml")
+  forbidden.push("moonbit-community/yaml")
+  forbidden.filter(name => graph_has(graph, name))
+}
+
+///|
+test "a diagnostics graph resolves no other release library or external module" {
+  let standalone =
+    #|registry-consumer@0.0.1 (local /tmp/x) [workspace member]:
+    #|└─ moonrockz/moon-lander-diagnostics -> moonrockz/moon-lander-diagnostics@0.23.0
+  assert_eq(diagnostics_graph_leaks(standalone), [])
+  assert_eq(
+    diagnostics_graph_leaks(
+      standalone +
+      "\n   ├─ moonrockz/moon-lander-config -> moonrockz/moon-lander-config@0.23.0" +
+      "\n   └─ moonrockz/ion -> moonrockz/ion@0.8.0\n",
+    ),
+    ["moonrockz/moon-lander-config", "moonrockz/ion"],
+  )
+}
+
+///|
 fn moonx_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Core,
     Logging,
+    Diagnostics,
     Runtime,
     Config,
     Mediator,
@@ -973,6 +1034,7 @@ fn moonx_graph_leaks(graph : String) -> Array[String] {
 fn actor_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Logging,
+    Diagnostics,
     Config,
     Mediator,
     LoggingHostingAsync,
@@ -1008,6 +1070,7 @@ fn signalr_graph_leaks(graph : String) -> Array[String] {
   let forbidden = [
     Core,
     Logging,
+    Diagnostics,
     Runtime,
     Config,
     Mediator,
@@ -1169,6 +1232,7 @@ fn sigstore_graph_leaks(graph : String) -> Array[String] {
   [
     Core,
     Logging,
+    Diagnostics,
     Runtime,
     Config,
     Mediator,
@@ -1235,6 +1299,7 @@ test "candidate identity parses one fixed library with its matching folder" {
     library in [
       Core,
       Logging,
+      Diagnostics,
       Runtime,
       Config,
       Mediator,

@@ -1,0 +1,81 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-diagnostics/json"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-diagnostics",
+  "moonrockz/moon-lander-diagnostics/span",
+}
+
+// Values
+pub const CANONICAL_SCHEMA_VERSION : Int32 = 1
+
+pub const SARIF_SCHEMA_URI : String = "https://json.schemastore.org/sarif-2.1.0.json"
+
+pub const SARIF_VERSION : String = "2.1.0"
+
+pub fn bag_from_json(@moonbitlang/core/json.Json) -> @moon-lander-diagnostics.DiagnosticBag raise CodecError
+
+pub fn bag_to_json(@moon-lander-diagnostics.DiagnosticBag) -> @moonbitlang/core/json.Json
+
+pub fn bag_to_jsonl(@moon-lander-diagnostics.DiagnosticBag) -> String
+
+pub fn diagnostic_from_json(@moonbitlang/core/json.Json) -> @moon-lander-diagnostics.Diagnostic raise CodecError
+
+pub fn diagnostic_to_json(@moon-lander-diagnostics.Diagnostic) -> @moonbitlang/core/json.Json
+
+pub fn diagnostic_to_jsonl_line(@moon-lander-diagnostics.Diagnostic) -> String
+
+pub fn diagnostics_from_jsonl(String) -> ReadOnlyArray[@moon-lander-diagnostics.Diagnostic] raise CodecError
+
+pub fn from_lsp_json(@moonbitlang/core/json.Json, source_id? : @span.SourceId) -> @moon-lander-diagnostics.Diagnostic raise CodecError
+
+pub fn to_lsp_json(@moon-lander-diagnostics.Diagnostic, &@span.SourceProvider, registry? : @moon-lander-diagnostics.CodeRegistry, options? : LspOptions) -> @moonbitlang/core/json.Json
+
+pub fn to_sarif_json(ToolInfo, @moon-lander-diagnostics.DiagnosticBag, &@span.SourceProvider, registry? : @moon-lander-diagnostics.CodeRegistry) -> @moonbitlang/core/json.Json
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CodecError {
+  InvalidPayload(field~ : String, rule~ : CodecRule)
+}
+pub fn CodecError::message(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub enum CodecRule {
+  InvalidJsonSyntax(String)
+  ExpectedObject
+  ExpectedArray
+  ExpectedString
+  ExpectedInteger
+  ExpectedBoolean
+  MissingField
+  UnsupportedSchemaVersion(Int32)
+  UnknownVariant(String)
+  InvalidDomainValue(String)
+  EmptyToolName
+}
+
+#derive(Eq, @debug.Debug)
+pub struct LspOptions {
+  // private fields
+}
+pub fn LspOptions::default() -> Self
+pub fn LspOptions::plain() -> Self
+pub fn LspOptions::preserve_mep_metadata(Self) -> Bool
+pub fn LspOptions::with_default_uri(Self, String?) -> Self
+pub fn LspOptions::with_preserve_mep_metadata(Self, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ToolInfo {
+  // private fields
+}
+pub fn ToolInfo::information_uri(Self) -> String?
+pub fn ToolInfo::name(Self) -> String
+pub fn ToolInfo::new(name~ : String, version? : String, information_uri? : String) -> Self raise CodecError
+pub fn ToolInfo::version(Self) -> String?
+
+// Type aliases
+
+// Traits

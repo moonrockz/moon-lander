@@ -1,0 +1,288 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-diagnostics"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "moonrockz/moon-lander-diagnostics/location",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror DiagnosticError {
+  InvalidDiagnostic(input~ : String, rule~ : DiagnosticRule)
+}
+pub fn DiagnosticError::message(Self) -> String
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Applicability {
+  MachineApplicable
+  MaybeIncorrect
+  HasPlaceholders
+  Unspecified
+}
+pub impl Show for Applicability
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct BagLimit {
+  // private fields
+}
+pub fn BagLimit::limit(Self) -> Int32?
+pub fn BagLimit::max_count(Int32) -> Self raise DiagnosticError
+pub fn BagLimit::unlimited() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Code {
+  // private fields
+}
+pub fn Code::as_str(Self) -> String
+pub fn Code::matches_prefix(Self, Self) -> Bool
+pub fn Code::parse(String) -> Self raise DiagnosticError
+pub fn Code::to_string(Self) -> String
+pub impl Show for Code
+
+#derive(Eq, @debug.Debug)
+pub struct CodeDescriptor {
+  // private fields
+}
+pub fn CodeDescriptor::code(Self) -> Code
+pub fn CodeDescriptor::default_severity(Self) -> Severity
+pub fn CodeDescriptor::description(Self) -> String?
+pub fn CodeDescriptor::documentation_uri(Self) -> String?
+pub fn CodeDescriptor::is_deprecated(Self) -> Bool
+pub fn CodeDescriptor::new(code~ : Code, default_severity~ : Severity, title~ : String, description? : String, documentation_uri? : String, deprecated? : Bool) -> Self raise DiagnosticError
+pub fn CodeDescriptor::title(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct CodeRegistry {
+  // private fields
+}
+pub fn CodeRegistry::contains(Self, Code) -> Bool
+pub fn CodeRegistry::descriptors(Self) -> ReadOnlyArray[CodeDescriptor]
+pub fn CodeRegistry::empty() -> Self
+pub fn CodeRegistry::get(Self, Code) -> CodeDescriptor?
+pub fn CodeRegistry::length(Self) -> Int32
+pub fn CodeRegistry::matches_any(Self, SuppressionRule) -> Bool
+pub fn CodeRegistry::register(Self, CodeDescriptor) -> Self raise DiagnosticError
+
+#derive(Eq, @debug.Debug)
+pub struct Diagnostic {
+  // private fields
+}
+pub fn Diagnostic::clear_suppression(Self) -> Self
+pub fn Diagnostic::code(Self) -> Code
+pub fn Diagnostic::data(Self) -> @json.Json?
+pub fn Diagnostic::effective_primary(Self) -> @location.Location?
+pub fn Diagnostic::examples(Self) -> ReadOnlyArray[String]
+pub fn Diagnostic::help(Self) -> ReadOnlyArray[String]
+pub fn Diagnostic::is_active_error(Self) -> Bool
+pub fn Diagnostic::is_suppressed(Self) -> Bool
+pub fn Diagnostic::labels(Self) -> ReadOnlyArray[Label]
+pub fn Diagnostic::message(Self) -> String
+pub fn Diagnostic::new(code~ : Code, severity~ : Severity, message~ : String, title? : String, stage? : Stage, primary? : @location.Location) -> Self
+pub fn Diagnostic::notes(Self) -> ReadOnlyArray[String]
+pub fn Diagnostic::primary(Self) -> @location.Location?
+pub fn Diagnostic::severity(Self) -> Severity
+pub fn Diagnostic::stage(Self) -> Stage?
+pub fn Diagnostic::suggestions(Self) -> ReadOnlyArray[Suggestion]
+pub fn Diagnostic::suppression(Self) -> Suppression?
+pub fn Diagnostic::title(Self) -> String
+pub fn Diagnostic::with_data(Self, @json.Json) -> Self
+pub fn Diagnostic::with_example(Self, String) -> Self
+pub fn Diagnostic::with_help(Self, String) -> Self
+pub fn Diagnostic::with_label(Self, Label) -> Self
+pub fn Diagnostic::with_labels(Self, ReadOnlyArray[Label]) -> Self
+pub fn Diagnostic::with_note(Self, String) -> Self
+pub fn Diagnostic::with_primary(Self, @location.Location) -> Self
+pub fn Diagnostic::with_severity(Self, Severity) -> Self
+pub fn Diagnostic::with_stage(Self, Stage) -> Self
+pub fn Diagnostic::with_suggestion(Self, Suggestion) -> Self
+pub fn Diagnostic::with_suppression(Self, Suppression) -> Self
+pub fn Diagnostic::with_title(Self, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticBag {
+  // private fields
+}
+pub fn DiagnosticBag::counts(Self) -> SeverityCounts
+pub fn DiagnosticBag::dedup_by(Self, (Diagnostic) -> String) -> Self
+pub fn DiagnosticBag::diagnostics(Self) -> ReadOnlyArray[Diagnostic]
+pub fn DiagnosticBag::dropped_count(Self) -> Int32
+pub fn DiagnosticBag::empty(limit? : BagLimit) -> Self
+pub fn DiagnosticBag::from_array(ReadOnlyArray[Diagnostic], limit? : BagLimit) -> Self
+pub fn DiagnosticBag::has_errors(Self) -> Bool
+pub fn DiagnosticBag::is_complete(Self) -> Bool
+pub fn DiagnosticBag::is_empty(Self) -> Bool
+pub fn DiagnosticBag::length(Self) -> Int32
+pub fn DiagnosticBag::limit(Self) -> BagLimit
+pub fn DiagnosticBag::push(Self, Diagnostic) -> Self
+pub fn DiagnosticBag::push_all(Self, ReadOnlyArray[Diagnostic]) -> Self
+pub fn DiagnosticBag::sorted(Self) -> Self
+
+#derive(Eq, @debug.Debug)
+pub enum DiagnosticRule {
+  EmptyCode
+  LeadingSeparator(Char)
+  TrailingSeparator(Char)
+  ConsecutiveSeparator
+  InvalidCodeCharacter(Char)
+  EmptySuppressionRule
+  InvalidWildcardPlacement
+  EmptyStage
+  ControlCharacterInStage(Char)
+  NonPositiveBagLimit(Int32)
+  EmptyDocumentationUri
+  DuplicateRegistryCode(String)
+  DowngradeNotAllowed(from~ : Severity, to~ : Severity)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Label {
+  // private fields
+}
+pub fn Label::location(Self) -> @location.Location
+pub fn Label::message(Self) -> String?
+pub fn Label::new(style~ : LabelStyle, location~ : @location.Location, message? : String) -> Self
+pub fn Label::primary(@location.Location, message? : String) -> Self
+pub fn Label::secondary(@location.Location, message? : String) -> Self
+pub fn Label::style(Self) -> LabelStyle
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum LabelStyle {
+  Primary
+  Secondary
+}
+
+#derive(Eq, @debug.Debug)
+pub struct PolicyOutcome {
+  // private fields
+}
+pub fn PolicyOutcome::diagnostics(Self) -> ReadOnlyArray[Diagnostic]
+pub fn PolicyOutcome::policy_diagnostics(Self) -> ReadOnlyArray[Diagnostic]
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Severity {
+  Hint
+  Info
+  Warning
+  Danger
+  Error
+}
+pub fn Severity::can_suppress(Self) -> Bool
+pub fn Severity::is_failing(Self) -> Bool
+pub fn Severity::parse(String) -> Self?
+pub fn Severity::to_string(Self) -> String
+pub impl Show for Severity
+
+#derive(Eq, @debug.Debug)
+pub struct SeverityCounts {
+  // private fields
+}
+pub fn SeverityCounts::danger(Self) -> Int32
+pub fn SeverityCounts::error(Self) -> Int32
+pub fn SeverityCounts::hint(Self) -> Int32
+pub fn SeverityCounts::info(Self) -> Int32
+pub fn SeverityCounts::suppressed(Self) -> Int32
+pub fn SeverityCounts::total(Self) -> Int32
+pub fn SeverityCounts::warning(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct SeverityOverride {
+  // private fields
+}
+pub fn SeverityOverride::rule(Self) -> SuppressionRule
+pub fn SeverityOverride::target(Self) -> Severity
+
+#derive(Eq, @debug.Debug)
+pub struct SeverityPromotion {
+  // private fields
+}
+pub fn SeverityPromotion::from(Self) -> Severity
+pub fn SeverityPromotion::to(Self) -> Severity
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Stage {
+  // private fields
+}
+pub fn Stage::as_str(Self) -> String
+pub fn Stage::parse(String) -> Self raise DiagnosticError
+pub fn Stage::to_string(Self) -> String
+pub impl Show for Stage
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Suggestion {
+  // private fields
+}
+pub fn Suggestion::applicability(Self) -> Applicability
+pub fn Suggestion::edits(Self) -> ReadOnlyArray[TextEdit]
+pub fn Suggestion::message(Self) -> String
+pub fn Suggestion::new(message~ : String, applicability? : Applicability, edits? : ReadOnlyArray[TextEdit], snippet? : String) -> Self
+pub fn Suggestion::snippet(Self) -> String?
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Suppression {
+  // private fields
+}
+pub fn Suppression::new(SuppressionRule, origin? : SuppressionOrigin, reason? : String) -> Self
+pub fn Suppression::origin(Self) -> SuppressionOrigin
+pub fn Suppression::reason(Self) -> String?
+pub fn Suppression::rule(Self) -> SuppressionRule
+
+#derive(Eq, @debug.Debug)
+pub struct SuppressionEntry {
+  // private fields
+}
+pub fn SuppressionEntry::origin(Self) -> SuppressionOrigin
+pub fn SuppressionEntry::reason(Self) -> String?
+pub fn SuppressionEntry::rule(Self) -> SuppressionRule
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SuppressionOrigin {
+  Inline
+  Config
+  Policy
+}
+pub fn SuppressionOrigin::to_string(Self) -> String
+pub impl Show for SuppressionOrigin
+
+#derive(Eq, @debug.Debug)
+pub struct SuppressionPolicy {
+  // private fields
+}
+pub fn SuppressionPolicy::apply(Self, ReadOnlyArray[Diagnostic], registry? : CodeRegistry) -> PolicyOutcome raise DiagnosticError
+pub fn SuppressionPolicy::apply_one(Self, Diagnostic) -> Diagnostic raise DiagnosticError
+pub fn SuppressionPolicy::empty(allow_downgrade? : Bool, allow_suppress_error? : Bool) -> Self
+pub fn SuppressionPolicy::overrides(Self) -> ReadOnlyArray[SeverityOverride]
+pub fn SuppressionPolicy::suppressions(Self) -> ReadOnlyArray[SuppressionEntry]
+pub fn SuppressionPolicy::validate_against(Self, CodeRegistry) -> ReadOnlyArray[Diagnostic]
+pub fn SuppressionPolicy::with_promotion(Self, from~ : Severity, to~ : Severity) -> Self raise DiagnosticError
+pub fn SuppressionPolicy::with_severity_override(Self, SuppressionRule, Severity) -> Self
+pub fn SuppressionPolicy::with_suppression(Self, SuppressionRule, origin? : SuppressionOrigin, reason? : String) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SuppressionRule {
+  // private fields
+}
+pub fn SuppressionRule::base_code(Self) -> Code
+pub fn SuppressionRule::from_code(Code) -> Self
+pub fn SuppressionRule::is_wildcard(Self) -> Bool
+pub fn SuppressionRule::matches(Self, Code) -> Bool
+pub fn SuppressionRule::parse(String) -> Self raise DiagnosticError
+pub fn SuppressionRule::pattern(Self) -> String
+pub fn SuppressionRule::to_string(Self) -> String
+pub impl Show for SuppressionRule
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TextEdit {
+  // private fields
+}
+pub fn TextEdit::location(Self) -> @location.SourceLocation
+pub fn TextEdit::new(@location.SourceLocation, replacement~ : String) -> Self
+pub fn TextEdit::replacement(Self) -> String
+
+// Type aliases
+
+// Traits

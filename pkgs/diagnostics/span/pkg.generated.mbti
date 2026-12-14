@@ -1,0 +1,206 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-diagnostics/span"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn char_display_width(Char) -> Int32
+
+pub fn display_width(StringView, tab_width? : TabWidth) -> Int32
+
+pub fn visual_column_of_utf16(StringView, Int32, tab_width? : TabWidth) -> Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror CoordinateError {
+  InvalidCoordinate(input~ : String, rule~ : CoordinateRule)
+}
+pub fn CoordinateError::message(Self) -> String
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ByteLength {
+  // private fields
+}
+pub fn ByteLength::parse(Int32) -> Self raise CoordinateError
+pub fn ByteLength::value(Self) -> Int32
+pub fn ByteLength::zero() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ByteOffset {
+  // private fields
+}
+pub fn ByteOffset::advance(Self, ByteLength) -> Self
+pub fn ByteOffset::parse(Int32) -> Self raise CoordinateError
+pub fn ByteOffset::value(Self) -> Int32
+pub fn ByteOffset::zero() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ByteSpan {
+  // private fields
+}
+pub fn ByteSpan::contains(Self, ByteOffset) -> Bool
+pub fn ByteSpan::end(Self) -> ByteOffset
+pub fn ByteSpan::from_offset_and_length(ByteOffset, ByteLength) -> Self
+pub fn ByteSpan::is_empty(Self) -> Bool
+pub fn ByteSpan::length(Self) -> ByteLength
+pub fn ByteSpan::merge(Self, Self) -> Self
+pub fn ByteSpan::new(ByteOffset, ByteOffset) -> Self raise CoordinateError
+pub fn ByteSpan::overlaps(Self, Self) -> Bool
+pub fn ByteSpan::point(ByteOffset) -> Self
+pub fn ByteSpan::start(Self) -> ByteOffset
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Column {
+  // private fields
+}
+pub fn Column::first() -> Self
+pub fn Column::parse(Int32) -> Self raise CoordinateError
+pub fn Column::value(Self) -> Int32
+pub fn Column::zero_based(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum ColumnUnit {
+  Utf16
+  Scalar
+  Utf8Byte
+}
+pub impl Show for ColumnUnit
+
+#derive(Eq, @debug.Debug)
+pub enum CoordinateRule {
+  EmptySourceId
+  NullInSourceId
+  NegativeOffset(Int32)
+  NegativeLength(Int32)
+  NonPositiveLine(Int32)
+  NonPositiveColumn(Int32)
+  NonPositiveTabWidth(Int32)
+  ReversedSpan(start~ : Int32, end~ : Int32)
+  MismatchedColumnUnit(start~ : ColumnUnit, end~ : ColumnUnit)
+  ReversedRange
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Line {
+  // private fields
+}
+pub fn Line::first() -> Self
+pub fn Line::parse(Int32) -> Self raise CoordinateError
+pub fn Line::value(Self) -> Int32
+pub fn Line::zero_based(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LineCol {
+  // private fields
+}
+pub fn LineCol::column(Self) -> Column
+pub fn LineCol::line(Self) -> Line
+pub fn LineCol::new(Line, Column, unit~ : ColumnUnit) -> Self
+pub fn LineCol::unit(Self) -> ColumnUnit
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LineColRange {
+  // private fields
+}
+pub fn LineColRange::end(Self) -> LineCol
+pub fn LineColRange::is_empty(Self) -> Bool
+pub fn LineColRange::is_single_line(Self) -> Bool
+pub fn LineColRange::new(LineCol, LineCol) -> Self raise CoordinateError
+pub fn LineColRange::point(LineCol) -> Self
+pub fn LineColRange::start(Self) -> LineCol
+pub fn LineColRange::unit(Self) -> ColumnUnit
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SourceId {
+  // private fields
+}
+pub fn SourceId::as_str(Self) -> String
+pub fn SourceId::parse(String) -> Self raise CoordinateError
+pub fn SourceId::to_string(Self) -> String
+pub impl Show for SourceId
+
+#derive(Eq, @debug.Debug)
+pub struct SourceMap {
+  // private fields
+}
+pub fn SourceMap::contains(Self, SourceId) -> Bool
+pub fn SourceMap::empty() -> Self
+pub fn SourceMap::get(Self, SourceId) -> SourceText?
+pub fn SourceMap::length(Self) -> Int32
+pub fn SourceMap::with_source(Self, SourceId, SourceText) -> Self
+pub fn SourceMap::with_text(Self, SourceId, String) -> Self
+pub impl SourceProvider for SourceMap
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SourceOrigin {
+  User
+  BuiltIn
+  Generated
+  Synthetic
+}
+pub impl Show for SourceOrigin
+
+#derive(Eq, @debug.Debug)
+pub struct SourceText {
+  // private fields
+}
+pub fn SourceText::byte_len(Self) -> ByteLength
+pub fn SourceText::byte_span_to_line_col_range(Self, ByteSpan, ColumnUnit) -> LineColRange
+pub fn SourceText::byte_span_to_utf16(Self, ByteSpan) -> Utf16Span
+pub fn SourceText::byte_to_line_col(Self, ByteOffset, ColumnUnit) -> LineCol
+pub fn SourceText::byte_to_utf16(Self, ByteOffset) -> Utf16Offset
+pub fn SourceText::line_byte_span(Self, Line) -> ByteSpan?
+pub fn SourceText::line_col_range_to_byte(Self, LineColRange) -> ByteSpan
+pub fn SourceText::line_col_range_to_utf16(Self, LineColRange) -> Utf16Span
+pub fn SourceText::line_col_to_byte(Self, LineCol) -> ByteOffset
+pub fn SourceText::line_col_to_utf16(Self, LineCol) -> Utf16Offset
+pub fn SourceText::line_count(Self) -> Int32
+pub fn SourceText::line_text(Self, Line) -> StringView?
+pub fn SourceText::line_utf16_span(Self, Line) -> Utf16Span?
+pub fn SourceText::new(String) -> Self
+pub fn SourceText::text(Self) -> String
+pub fn SourceText::utf16_len(Self) -> Int32
+pub fn SourceText::utf16_span_to_byte(Self, Utf16Span) -> ByteSpan
+pub fn SourceText::utf16_span_to_line_col_range(Self, Utf16Span, ColumnUnit) -> LineColRange
+pub fn SourceText::utf16_to_byte(Self, Utf16Offset) -> ByteOffset
+pub fn SourceText::utf16_to_line_col(Self, Utf16Offset, ColumnUnit) -> LineCol
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TabWidth {
+  // private fields
+}
+pub fn TabWidth::default() -> Self
+pub fn TabWidth::parse(Int32) -> Self raise CoordinateError
+pub fn TabWidth::value(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Utf16Offset {
+  // private fields
+}
+pub fn Utf16Offset::parse(Int32) -> Self raise CoordinateError
+pub fn Utf16Offset::value(Self) -> Int32
+pub fn Utf16Offset::zero() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Utf16Span {
+  // private fields
+}
+pub fn Utf16Span::contains(Self, Utf16Offset) -> Bool
+pub fn Utf16Span::end(Self) -> Utf16Offset
+pub fn Utf16Span::is_empty(Self) -> Bool
+pub fn Utf16Span::length(Self) -> Int32
+pub fn Utf16Span::merge(Self, Self) -> Self
+pub fn Utf16Span::new(Utf16Offset, Utf16Offset) -> Self raise CoordinateError
+pub fn Utf16Span::overlaps(Self, Self) -> Bool
+pub fn Utf16Span::point(Utf16Offset) -> Self
+pub fn Utf16Span::start(Self) -> Utf16Offset
+
+// Type aliases
+
+// Traits
+pub trait SourceProvider {
+  fn get_source(Self, SourceId) -> SourceText?
+}

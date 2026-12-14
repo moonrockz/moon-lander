@@ -1,0 +1,230 @@
+----
+import {
+  "moonbitlang/async@0.22.11",
+  "moonbitlang/async@0.22.11/process",
+  "moonbitlang/async@0.22.11/fs",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+----
+
+///|
+/// Fail when a target leg of the portable diagnostics tests runs zero tests.
+///
+/// `moon test` exits with 0 when a package has no test entry for a target.
+/// This check runs each diagnostics package and test suite for each target
+/// (`wasm`, `wasm-gc`, `js`, `native`) and requires a test count above zero.
+///
+/// Usage: `mise run check:diagnostics [-- <target>...]`, or
+/// `moonx scripts/toolchain.mbtx scripts/check-diagnostics.mbtx`.
+
+///|
+#derive(Eq, Debug)
+priv enum Target {
+  Wasm
+  WasmGc
+  Js
+  Native
+}
+
+///|
+fn Target::name(self : Target) -> String {
+  match self {
+    Wasm => "wasm"
+    WasmGc => "wasm-gc"
+    Js => "js"
+    Native => "native"
+  }
+}
+
+///|
+#derive(Debug)
+priv suberror ArgError {
+  UnknownArgument(String)
+}
+
+///|
+fn Target::parse(raw : String) -> Target raise ArgError {
+  match raw {
+    "wasm" => Wasm
+    "wasm-gc" => WasmGc
+    "js" => Js
+    "native" => Native
+    _ => raise UnknownArgument(raw)
+  }
+}
+
+///|
+let all_targets : Array[Target] = [Wasm, WasmGc, Js, Native]
+
+///|
+/// Parse CLI arguments into typed targets, rejecting any unknown flag or name.
+/// A bare `--` separator (as passed by `mise run check:diagnostics -- wasm`) is skipped once.
+fn parse_targets(args : ArrayView[String]) -> Array[Target] raise ArgError {
+  let parsed : Array[Target] = []
+  let mut seen_sep = false
+  for arg in args {
+    if arg == "--" && !seen_sep {
+      seen_sep = true
+      continue
+    }
+    parsed.push(Target::parse(arg))
+  }
+  if parsed.is_empty() {
+    all_targets
+  } else {
+    parsed
+  }
+}
+
+///|
+/// The portable diagnostics packages and test suites, relative to the workspace root.
+let paths : Array[String] = [
+  "pkgs/diagnostics/span", "pkgs/diagnostics/location", "pkgs/diagnostics", "pkgs/diagnostics/render",
+  "pkgs/diagnostics/json", "tests/diagnostics-laws", "tests/diagnostics-acceptance",
+]
+
+///|
+/// The `(path, target)` legs to run for `targets`, target by target, in path order.
+fn legs(targets : Array[Target]) -> Array[(String, String)] {
+  let result = []
+  for target in targets {
+    for path in paths {
+      result.push((path, target.name()))
+    }
+  }
+  result
+}
+
+///|
+/// The count of the last `Total tests: N, ...` line in the output of `moon test`, or `None`.
+fn test_count(output : String) -> Int32? {
+  let mut count = None
+  for line in output.split("\n") {
+    let line = line.trim(chars=" \t\r")
+    guard line.strip_prefix("Total tests: ") is Some(rest) else { continue }
+    guard rest.split(",").next() is Some(number) else { continue }
+    count = Some(@string.parse_int(number) catch { _ => continue })
+  }
+  count
+}
+
+///|
+async fn main {
+  let targets = parse_targets(@env.args()[1:]) catch {
+    UnknownArgument(arg) => {
+      println(
+        "❌ Unknown argument: \{arg}. Usage: check-diagnostics.mbtx [wasm|wasm-gc|js|native]...",
+      )
+      @env.exit(1)
+      []
+    }
+  }
+  for leg in legs(targets) {
+    let (path, target) = leg
+    let (code, out, err) = @process.collect_output("moon", [
+      "test", "--deny-warn", "--target", target, path,
+    ])
+    let output = out.text() + err.text()
+    guard code == 0 else {
+      println(output)
+      println("❌ The diagnostics tests failed: \{path} on \{target}")
+      @env.exit(if code > 0 { code } else { 1 })
+    }
+    match test_count(output) {
+      Some(count) if count > 0 =>
+        println("✅ \{path} on \{target}: \{count} tests")
+      Some(_) | None => {
+        println(output)
+        println("❌ \{path} on \{target} ran zero tests")
+        @env.exit(1)
+      }
+    }
+  }
+}
+
+///|
+test "legs cover each diagnostics path on each target" {
+  assert_eq(legs(all_targets).length(), paths.length() * 4)
+  assert_eq(legs([WasmGc]), paths.map(path => (path, "wasm-gc")))
+}
+
+///|
+test "parse_targets parses known targets and rejects unknown flags or names" {
+  assert_eq(parse_targets([]), all_targets)
+  assert_eq(parse_targets(["--", "js", "native"]), [Js, Native])
+  try parse_targets(["--bogus"]) catch {
+    UnknownArgument(arg) => assert_eq(arg, "--bogus")
+  } noraise {
+    _ => fail("expected UnknownArgument for --bogus")
+  }
+  try parse_targets(["jss"]) catch {
+    UnknownArgument(arg) => assert_eq(arg, "jss")
+  } noraise {
+    _ => fail("expected UnknownArgument for jss")
+  }
+}
+
+///|
+test "test_count reads the last total line" {
+  assert_eq(
+    test_count(
+      "Total tests: 2, passed: 2, failed: 0.\r\nTotal tests: 7, passed: 7, failed: 0.\r\n",
+    ),
+    Some(7),
+  )
+  assert_eq(
+    test_count(
+      "Warning: no test entry found.\nTotal tests: 0, passed: 0, failed: 0.\n",
+    ),
+    Some(0),
+  )
+  assert_eq(test_count("Finished. moon: no work to do\n"), None)
+}
+
+///|
+async test "a leg that runs zero tests fails the check" {
+  let script = @fs.realpath("check-diagnostics.mbtx")
+  let dir = @fs.tmpdir(prefix="lander-diagnostics")
+  defer @fs.rmdir(dir, recursive=true)
+  @fs.write_file(
+    "\{dir}/moon.mod",
+    "name = \"fixture/root\"\nprivate = true\nversion = \"0.0.1\"\n",
+  )
+  for path in paths {
+    if !@fs.exists("\{dir}/\{path}") {
+      @fs.mkdir("\{dir}/\{path}", recursive=true)
+    }
+    @fs.write_file("\{dir}/\{path}/moon.pkg", "")
+    guard path != paths[paths.length() - 1] else { continue }
+    @fs.write_file(
+      "\{dir}/\{path}/one_test.mbt",
+      "///|\ntest \"one\" {\n  assert_eq(1, 1)\n}\n",
+    )
+  }
+  let last = paths[paths.length() - 1]
+  @fs.write_file(
+    "\{dir}/\{last}/core.mbt",
+    "///|\npub fn answer() -> Int32 {\n  42\n}\n",
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "wasm"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_true(code != 0, msg=output)
+  assert_true(output.contains("\{last} on wasm ran zero tests"), msg=output)
+  @fs.write_file(
+    "\{dir}/\{last}/core_test.mbt",
+    "///|\ntest \"one\" {\n  assert_eq(1, 1)\n}\n",
+  )
+  let (code, out, err) = @process.collect_output(
+    "moonx",
+    [script, "wasm"],
+    cwd=dir,
+  )
+  let output = out.text() + err.text()
+  assert_eq(code, 0, msg=output)
+  assert_true(output.contains("\{last} on wasm: 1 tests"), msg=output)
+}

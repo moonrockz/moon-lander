@@ -9,16 +9,16 @@ module that uses them.
 
 ### Requirement: Framework module set
 
-The workspace SHALL provide thirteen framework modules:
-`moonrockz/moon-lander-<name>` in `pkgs/<name>` for core, logging, config,
-mediator, hosting, logging-hosting-async, actors, moonx, hubs, plugins,
+The workspace SHALL provide fourteen framework modules:
+`moonrockz/moon-lander-<name>` in `pkgs/<name>` for core, logging, diagnostics,
+config, mediator, hosting, logging-hosting-async, actors, moonx, hubs, plugins,
 eventing and runtime, and `moonrockz/moon-lander` in `pkgs/lander`. Each MUST
 be a member of `moon.work`.
 
 #### Scenario: Members of the workspace
 
 - **WHEN** `mise run validate` reads `moon.work`
-- **THEN** it finds the thirteen framework modules in their folders, each with a `moon.mod` that gives its module name
+- **THEN** it finds the fourteen framework modules in their folders, each with a `moon.mod` that gives its module name
 
 #### Scenario: Old package paths are gone
 
@@ -29,6 +29,11 @@ be a member of `moon.work`.
 
 - **WHEN** `moon.work` does not list `./pkgs/logging`
 - **THEN** `mise run validate` fails and names the folder `pkgs/logging`
+
+#### Scenario: Diagnostics module is missing from the workspace
+
+- **WHEN** `moon.work` does not list `./pkgs/diagnostics`
+- **THEN** `mise run validate` fails and names the folder `pkgs/diagnostics`
 
 #### Scenario: Optional logging runtime module is missing from the workspace
 
@@ -90,10 +95,10 @@ Other packages of the module SHALL be below it, for example
 
 Config SHALL import only core and logging; logging-hosting-async and mediator only
 core, logging and runtime; actors only core and runtime; hosting only core, logging,
-config and logging-hosting-async; the umbrella only those eight modules. Core and
-logging MUST import only core standard packages. Actors MUST use no external package
-except `moonrockz/ion/ion`. Moonx MUST import no framework module or canonical async,
-and no framework module MAY import moonx.
+config and logging-hosting-async; the umbrella only those eight modules. Core,
+logging and diagnostics MUST import only core standard packages. Actors MUST use no
+external package except `moonrockz/ion/ion`. Moonx MUST import no framework module
+or canonical async, and no framework module MAY import moonx.
 
 #### Scenario: Mediator without configuration parsers
 
@@ -110,6 +115,11 @@ and no framework module MAY import moonx.
 - **WHEN** a consumer module imports only `moonrockz/moon-lander-logging`
 - **THEN** its resolved dependencies hold no module except `moonrockz/moon-lander-logging`
 
+#### Scenario: Diagnostics has no third-party dependency
+
+- **WHEN** a consumer module imports only `moonrockz/moon-lander-diagnostics`
+- **THEN** its resolved dependencies hold no module except `moonrockz/moon-lander-diagnostics` and hold no configuration, format, async, or Ion module
+
 #### Scenario: Import against the direction
 
 - **WHEN** the `moon.mod` of `pkgs/config` imports `moonrockz/moon-lander-hosting`
@@ -120,6 +130,11 @@ and no framework module MAY import moonx.
 - **WHEN** the `moon.mod` of `pkgs/logging` imports `moonrockz/moon-lander-core`
 - **THEN** `mise run validate` fails and names both modules
 
+#### Scenario: Diagnostics imports a framework module
+
+- **WHEN** the `moon.mod` of `pkgs/diagnostics` imports `moonrockz/moon-lander-core` or `moonrockz/moon-lander-config`
+- **THEN** `mise run validate` fails and names both modules
+
 #### Scenario: Core imports a third-party module
 
 - **WHEN** the `moon.mod` of `pkgs/core` imports `moonrockz/ion`
@@ -128,6 +143,11 @@ and no framework module MAY import moonx.
 #### Scenario: Logging imports a third-party module
 
 - **WHEN** the `moon.mod` of `pkgs/logging` imports `moonbitlang/async`
+- **THEN** `mise run validate` fails and names the module
+
+#### Scenario: Diagnostics imports a third-party module
+
+- **WHEN** the `moon.mod` of `pkgs/diagnostics` imports `moonrockz/ion` or `moonbitlang/async`
 - **THEN** `mise run validate` fails and names the module
 
 #### Scenario: Standalone async sinks do not resolve the application host
@@ -192,7 +212,7 @@ and no framework module MAY import moonx.
 
 ### Requirement: One version for the framework modules
 
-The thirteen framework modules and `moonrockz/signalr` SHALL have the version of
+The fourteen framework modules and `moonrockz/signalr` SHALL have the version of
 the root `moon.mod`. Each import of one of these modules by another MUST use
 that version.
 
@@ -204,7 +224,12 @@ that version.
 #### Scenario: Set the version
 
 - **WHEN** a maintainer runs `moonx scripts/versions.mbtx set 0.4.0`
-- **THEN** the thirteen framework modules, `moonrockz/signalr` and each import of one by another get `0.4.0`
+- **THEN** the fourteen framework modules, `moonrockz/signalr` and each import of one by another get `0.4.0`
+
+#### Scenario: Diagnostics version drift
+
+- **WHEN** `pkgs/diagnostics/moon.mod` has another version than the root `moon.mod`
+- **THEN** `mise run validate:versions` fails and names the file and both versions
 
 #### Scenario: Optional logging runtime version drift
 

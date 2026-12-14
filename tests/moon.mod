@@ -12,6 +12,7 @@ import {
   "moonrockz/moon-lander-core@0.23.0",
   "moonrockz/moon-lander-config@0.23.0",
   "moonrockz/moon-lander-logging@0.23.0",
+  "moonrockz/moon-lander-diagnostics@0.23.0",
   "moonrockz/moon-lander-mediator@0.23.0",
   "moonrockz/moon-lander-hosting@0.23.0",
   "moonrockz/moon-lander-moonx@0.23.0",

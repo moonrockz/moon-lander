@@ -1,0 +1,10 @@
+import {
+  "moonbitlang/core/json" @core_json,
+  "moonrockz/moon-lander-diagnostics" @diagnostics,
+  "moonrockz/moon-lander-diagnostics/location",
+  "moonrockz/moon-lander-diagnostics/span",
+}
+
+import {
+  "moonrockz/moon-lander-diagnostics/json" @diag_json,
+} for "test"

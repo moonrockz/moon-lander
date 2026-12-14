@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add-shared-diagnostics: design</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>add-shared-diagnostics: design</h1>
+<p class="meta">add-shared-diagnostics | 2026-12-14 | proposed | bead: lander-hkw</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#architecture">Package architecture and worked journey</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#ecosystem">Ecosystem adoption matrix</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+<li><a href="#open-questions">Open questions</a></li>
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>See <a href="proposal.md">proposal.md</a> for motivation. A five-repository ecosystem survey across <code>moonrockz/smithy</code>, <code>moonrockz/krueger</code>, <code>moonrockz/gleam-parser</code>, <code>moonrockz/moonspec</code>, and <code>finos/morphir-moonbit</code> identified the full set of diagnostic shapes that Moon-Lander must cover without loss:</p>
+<ul>
+<li><strong>Source coordinates:</strong> byte offsets (<code>gleam-parser</code>), UTF-16 code-unit offsets (<code>smithy</code>, LSP, <code>morphir-moonbit</code> MEP), Unicode scalar columns (<code>krueger</code>), and line-only locations (<code>moonspec</code>).</li>
+<li><strong>Non-source locations:</strong> RFC 6901 JSON Pointers with physical occurrence and field-order tracking (<code>smithy</code> value/codec findings), logical IR/AST/shape addresses with optional backing source (<code>morphir-moonbit</code> IR, <code>krueger</code> AST printer, <code>smithy</code> semantic model), and 0-based transcript entries with peer identity, related entry indices, and nested payload findings (<code>smithy-2qe.34.8</code>).</li>
+<li><strong>Policy and severity:</strong> five-level severities (<code>ERROR</code>, <code>DANGER</code>, <code>WARNING</code>, <code>INFO</code>, <code>HINT</code>), hierarchical dot-prefix and wildcard namespace suppressions, upgrade-only severity overrides, and diagnostics emitted for unknown suppression codes.</li>
+<li><strong>Outputs:</strong> compact one-line reports, multi-file codespan terminal reports with Unicode display width and per-line ANSI styling, structured styled blocks (Elm-style), canonical JSON and JSONL streaming, LSP 3.17 / MEP diagnostics, and SARIF 2.1.0 logs.</li>
+</ul>
+<p>Moon-Lander enforces strict workspace module boundaries (see <a href="specs/framework-modules/spec.md">framework-modules</a>) and four-target portability (<code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, <code>native</code>) with zero I/O in domain packages.</p>
+
+<h2 id="goals">Goals and non-goals</h2>
+<p><strong>Goals:</strong> Deliver <code>moonrockz/moon-lander-diagnostics</code> in <code>pkgs/diagnostics/</code> with zero external or sibling framework dependencies, five acyclic packages, immutable domain types with smart constructors, pure terminal and styled-block renderers, and lossless JSON/JSONL, LSP 3.17 / MEP, and SARIF 2.1.0 codecs that cover all five surveyed repositories without information loss.</p>
+<p><strong>Non-goals:</strong> Filesystem reads or TTY / <code>NO_COLOR</code> detection inside the library, interactive UI or editor integration, migrating the five consumer repositories in this change, or owning consumer-specific test/binary formats (Cucumber Messages NDJSON, JUnit XML, Ion binary encoding).</p>
+
+<h2 id="architecture">Package architecture and worked journey</h2>
+<p>Follow one worked example through every layer: a Smithy JSON-RPC transcript validator reports a <code>Danger</code> finding <code>SM-RPC.Payload.DuplicateField</code> on transcript entry <code>3</code> sent by peer <code>client</code>, pointing both to line <code>42</code> in <code>session.jsonl</code> (a line containing a tab and a non-BMP emoji) and to nested payload field <code>params/items</code> (second occurrence), plus a related label on entry <code>1</code>, a <code>TextEdit</code> fix suggestion, and a user suppression rule <code>SM-RPC.Payload.*</code> checked against a <code>CodeRegistry</code>.</p>
+
+<svg viewBox="0 0 820 260" role="img" aria-label="Five-package acyclic dependency graph for moonrockz/moon-lander-diagnostics">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+    </marker>
+  </defs>
+  <g stroke="currentColor" fill="none" stroke-width="1.5" font-family="ui-monospace, monospace" font-size="13">
+    <rect x="290" y="16" width="240" height="44" rx="6" fill="var(--panel)"/>
+    <text x="410" y="43" text-anchor="middle" fill="currentColor" stroke="none">span (coordinates, SourceText)</text>
+
+    <rect x="270" y="96" width="280" height="44" rx="6" fill="var(--panel)"/>
+    <text x="410" y="123" text-anchor="middle" fill="currentColor" stroke="none">location (Source, DocumentPath, ...)</text>
+
+    <rect x="255" y="176" width="310" height="44" rx="6" fill="var(--panel)"/>
+    <text x="410" y="203" text-anchor="middle" fill="currentColor" stroke="none">root (Diagnostic, Code, Bag, Policy)</text>
+
+    <rect x="20" y="176" width="200" height="44" rx="6" fill="var(--panel)"/>
+    <text x="120" y="203" text-anchor="middle" fill="currentColor" stroke="none">render (short, codespan, Block)</text>
+
+    <rect x="600" y="176" width="200" height="44" rx="6" fill="var(--panel)"/>
+    <text x="700" y="203" text-anchor="middle" fill="currentColor" stroke="none">json (JSON/JSONL, LSP, SARIF)</text>
+
+    <line x1="410" y1="96" x2="410" y2="62" marker-end="url(#arrow)"/>
+    <line x1="410" y1="176" x2="410" y2="142" marker-end="url(#arrow)"/>
+    <line x1="220" y1="198" x2="253" y2="198" marker-end="url(#arrow)"/>
+    <line x1="600" y1="198" x2="567" y2="198" marker-end="url(#arrow)"/>
+    <path d="M 120 176 L 120 38 L 288 38" marker-end="url(#arrow)"/>
+    <path d="M 700 176 L 700 38 L 532 38" marker-end="url(#arrow)"/>
+  </g>
+</svg>
+
+<p>The worked finding flows purely from bottom to top without I/O:</p>
+<ol>
+<li><code>span</code> parses <code>SourceId</code> (<code>session.jsonl</code>), indexes the UTF-8 buffer into <code>SourceText</code>, and maps the UTF-16 span on line <code>42</code> into exact visual columns and 0-based LSP UTF-16 positions.</li>
+<li><code>location</code> constructs <code>Location::Entry</code> (index <code>3</code>, peer <code>client</code>, backing <code>SourceLocation</code>, nested <code>DocumentPath([Field("params", None), Field("items", Some(2))])</code> projecting to <code>/params/items</code>) and a secondary <code>Location::Entry(index=1)</code>.</li>
+<li>Root (<code>diagnostics</code>) constructs the immutable <code>Diagnostic</code>, validates the policy against <code>CodeRegistry</code>, attaches <code>Some(Suppression)</code> while keeping <code>Severity::Danger</code> intact, and inserts the result into a bounded <code>DiagnosticBag</code>.</li>
+<li><code>render</code> formats the diagnostic to a one-line summary, a multi-file codespan terminal report with Unicode-aligned underlines and per-line ANSI escapes, or an array of semantic <code>Block</code> values.</li>
+<li><code>json</code> encodes the bag losslessly to canonical JSON/JSONL, converts it to LSP 3.17 / MEP JSON, and emits a SARIF 2.1.0 log with rules, <code>physicalLocation</code>, <code>logicalLocations</code>, <code>suppressions</code>, and <code>fixes</code>.</li>
+</ol>
+
+<h2 id="decisions">Decisions</h2>
+
+<h3 id="mod-1">MOD-1. Ship as a zero-dependency 14th framework module outside the umbrella (Owner)</h3>
+<p><strong>Constraint:</strong> Consumers such as <code>gleam-parser</code>, <code>krueger</code>, and <code>smithy-syntax</code> are low-level parsers and compilers that must not pull in configuration parsers, async runtimes, or Ion codecs. Moon-Lander requires a strict dependency direction checked by <code>mise run validate</code>.</p>
+<p><strong>Choice:</strong> Add <code>moonrockz/moon-lander-diagnostics</code> in <code>pkgs/diagnostics/</code> as a 14th framework module with zero third-party or sibling framework dependencies (<code>moonbitlang/core</code> only), placed at the bottom layer alongside <code>core</code>, <code>logging</code>, and <code>runtime</code>. Do not add it to the umbrella <code>pkgs/lander/moon.mod</code> by default so hosting-only applications do not inherit diagnostic renderers and codecs unless requested.</p>
+<p><strong>Alternatives considered:</strong> (1) Placing diagnostics inside <code>moonrockz/moon-lander-core</code> would bloat core with Unicode display-width tables, codespan layout, and SARIF emission. (2) Publishing as an unrelated standalone name (<code>moonrockz/diagnostics</code>) would break the framework naming requested in <code>lander-hkw</code> and complicate shared workspace discovery.</p>
+
+<h3 id="span-1">SPAN-1. Use unit-tagged checked coordinates and pure <code>SourceText</code> / <code>SourceProvider</code> (Owner)</h3>
+<p><strong>Constraint:</strong> Surveyed repos use three distinct column systems (UTF-16 in Smithy and LSP, Unicode scalar in Krueger, UTF-8 byte offsets in Gleam) and must work identically on <code>wasm</code>, <code>wasm-gc</code>, <code>js</code>, and <code>native</code> without filesystem I/O.</p>
+<p><strong>Choice:</strong> Model coordinates with private-field smart constructors in <code>pkgs/diagnostics/span/</code>: <code>SourceId</code>, <code>SourceOrigin</code> (<code>User | BuiltIn | Generated | Synthetic</code>), <code>ByteOffset</code>, <code>Utf16Offset</code>, <code>ByteLength</code>, <code>Line</code> (1-based), <code>Column</code> (1-based), <code>ColumnUnit</code> (<code>Utf16 | Scalar | Utf8Byte</code>), <code>ByteSpan</code>, <code>Utf16Span</code>, and <code>LineColRange</code>. Every invalid boundary raises a typed <code>CoordinateError</code>.</p>
+<p><code>SourceText</code> precomputes line starts for <code>\n</code>, <code>\r\n</code>, and <code>\r</code>, performs O(log L) binary-search line lookups, clamps EOF spans safely, and includes a pure Unicode East Asian Width + combining-mark display-width table (matching <code>gleam-parser</code>). Renderers and LSP converters take an explicit pure <code>SourceProvider</code> (with a built-in immutable <code>SourceMap</code> implementation) rather than reading disk files. When a source is missing, renderers degrade gracefully to a location header instead of failing.</p>
+<pre><code class="language-moonbit">pub(all) enum ColumnUnit {
+  Utf16
+  Scalar
+  Utf8Byte
+}
+
+pub(all) enum SourceOrigin {
+  User
+  BuiltIn
+  Generated
+  Synthetic
+}
+
+pub trait SourceProvider {
+  get_source(Self, SourceId) -&gt; SourceText?
+}</code></pre>
+<p><strong>Alternatives considered:</strong> Storing raw <code>Int</code> offsets or normalizing everything to UTF-8 bytes on construction was rejected because Smithy and LSP native inputs are UTF-16, Krueger reports scalar columns, and callers may not always have full source text when constructing a diagnostic.</p>
+
+<h3 id="loc-1">LOC-1. Represent source and non-source targets in one lossless <code>Location</code> enum (Call)</h3>
+<p><strong>Constraint:</strong> Four of five surveyed repos emit non-source diagnostics (Smithy JSON Pointers and transcript entries, Morphir IR node paths, Krueger AST printer paths, Moonspec line-only parse errors) and must attach secondary labels to any location kind.</p>
+<p><strong>Choice:</strong> Define a closed five-variant <code>Location</code> enum in <code>pkgs/diagnostics/location/</code>:</p>
+<pre><code class="language-moonbit">pub(all) enum SpanRef {
+  Utf16(Utf16Span)
+  Bytes(ByteSpan)
+  LineCol(LineColRange)
+  LineOnly(Line)
+  WholeSource
+}
+
+pub(all) enum PathStep {
+  Field(name~ : String, occurrence~ : Int?)
+  Index(Int)
+  MapKey(String)
+  FieldPosition(Int)
+  FieldNamePosition(Int)
+}
+
+pub(all) enum Location {
+  Source(SourceLocation)
+  DocumentPath(DocumentLocation)
+  Logical(LogicalLocation)
+  Entry(EntryLocation)
+  Composite(primary~ : Location, context~ : Location)
+}</code></pre>
+<p><code>DocumentLocation</code> holds optional <code>SourceId</code>, <code>ReadOnlyArray[PathStep]</code>, <code>complete : Bool</code>, optional <code>SpanRef</code>, and projects deterministically to an RFC 6901 JSON Pointer. <code>EntryLocation</code> holds checked 0-based <code>EntryIndex</code>, optional checked <code>PeerName</code>, optional <code>SourceLocation</code>, and optional nested <code>Location</code>. <code>LogicalLocation</code> holds a checked <code>LocationScheme</code>, non-empty path segments, and optional <code>SourceLocation</code>. Because <code>Label</code> holds a <code>Location</code>, secondary labels work uniformly across source spans and transcript entry references.</p>
+<p><strong>Alternatives considered:</strong> Flattening optional <code>span?</code>, <code>json_pointer?</code>, and <code>entry_index?</code> fields onto one flat struct violates Moon-Lander's domain-modeling rules and makes invalid combinations representable.</p>
+
+<h3 id="model-1">MODEL-1. Use five-level <code>Severity</code> with orthogonal <code>Suppression</code> (Owner)</h3>
+<p><strong>Constraint:</strong> Smithy distinguishes <code>ERROR</code>, <code>DANGER</code>, <code>WARNING</code>, <code>NOTE</code>, and <code>SUPPRESSED</code>; LSP and Morphir use <code>Error</code>, <code>Warning</code>, <code>Info</code>, and <code>Hint</code>; SARIF requires suppressed results to retain their original <code>level</code> while recording a separate <code>suppressions[]</code> array.</p>
+<p><strong>Choice:</strong> Define <code>Severity = Error | Danger | Warning | Info | Hint</code> with total order <code>Error &gt; Danger &gt; Warning &gt; Info &gt; Hint</code>. Store suppression orthogonally on <code>Diagnostic</code> as <code>suppression : Suppression?</code> containing optional reason text, the matched <code>SuppressionRule</code>, and <code>SuppressionOrigin</code> (<code>Inline | Config | Policy</code>). Suppressed diagnostics preserve their original severity for auditing, SARIF export, and re-evaluation, and <code>DiagnosticBag::has_errors()</code> ignores suppressed diagnostics by default while exposing explicit queries for all diagnostics.</p>
+<p><strong>Alternatives considered:</strong> Making <code>Suppressed</code> a <code>Severity</code> variant loses the original level, breaks SARIF <code>suppressions[]</code> semantics, and complicates severity-threshold checks.</p>
+
+<h3 id="model-2">MODEL-2. Support hyphen and dot diagnostic codes with hierarchical matching and registry checks (Owner)</h3>
+<p><strong>Constraint:</strong> Existing repositories use both hyphen-prefixed codes (<code>SM-SCAN-001</code>, <code>KR-PARSE-012</code>, <code>GL-PARSE-001</code>) and dot-hierarchical codes (<code>morphir.naming.collision</code>, <code>EmitEachSelector.Unused</code>). Smithy requires hierarchical prefix and wildcard suppressions plus upgrade-only severity overrides; Morphir requires reporting unknown suppression codes as diagnostics.</p>
+<p><strong>Choice:</strong> Parse <code>Code</code> with a smart constructor accepting non-empty ASCII segments of <code>[A-Za-z0-9_]</code> joined by <code>.</code> or <code>-</code> (rejecting empty text, whitespace, leading/trailing separators, and consecutive separators). Expose <code>matches_prefix(Code)</code> (true on exact equality or when the target continues with a separator boundary <code>.</code> or <code>-</code>) and checked <code>SuppressionRule</code> supporting exact codes and trailing <code>.*</code> / <code>-*</code> namespace wildcards.</p>
+<p><code>CodeRegistry</code> maps registered <code>Code</code> values to immutable <code>CodeDescriptor</code> records (default severity, short title, optional documentation URI, deprecated flag). <code>SuppressionPolicy</code> applies rules purely and deterministically: overrides are upgrade-only by default (attempting to downgrade returns a typed <code>PolicyError::DowngradeNotAllowed</code> unless an explicit policy option permits downgrades), and evaluating a policy against a <code>CodeRegistry</code> returns both the transformed diagnostics and a list of diagnostics naming any unknown suppression or override codes.</p>
+<p><strong>Alternatives considered:</strong> Restricting codes to only dot-separated segments would break Smithy, Krueger, and Gleam-Parser code identifiers during adoption.</p>
+
+<h3 id="model-3">MODEL-3. Provide immutable <code>Diagnostic</code>, fix <code>Suggestion</code>, escape-hatch <code>data</code>, and bounded <code>DiagnosticBag</code> (Call)</h3>
+<p><strong>Constraint:</strong> Consumers report diverse structured extras: Moonspec step snippets and candidate suggestions, Krueger <code>Detail::OutOfFuel</code>, Morphir rename-collision triples (<code>owner</code>, <code>original</code>, <code>allocated</code>), and Smithy bounded validation runs that track completeness.</p>
+<p><strong>Choice:</strong> Keep <code>Diagnostic</code> immutable with private fields and fluent builders returning new values. Model fix suggestions with typed <code>Suggestion</code> (<code>message</code>, <code>applicability: Applicability</code>, <code>edits: ReadOnlyArray[TextEdit]</code>, <code>snippet: String?</code>). Expose <code>data: Json?</code> as the typed structured extension slot so domain-specific payloads serialize losslessly without forcing every consumer into generic type parameters. Provide immutable <code>DiagnosticBag</code> with checked <code>BagLimit</code> (<code>Unlimited | MaxCount(PositiveInt)</code>), tracking <code>dropped_count</code>, <code>complete</code>, error presence, severity counts, deterministic sorting, and optional deduplication by a caller-supplied key function.</p>
+<p><strong>Alternatives considered:</strong> Making <code>Diagnostic[D]</code> generic over custom detail types makes heterogeneous bags, shared renderers, and multi-stage pipelines cumbersome across module boundaries.</p>
+
+<h3 id="rend-1">REND-1. Deliver pure short, codespan, and styled-block renderers with per-line ANSI painting (Call)</h3>
+<p><strong>Constraint:</strong> Renderers must run on all four targets with zero I/O, match <code>gleam-parser</code> and <code>smithy-syntax</code> terminal fidelity, respect <code>NO_COLOR</code> via explicit caller input, and support <code>krueger</code>'s structured Elm-style blocks.</p>
+<p><strong>Choice:</strong> Implement three pure entry points in <code>pkgs/diagnostics/render/</code> accepting <code>RenderConfig</code> (<code>color: ColorMode</code>, checked <code>TabWidth</code> default <code>4</code>, <code>context_lines</code>, optional <code>max_width</code>, <code>show_suppressed</code>, <code>unicode</code>) and <code>SourceProvider</code>:</p>
+<ul>
+<li><code>render_short</code>: single-line summary per diagnostic handling all five <code>Location</code> variants cleanly.</li>
+<li><code>render_codespan</code>: multi-file grouping, dynamic line-number gutter width, multi-line vertical gutter lanes, overlapping and hanging labels, EOF clamping, tab expansion, Unicode display-width alignment, and sections for notes, help, examples, and suggestions. When <code>ColorMode::Always</code> is selected, emit ANSI SGR resets at the end of every styled line so line-oriented log splitters remain intact.</li>
+<li><code>to_blocks</code>: projects a diagnostic into <code>ReadOnlyArray[Block]</code> (<code>Heading</code>, <code>Text</code>, <code>Excerpt</code>, <code>Note</code>, <code>Help</code>, <code>Example</code>, <code>Suggestion</code>) containing <code>StyledChunk</code> spans with semantic styles (16-color safe), plus a pure <code>render_blocks</code> writer.</li>
+</ul>
+<p><strong>Alternatives considered:</strong> Reading <code>NO_COLOR</code> or checking <code>isatty</code> inside the renderer violates Moon-Lander's functional-core rule and breaks target parity on <code>wasm</code> and <code>wasm-gc</code>.</p>
+
+<h3 id="json-1">JSON-1. Provide versioned canonical JSON/JSONL, LSP 3.17 / MEP, and SARIF 2.1.0 codecs (Owner)</h3>
+<p><strong>Constraint:</strong> Consumers need streaming machine output (CLI <code>--json</code> / <code>--json-lines</code>), IDE integration (LSP 3.17 and Morphir MEP), and CI code-scanning integration (SARIF 2.1.0), all built strictly on <code>moonbitlang/core/json</code>.</p>
+<p><strong>Choice:</strong> Implement three codecs in <code>pkgs/diagnostics/json/</code>:</p>
+<ul>
+<li><strong>Canonical JSON / JSONL (<code>schema_version: 1</code>):</strong> deterministic lossless round-trip encoding and decoding of <code>Diagnostic</code> and <code>DiagnosticBag</code> (including every <code>Location</code> variant, <code>Suppression</code>, <code>Suggestion</code>, and <code>data</code>), raising typed <code>CodecError</code> values on schema or validation failures.</li>
+<li><strong>LSP 3.17 + MEP:</strong> maps <code>Diagnostic</code> + <code>SourceProvider</code> to standard LSP 3.17 JSON (0-based lines and UTF-16 characters, severity <code>Error|Danger -&gt; 1</code>, <code>Warning -&gt; 2</code>, <code>Info -&gt; 3</code>, <code>Hint -&gt; 4</code>, <code>code</code>, <code>codeDescription.href</code>, <code>source</code>, <code>message</code>, <code>relatedInformation</code>, <code>data</code>). A lossless MEP mode stores an explicit envelope inside <code>data</code> so <code>Danger</code>, <code>Suppression</code>, and non-source locations round-trip without losing fidelity while keeping the top-level object strictly LSP-compliant.</li>
+<li><strong>SARIF 2.1.0:</strong> emits a complete <code>sarifLog</code> (<code>$schema</code>, <code>version: "2.1.0"</code>, <code>runs[0].tool.driver</code> from <code>ToolInfo</code> + <code>CodeRegistry</code> rules, <code>results[]</code> with <code>level</code> mapping <code>Error|Danger -&gt; "error"</code>, <code>Warning -&gt; "warning"</code>, <code>Info|Hint -&gt; "note"</code>, <code>physicalLocation</code> and <code>logicalLocations</code>, <code>relatedLocations</code>, <code>suppressions[]</code>, <code>fixes[]</code> from <code>TextEdit</code> suggestions, and <code>properties</code> carrying <code>data</code> and original <code>Danger</code> level).</li>
+</ul>
+<p><strong>Alternatives considered:</strong> Adding Ion, Cucumber Messages, or JUnit XML codecs inside this module would pull external dependencies or single-tool test formats into the shared core. Those stay as thin adapters in their owning repositories.</p>
+
+<h2 id="ecosystem">Ecosystem adoption matrix</h2>
+<p>The table below verifies that each surveyed repository can adopt <code>moonrockz/moon-lander-diagnostics</code> without losing information it reports today:</p>
+<table>
+<thead>
+<tr><th>Repository</th><th>Current models</th><th>Mapping in <code>moon-lander-diagnostics</code></th></tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>moonrockz/smithy</code></td>
+  <td>Syntax (<code>SM-SCAN-*</code>/<code>SM-PARSE-*</code>, UTF-16 span, labels, notes, hint, example), semantic <code>SourceLocation</code> (<code>User | BuiltIn</code>), <code>ValidationEvent</code> (<code>ERROR | DANGER | WARNING | NOTE | SUPPRESSED</code>, hierarchical suppressions, upgrade-only overrides), value <code>InstancePath</code> + <code>complete</code>, JSON-RPC transcript findings (<code>entry</code>, <code>sender</code>, <code>related</code>, nested payload, JSONL)</td>
+  <td><code>Utf16Span</code> + <code>SourceOrigin</code>; <code>Severity::Danger</code> + orthogonal <code>Suppression</code>; <code>SuppressionPolicy</code> hierarchical wildcards and upgrade-only overrides; <code>Location::DocumentPath</code> with <code>Field(occurrence)</code> / <code>FieldPosition</code> / <code>complete</code> + RFC 6901 projection; <code>Location::Entry(index, role, source, nested)</code> + secondary <code>Entry</code> labels; canonical JSONL + codespan renderer.</td>
+</tr>
+<tr>
+  <td><code>moonrockz/krueger</code></td>
+  <td><code>KR-*</code> codes, <code>Error | Warning | Info</code>, UTF-16 offset + 1-based line + scalar column, Elm-style <code>Array[Block]</code> with 16-color <code>Styled</code> chunks, <code>Detail::OutOfFuel</code>, AST <code>PrintError(NodePath)</code>, JSON report</td>
+  <td><code>Code</code>, <code>Severity</code>, <code>LineColRange(ColumnUnit::Scalar)</code> + <code>Utf16Span</code>, <code>render::to_blocks</code> (<code>Block</code> / <code>StyledChunk</code>), <code>data: Json?</code> for machine-readable <code>OutOfFuel</code>, <code>Location::Logical(scheme="krueger-ast", path)</code>, canonical JSON codec.</td>
+</tr>
+<tr>
+  <td><code>moonrockz/gleam-parser</code></td>
+  <td>Domain-checked coordinates (<code>ByteOffset</code>, <code>Utf16Offset</code>, <code>LineNumber</code>, <code>ColumnNumber</code>, <code>SrcSpan</code>), <code>SourceText</code> conversions, <code>GL-*</code> diagnostics with <code>title</code>, <code>message</code>, <code>labels</code>, <code>hint</code>, full codespan renderer (Unicode widths, 4-space tabs, multi-line lanes, overlapping/hanging labels, EOF clamping), JSON codec</td>
+  <td>Direct parity in <code>span</code>, root <code>Diagnostic</code> (<code>title</code>, <code>message</code>, <code>labels</code>, <code>help</code>), <code>render_codespan</code>, and canonical JSON codec.</td>
+</tr>
+<tr>
+  <td><code>moonrockz/moonspec</code></td>
+  <td><code>UndefinedStep(snippet, suggestions)</code>, <code>ParseFailed(uri, line?, message)</code>, per-line ANSI terminal renderer (<code>NO_COLOR</code> safe); Cucumber NDJSON and JUnit XML adapters</td>
+  <td><code>Location::Source(LineOnly | WholeSource)</code>, <code>Suggestion(snippet, message)</code>, <code>render_codespan</code> / <code>render_short</code> with explicit <code>ColorMode</code> and per-line ANSI resets; Cucumber NDJSON and JUnit XML remain consumer-side adapters.</td>
+</tr>
+<tr>
+  <td><code>finos/morphir-moonbit</code></td>
+  <td>MEP host LSP diagnostics (4-level severity, 0-based UTF-16, URI, <code>related</code>, <code>data</code>), recoverable <code>morphir-warning-v1</code> (multi-origin collisions, dedup key), IR <code>InferenceProblem</code> (logical IR paths), unknown-code suppression diagnostics, <code>strict_naming</code> promotion, CLI <code>--json</code> / <code>--json-lines</code></td>
+  <td>LSP 3.17 / MEP bidirectional codec, <code>Location::Logical(scheme="morphir-ir", path, source?)</code>, secondary labels + <code>data</code> + <code>DiagnosticBag</code> dedup, <code>SuppressionPolicy</code> unknown-code diagnostics and promotion overrides, canonical JSON/JSONL + SARIF 2.1.0.</td>
+</tr>
+</tbody>
+</table>
+
+<h2 id="risks">Risks and trade-offs</h2>
+<table>
+<thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>Unicode display-width tables can drift across Unicode versions or bloat wasm binaries</td><td>Pin one documented Unicode version for East Asian Width and combining-mark ranges using compact sorted range tables and property-test width invariants on all four targets.</td></tr>
+<tr><td>Codespan multi-line gutter layout has subtle edge cases (overlapping spans, CRLF, tabs, EOF)</td><td>Port proven layout edge cases from <code>gleam-parser</code> and <code>smithy-syntax</code> as golden snapshot tests plus randomized span-in-bounds property tests in <code>tests/diagnostics-laws/</code>.</td></tr>
+<tr><td>LSP 3.17 has only four severities and no native suppression field, risking lossy round-trips</td><td>Document the exact <code>Danger -&gt; 1</code> mapping and provide an opt-in lossless MEP <code>data</code> envelope so consumers needing round-trip fidelity lose nothing while standard LSP clients ignore unknown <code>data</code> keys.</td></tr>
+<tr><td>SARIF 2.1.0 schemas are strict about URI encoding, 1-based regions, and rule index alignment</td><td>Validate SARIF output structure in acceptance tests against required SARIF 2.1.0 fields (<code>$schema</code>, <code>version</code>, <code>runs[].tool.driver.rules</code>, 1-based <code>region</code>, <code>suppressions[]</code>, <code>fixes[]</code>) and keep rule lookup deterministic.</td></tr>
+</tbody>
+</table>
+
+<h2 id="migration">Migration plan</h2>
+<p>This change is purely additive. It adds <code>pkgs/diagnostics/</code>, updates workspace validation and publication scripts to include the 14th framework module (18th published library), and ships with the next Moon-Lander minor release. Consumer repositories adopt <code>moonrockz/moon-lander-diagnostics</code> independently after publication without breaking existing Moon-Lander modules. Rollback before publication is reverting the PR and removing <code>./pkgs/diagnostics</code> from <code>moon.work</code>.</p>
+
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether future Moon-Lander framework modules (such as <code>pkgs/config</code> or <code>pkgs/openrpc</code>) should migrate their internal parse/validation error reports onto <code>moonrockz/moon-lander-diagnostics</code> in a later change. Deferrable without affecting this module's zero-dependency contract or public API.</li>
+<li>Whether to add a dedicated diagnostics guide page to <code>apps/site</code> in a follow-up change once consumer examples from <code>smithy</code> or <code>morphir-moonbit</code> land. Package <code>README.mbt.md</code> examples are included in this change.</li>
+</ul>
+
+</main>
+</body>
+</html>

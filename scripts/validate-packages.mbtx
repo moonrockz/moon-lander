@@ -63,6 +63,7 @@ let docs_tool : String = "apps/site"
 let framework : Array[(String, String, Array[String])] = [
   ("pkgs/core", "moonrockz/moon-lander-core", []),
   ("pkgs/logging", "moonrockz/moon-lander-logging", []),
+  ("pkgs/diagnostics", "moonrockz/moon-lander-diagnostics", []),
   ("pkgs/runtime", "moonrockz/moon-lander-runtime", []),
   (
     "pkgs/config",
@@ -305,7 +306,10 @@ fn dependency_errors(path : String, manifest : String) -> Array[String] {
   let errors = []
   for name in imported_modules(manifest) {
     let is_framework = framework.iter().any(other => other.1 == name)
-    if path == "pkgs/core" || path == "pkgs/logging" || path == "pkgs/runtime" {
+    if path == "pkgs/core" ||
+      path == "pkgs/logging" ||
+      path == "pkgs/diagnostics" ||
+      path == "pkgs/runtime" {
       errors.push(
         "\{path} imports \{name}; \{own} imports no module except moonbitlang/core",
       )
@@ -1044,9 +1048,9 @@ test "the module name of a moon.mod" {
 ///|
 test "each framework module folder is a member with its module name" {
   let active = [
-    "pkgs/core", "pkgs/logging", "pkgs/runtime", "pkgs/config", "pkgs/mediator",
-    "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
-    "pkgs/plugins", "pkgs/eventing", "pkgs/lander",
+    "pkgs/core", "pkgs/logging", "pkgs/diagnostics", "pkgs/runtime", "pkgs/config",
+    "pkgs/mediator", "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting",
+    "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/eventing", "pkgs/lander",
   ]
   let names : Map[String, String] = Map([])
   for entry in framework {
@@ -1074,6 +1078,15 @@ test "each framework module folder is a member with its module name" {
     ),
     [
       "pkgs/logging is a framework module folder but not an active member of moon.work",
+    ],
+  )
+  assert_eq(
+    framework_member_errors(
+      active.filter(path => path != "pkgs/diagnostics"),
+      names,
+    ),
+    [
+      "pkgs/diagnostics is a framework module folder but not an active member of moon.work",
     ],
   )
   assert_eq(
@@ -1118,12 +1131,38 @@ test "each framework module folder is a member with its module name" {
 }
 
 ///|
-test "the framework has thirteen modules in the dependency direction" {
+test "the framework has fourteen modules in the dependency direction" {
   assert_eq(framework.map(entry => entry.0), [
-    "pkgs/core", "pkgs/logging", "pkgs/runtime", "pkgs/config", "pkgs/mediator",
-    "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting", "pkgs/moonx", "pkgs/hubs",
-    "pkgs/plugins", "pkgs/eventing", "pkgs/lander",
+    "pkgs/core", "pkgs/logging", "pkgs/diagnostics", "pkgs/runtime", "pkgs/config",
+    "pkgs/mediator", "pkgs/logging-hosting-async", "pkgs/actors", "pkgs/hosting",
+    "pkgs/moonx", "pkgs/hubs", "pkgs/plugins", "pkgs/eventing", "pkgs/lander",
   ])
+}
+
+///|
+test "the diagnostics module imports no framework or third-party module" {
+  assert_eq(
+    dependency_errors(
+      "pkgs/diagnostics", "name = \"moonrockz/moon-lander-diagnostics\"\n",
+    ),
+    [],
+  )
+  assert_eq(
+    dependency_errors(
+      "pkgs/diagnostics", "import {\n  \"moonrockz/moon-lander-core@0.23.0\",\n}\n",
+    ),
+    [
+      "pkgs/diagnostics imports moonrockz/moon-lander-core; moonrockz/moon-lander-diagnostics imports no module except moonbitlang/core",
+    ],
+  )
+  assert_eq(
+    dependency_errors(
+      "pkgs/diagnostics", "import {\n  \"moonrockz/ion@0.8.0\",\n}\n",
+    ),
+    [
+      "pkgs/diagnostics imports moonrockz/ion; moonrockz/moon-lander-diagnostics imports no module except moonbitlang/core",
+    ],
+  )
 }
 
 ///|

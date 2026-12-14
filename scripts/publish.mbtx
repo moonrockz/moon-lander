@@ -21,6 +21,7 @@ import {
 let publish_list : Array[(String, String)] = [
   ("pkgs/core", "moonrockz/moon-lander-core"),
   ("pkgs/logging", "moonrockz/moon-lander-logging"),
+  ("pkgs/diagnostics", "moonrockz/moon-lander-diagnostics"),
   ("pkgs/runtime", "moonrockz/moon-lander-runtime"),
   ("pkgs/config", "moonrockz/moon-lander-config"),
   ("pkgs/mediator", "moonrockz/moon-lander-mediator"),
@@ -198,7 +199,7 @@ async fn main {
   }
   if @env.args().contains("--check") {
     println(
-      "Publication policy verified: seventeen libraries; all tooling and tests private",
+      "Publication policy verified: eighteen libraries; all tooling and tests private",
     )
     return
   }
@@ -241,14 +242,14 @@ test "publish outcomes distinguish duplicates, transient and refused failures" {
 }
 
 ///|
-test "the allowlist holds seventeen libraries in publication order" {
+test "the allowlist holds eighteen libraries in publication order" {
   assert_eq(publish_list.map(entry => entry.1), [
-    "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-runtime",
-    "moonrockz/moon-lander-config", "moonrockz/moon-lander-mediator", "moonrockz/moon-lander-logging-hosting-async",
-    "moonrockz/moon-lander-actors", "moonrockz/moon-lander-hosting", "moonrockz/moon-lander-moonx",
-    "moonrockz/moon-lander", "moonrockz/notebooks", "moonrockz/openrpc", "moonrockz/sigstore",
-    "moonrockz/signalr", "moonrockz/moon-lander-hubs", "moonrockz/moon-lander-plugins",
-    "moonrockz/moon-lander-eventing",
+    "moonrockz/moon-lander-core", "moonrockz/moon-lander-logging", "moonrockz/moon-lander-diagnostics",
+    "moonrockz/moon-lander-runtime", "moonrockz/moon-lander-config", "moonrockz/moon-lander-mediator",
+    "moonrockz/moon-lander-logging-hosting-async", "moonrockz/moon-lander-actors",
+    "moonrockz/moon-lander-hosting", "moonrockz/moon-lander-moonx", "moonrockz/moon-lander",
+    "moonrockz/notebooks", "moonrockz/openrpc", "moonrockz/sigstore", "moonrockz/signalr",
+    "moonrockz/moon-lander-hubs", "moonrockz/moon-lander-plugins", "moonrockz/moon-lander-eventing",
   ])
 }
 

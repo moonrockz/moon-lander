@@ -10,7 +10,7 @@ before a release is promoted.
 
 ### Requirement: Publish every framework library
 
-The release SHALL publish the thirteen framework modules, moonrockz/notebooks,
+The release SHALL publish the fourteen framework modules, moonrockz/notebooks,
 moonrockz/openrpc, moonrockz/sigstore and moonrockz/signalr at one shared
 version. Dependencies MUST publish first. Sibling imports MUST use that version
 without local paths.
@@ -18,7 +18,12 @@ without local paths.
 #### Scenario: Prepare a release
 
 - **WHEN** GitHub Actions publishes an approved version change
-- **THEN** all seventeen library modules publish in dependency order with exact sibling versions
+- **THEN** all eighteen library modules publish in dependency order with exact sibling versions
+
+#### Scenario: Diagnostics candidate consumer
+
+- **WHEN** the candidate archive gate checks `moonrockz/moon-lander-diagnostics` outside the checkout with isolated caches
+- **THEN** a consumer importing its root, `span`, `location`, `render`, and `json` packages builds on wasm, wasm-gc, js, and native without workspace overrides and pulls no configuration, format, async, or Ion module
 
 #### Scenario: Actors candidate consumer
 

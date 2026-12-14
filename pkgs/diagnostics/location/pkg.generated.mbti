@@ -1,0 +1,153 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-diagnostics/location"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-diagnostics/span",
+}
+
+// Values
+pub fn escape_json_pointer_token(String) -> String
+
+pub fn unescape_json_pointer_token(String) -> String?
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror LocationError {
+  InvalidLocation(input~ : String, rule~ : LocationRule)
+}
+pub fn LocationError::message(Self) -> String
+
+// Types and methods
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct DocumentLocation {
+  // private fields
+}
+pub fn DocumentLocation::complete(Self) -> Bool
+pub fn DocumentLocation::new(ReadOnlyArray[PathStep], source_id? : @span.SourceId, complete? : Bool, span? : SpanRef) -> Self
+pub fn DocumentLocation::source_id(Self) -> @span.SourceId?
+pub fn DocumentLocation::span(Self) -> SpanRef?
+pub fn DocumentLocation::steps(Self) -> ReadOnlyArray[PathStep]
+pub fn DocumentLocation::summary(Self) -> String
+pub fn DocumentLocation::to_json_pointer(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EntryIndex {
+  // private fields
+}
+pub fn EntryIndex::parse(Int32) -> Self raise LocationError
+pub fn EntryIndex::value(Self) -> Int32
+pub fn EntryIndex::zero() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct EntryLocation {
+  // private fields
+}
+pub fn EntryLocation::index(Self) -> EntryIndex
+pub fn EntryLocation::nested(Self) -> Location?
+pub fn EntryLocation::new(EntryIndex, role? : PeerName, source? : SourceLocation, nested? : Location) -> Self
+pub fn EntryLocation::role(Self) -> PeerName?
+pub fn EntryLocation::source(Self) -> SourceLocation?
+pub fn EntryLocation::summary(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Location {
+  Source(SourceLocation)
+  DocumentPath(DocumentLocation)
+  Logical(LogicalLocation)
+  Entry(EntryLocation)
+  Composite(primary~ : Location, context~ : Location)
+}
+pub fn Location::primary_source(Self) -> SourceLocation?
+pub fn Location::summary(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub enum LocationRule {
+  EmptyScheme
+  SchemeMustStartWithLetter(Char)
+  InvalidSchemeCharacter(Char)
+  EmptyLogicalPath
+  EmptyLogicalSegment
+  NegativeEntryIndex(Int32)
+  EmptyPeerName
+  ControlCharacterInPeerName(Char)
+  NonPositiveOccurrence(Int32)
+  NegativePathIndex(Int32)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LocationScheme {
+  // private fields
+}
+pub fn LocationScheme::as_str(Self) -> String
+pub fn LocationScheme::parse(String) -> Self raise LocationError
+pub fn LocationScheme::to_string(Self) -> String
+pub impl Show for LocationScheme
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct LogicalLocation {
+  // private fields
+}
+pub fn LogicalLocation::new(LocationScheme, ReadOnlyArray[String], source? : SourceLocation) -> Self raise LocationError
+pub fn LogicalLocation::path(Self) -> ReadOnlyArray[String]
+pub fn LogicalLocation::scheme(Self) -> LocationScheme
+pub fn LogicalLocation::source(Self) -> SourceLocation?
+pub fn LogicalLocation::summary(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct Occurrence {
+  // private fields
+}
+pub fn Occurrence::first() -> Self
+pub fn Occurrence::parse(Int32) -> Self raise LocationError
+pub fn Occurrence::value(Self) -> Int32
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PathIndex {
+  // private fields
+}
+pub fn PathIndex::parse(Int32) -> Self raise LocationError
+pub fn PathIndex::value(Self) -> Int32
+pub fn PathIndex::zero() -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PathStep {
+  Field(name~ : String, occurrence~ : Occurrence?)
+  Index(PathIndex)
+  MapKey(String)
+  FieldPosition(PathIndex)
+  FieldNamePosition(PathIndex)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct PeerName {
+  // private fields
+}
+pub fn PeerName::as_str(Self) -> String
+pub fn PeerName::parse(String) -> Self raise LocationError
+pub fn PeerName::to_string(Self) -> String
+pub impl Show for PeerName
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct SourceLocation {
+  // private fields
+}
+pub fn SourceLocation::new(@span.SourceId, span~ : SpanRef, origin? : @span.SourceOrigin) -> Self
+pub fn SourceLocation::origin(Self) -> @span.SourceOrigin
+pub fn SourceLocation::resolve_line_col_range(Self, &@span.SourceProvider, @span.ColumnUnit) -> @span.LineColRange?
+pub fn SourceLocation::source_id(Self) -> @span.SourceId
+pub fn SourceLocation::span(Self) -> SpanRef
+pub fn SourceLocation::summary(Self) -> String
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum SpanRef {
+  Utf16(@span.Utf16Span)
+  Bytes(@span.ByteSpan)
+  LineCol(@span.LineColRange)
+  LineOnly(@span.Line)
+  WholeSource
+}
+
+// Type aliases
+
+// Traits

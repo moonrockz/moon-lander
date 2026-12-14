@@ -1,0 +1,3 @@
+import {
+  "moonrockz/moon-lander-diagnostics/span",
+} for "test"

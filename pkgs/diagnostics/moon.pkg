@@ -1,0 +1,8 @@
+import {
+  "moonrockz/moon-lander-diagnostics/location",
+}
+
+import {
+  "moonrockz/moon-lander-diagnostics" @diagnostics,
+  "moonrockz/moon-lander-diagnostics/span",
+} for "test"

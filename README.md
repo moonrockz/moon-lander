@@ -207,7 +207,7 @@ script. Also update the assessed versions above.
 
 ## Layout and current scope
 
-- `moon.mod` holds the shared version, currently `0.22.0`.
+- `moon.mod` holds the shared version, currently `0.23.0`.
 - `moon.work` lists the workspace members.
 - `pkgs/core/` contains [`moonrockz/moon-lander-core`](pkgs/core/README.mbt.md),
   imported as `@lander_core`: the shared domain types `AppName` and `TimeLimit`.
@@ -332,6 +332,13 @@ publishes releases.
 
 ## Releases
 
+The `0.23.0` release adds `moonrockz/moon-lander-actors/coordination` on all
+four targets for bounded typed `scatter_gather` and `map_reduce` with `All`,
+`FirstSuccessful`, `Quorum` and `BestEffort` completion policies, and extends
+`moonrockz/moon-lander-actors/workers` with `ServiceDirectory`,
+`ProgressivePool`, opt-in `RetryPolicy::Idempotent` and optional
+`HeartbeatSpec`. Install it with `moon add moonrockz/moon-lander-actors@0.23.0`.
+
 The `0.22.0` release adds `moonrockz/moon-lander-actors/workers` on all four
 targets for local actor routing, per-slot supervised worker pools, elastic
 membership with rendezvous hashing, `FirstAvailable` readiness-based dispatch,
@@ -433,7 +440,7 @@ listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` a
 `moonrockz/signalr` are in the publication allowlist of seventeen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
-for example `moon add moonrockz/moon-lander@0.22.0`. The workspace root, docs site, `tests`
+for example `moon add moonrockz/moon-lander@0.23.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
 

@@ -614,3 +614,92 @@ pub async fn managed_temporary_start() -> Unit {
     pool.shutdown()
   })
 }
+
+///|
+/// Repeated abnormal exits while a session is Ready must consume the slot's
+/// restart budget instead of looping without backoff or escalation.
+pub async fn managed_idle_exit_budget() -> Unit {
+  @runtime.with_task_group(group => {
+    let started : Array[Int32] = []
+    let crashes : Array[@runtime.Cond] = []
+    let crashed : Array[Bool] = []
+    let ready = @runtime.Cond()
+    let mut unexpected_exits = 0
+    let pool = @workers.ManagedPool::start(
+      launch=task => group.spawn_bg(task, no_wait=true),
+      sizing=Fixed(@workers.PoolSize(1)),
+      driver=slot => {
+        let index = slot.to_int()
+        let generation = started.length()
+        started.push(index)
+        let trigger = @runtime.Cond()
+        crashes.push(trigger)
+        crashed.push(false)
+        Ok(
+          @workers.Session(
+            initialize=() => Ok(()),
+            invoke=(_, _) => Ok(index),
+            close=() => {
+              crashed[generation] = true
+              trigger.broadcast()
+            },
+            kill=() => {
+              crashed[generation] = true
+              trigger.broadcast()
+            },
+            wait_exit=() => {
+              while !crashed[generation] {
+                trigger.wait()
+              }
+              1
+            },
+          ),
+        )
+      },
+      spec=@workers.WorkerSpec(
+        restart_budget=@workers.RestartBudget(
+          max_restarts=@workers.RestartCount(2),
+          window=@lander_core.TimeLimit::seconds(60),
+          backoff=[@lander_core.TimeLimit::millis(10)],
+        ),
+      ),
+      dispatch=FirstAvailable,
+      limits=@workers.QueueLimits(pending=2, waiters=1),
+      observe=event => {
+        if event is UnexpectedExit(_, _) {
+          unexpected_exits += 1
+          ready.broadcast()
+        }
+      },
+    )
+    // First call starts session 0 and returns it to Ready.
+    assert_eq(pool.call(Batch, ReadValue(1)), 0)
+    assert_eq(started.length(), 1)
+    crashed[0] = true
+    crashes[0].broadcast()
+    while unexpected_exits < 1 || pool.metrics().ready > 0 {
+      if unexpected_exits < 1 {
+        ready.wait()
+      } else {
+        @runtime.pause()
+      }
+    }
+    // Second call waits through backoff, starts session 1, and returns it to Ready.
+    assert_eq(pool.call(Batch, ReadValue(2)), 0)
+    assert_eq(started.length(), 2)
+    crashed[1] = true
+    crashes[1].broadcast()
+    while unexpected_exits < 2 || pool.metrics().ready > 0 {
+      if unexpected_exits < 2 {
+        ready.wait()
+      } else {
+        @runtime.pause()
+      }
+    }
+    // Budget of 2 restarts is now exhausted; the next call fails without spawning a 3rd session.
+    let result = Ok(pool.call(Batch, ReadValue(3))) catch { err => Err(err) }
+    assert_true(result is Err(RestartBudgetExhausted))
+    assert_eq(started.length(), 2)
+    pool.shutdown()
+  })
+}

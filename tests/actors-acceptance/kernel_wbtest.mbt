@@ -460,3 +460,8 @@ test "managed pool retires when the final live reader expires" {
 test "managed pool does not retry a temporary worker startup" {
   @driver.run_virtual(managed_temporary_start)
 }
+
+///|
+test "managed pool applies restart budget to unexpected idle exits" {
+  @driver.run_virtual(managed_idle_exit_budget)
+}

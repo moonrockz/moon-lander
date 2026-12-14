@@ -88,6 +88,8 @@ pub async fn managed_coalescing() -> Unit
 
 pub async fn managed_first_available() -> Unit
 
+pub async fn managed_idle_exit_budget() -> Unit
+
 pub async fn managed_last_expiry() -> Unit
 
 pub async fn managed_restart() -> Unit

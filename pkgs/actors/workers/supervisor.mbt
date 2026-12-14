@@ -168,8 +168,9 @@ fn add_millis(ts : WorkerTime, delta_ms : Int64) -> WorkerTime {
 }
 
 ///|
-/// Transitions after a worker failure (`SpawnOrHandshakeFailed` or
-/// `WorkerCrashedOrTimedOut`) according to `RestartPolicy` and `RestartBudget`.
+/// Transitions after a worker failure (`SpawnOrHandshakeFailed`,
+/// `WorkerCrashedOrTimedOut`, `WorkerExitedUnexpectedly`, or `FinalReply`)
+/// according to `RestartPolicy` and `RestartBudget`.
 fn WorkerSupervisor::record_failure(
   self : WorkerSupervisor,
   reason : String,
@@ -297,8 +298,13 @@ pub fn WorkerSupervisor::step(
         { ..self, state: Busy(active_call=call_id, started_at=now), },
         [DispatchCall(call_id~)],
       )
-    (Ready(..), WorkerExitedUnexpectedly(reason~, ..)) =>
-      ({ ..self, state: Idle, }, [RecordUnexpectedExit(reason~)])
+    (Ready(..), WorkerExitedUnexpectedly(reason~, now~)) =>
+      self.record_failure(
+        reason,
+        now,
+        [RecordUnexpectedExit(reason~)],
+        fail_queued_on_backoff=false,
+      )
     (Ready(idle_since~), IdleExpired(now~)) => {
       let idle_timeout_ms = self.spec.idle_timeout.to_millis().to_int64()
       let idle_ms = now.to_int64() - idle_since.to_int64()

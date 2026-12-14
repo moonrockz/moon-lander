@@ -121,3 +121,8 @@ async test "managed pool retires when the final live reader expires" {
 async test "managed pool does not retry a temporary worker startup" {
   managed_temporary_start()
 }
+
+///|
+async test "managed pool applies restart budget to unexpected idle exits" {
+  managed_idle_exit_budget()
+}

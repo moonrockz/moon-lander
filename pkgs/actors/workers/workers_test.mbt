@@ -145,3 +145,58 @@ test "cancellation removes a waiting batch call but cannot interrupt the active 
   assert_eq(actions, [DispatchCall(call_id=third)])
   assert_true(building.queue().is_empty())
 }
+
+///|
+test "an unexpected idle exit applies backoff and exhausts the restart budget" {
+  let budget = @workers.RestartBudget(
+    max_restarts=@workers.RestartCount(2),
+    window=@lander_core.TimeLimit::millis(100),
+    backoff=[@lander_core.TimeLimit::millis(20)],
+  )
+  let spec = @workers.WorkerSpec(restart_budget=budget)
+  let first = @workers.CallId::first()
+  let second = first.next()
+  let third = second.next()
+  let sup = @workers.WorkerSupervisor(spec~)
+  let (starting, _) = sup.step(
+    CallArrived(call_id=first, priority=Batch, now=@workers.WorkerTime(0L)),
+  )
+  let (active, _) = starting.step(HandshakeOk(now=@workers.WorkerTime(0L)))
+  let (ready, _) = active.step(
+    CallFinished(call_id=first, now=@workers.WorkerTime(1L)),
+  )
+  let (backing_off, actions) = ready.step(
+    WorkerExitedUnexpectedly(reason="idle crash", now=@workers.WorkerTime(5L)),
+  )
+  assert_eq(actions, [RecordUnexpectedExit(reason="idle crash")])
+  guard backing_off.state() is Backoff(until~) else {
+    fail("expected backoff after first unexpected idle exit")
+  }
+  assert_eq(until, @workers.WorkerTime(25L))
+  let (restarting, actions) = backing_off.step(
+    CallArrived(call_id=second, priority=Batch, now=until),
+  )
+  assert_eq(actions, [SpawnWorker])
+  let (active2, _) = restarting.step(HandshakeOk(now=until))
+  let (ready2, _) = active2.step(CallFinished(call_id=second, now=until))
+  let (escalated, actions) = ready2.step(
+    WorkerExitedUnexpectedly(
+      reason="idle crash again",
+      now=@workers.WorkerTime(30L),
+    ),
+  )
+  assert_eq(actions, [RecordUnexpectedExit(reason="idle crash again")])
+  assert_eq(escalated.state(), Escalated)
+  assert_eq(
+    escalated.step(
+      CallArrived(call_id=third, priority=Batch, now=@workers.WorkerTime(50L)),
+    ).1,
+    [FailRestartBudgetExhausted(call_id=third)],
+  )
+  assert_eq(
+    escalated.step(
+      CallArrived(call_id=third, priority=Batch, now=@workers.WorkerTime(106L)),
+    ).1,
+    [SpawnWorker],
+  )
+}

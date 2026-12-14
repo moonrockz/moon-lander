@@ -1,0 +1,136 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-actors/coordination"
+
+import {
+  "moonbitlang/core/debug",
+  "moonrockz/moon-lander-actors/workers",
+}
+
+// Values
+pub async fn[P, M, R, E] map_reduce(ReadOnlyArray[P], map~ : async (Int32, P, @workers.Deadline?) -> Result[M, E] noraise, reduce~ : (ReadOnlyArray[(Int32, M)]) -> R, policy? : CompletionPolicy, limit? : FanOutLimit, deadline? : @workers.Deadline) -> MapReduceReport[R, M, E] raise CoordinationError
+
+pub async fn[Q, R, E] scatter_gather(ReadOnlyArray[Branch[Q]], invoke~ : async (BranchId, Q, @workers.Deadline?) -> Result[R, E] noraise, policy? : CompletionPolicy, limit? : FanOutLimit, deadline? : @workers.Deadline) -> GatherReport[R, E] raise CoordinationError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CoordinationError {
+  EmptyBranches
+  DuplicateBranch(BranchId)
+  InvalidBranchId(input~ : String, rule~ : BranchIdRule)
+  NonPositiveFanOutLimit(Int32)
+  NonPositiveQuorum(Int32)
+  QuorumExceedsBranches(quorum~ : QuorumCount, branches~ : Int32)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Branch[Q] {
+  id : BranchId
+  payload : Q
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BranchEntry[R, E] {
+  id : BranchId
+  outcome : BranchOutcome[R, E]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct BranchId {
+  // private fields
+}
+pub fn BranchId::parse(String) -> Self raise CoordinationError
+pub fn BranchId::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub enum BranchIdRule {
+  Empty
+  TooLong
+  ControlCharacter(Char)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BranchOutcome[R, E] {
+  Succeeded(R)
+  Failed(E)
+  Expired
+  Cancelled
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CompletionPolicy {
+  All
+  FirstSuccessful
+  Quorum(QuorumCount)
+  BestEffort
+}
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct FanOutLimit {
+  // private fields
+}
+pub fn FanOutLimit::from_int(Int32) -> Self raise CoordinationError
+pub fn FanOutLimit::to_int(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GatherAction {
+  Launch(BranchId)
+  CancelActive(ReadOnlyArray[BranchId])
+  Complete(GatherStatus)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GatherEvent[R, E] {
+  Start
+  BranchSucceeded(BranchId, R)
+  BranchFailed(BranchId, E)
+  BranchExpired(BranchId)
+  BranchCancelled(BranchId)
+  DeadlineReached
+  CancelRequested
+}
+
+#derive(Eq, @debug.Debug)
+pub struct GatherReport[R, E] {
+  // private fields
+}
+pub fn[R, E] GatherReport::entries(Self[R, E]) -> ReadOnlyArray[BranchEntry[R, E]]
+pub fn[R, E] GatherReport::first_success(Self[R, E]) -> (BranchId, R)?
+pub fn[R, E] GatherReport::is_satisfied(Self[R, E]) -> Bool
+pub fn[R, E] GatherReport::status(Self[R, E]) -> GatherStatus
+pub fn[R, E] GatherReport::succeeded(Self[R, E]) -> ReadOnlyArray[(BranchId, R)]
+
+pub struct GatherState[R, E] {
+  // private fields
+}
+pub fn[R, E] GatherState::is_settled(Self[R, E]) -> Bool
+pub fn[R, E] GatherState::new(ReadOnlyArray[BranchId], policy~ : CompletionPolicy, limit~ : FanOutLimit) -> Self[R, E] raise CoordinationError
+pub fn[R, E] GatherState::report(Self[R, E]) -> GatherReport[R, E]
+pub fn[R, E] GatherState::step(Self[R, E], GatherEvent[R, E]) -> (Self[R, E], ReadOnlyArray[GatherAction])
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GatherStatus {
+  Satisfied
+  Failed
+  Expired
+  Cancelled
+}
+
+#derive(Eq, @debug.Debug)
+pub struct MapReduceReport[R, M, E] {
+  // private fields
+}
+pub fn[R, M, E] MapReduceReport::is_satisfied(Self[R, M, E]) -> Bool
+pub fn[R, M, E] MapReduceReport::reduced(Self[R, M, E]) -> R
+pub fn[R, M, E] MapReduceReport::report(Self[R, M, E]) -> GatherReport[M, E]
+
+#derive(Compare, Eq, @debug.Debug)
+pub struct QuorumCount {
+  // private fields
+}
+pub fn QuorumCount::from_int(Int32) -> Self raise CoordinationError
+pub fn QuorumCount::to_int(Self) -> Int32
+
+// Type aliases
+
+// Traits

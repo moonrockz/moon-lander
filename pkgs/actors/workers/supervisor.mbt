@@ -56,6 +56,10 @@ pub(all) enum SupervisorEvent {
   StopRequested(now~ : WorkerTime)
   /// The child process exited or was killed during `Stopping`.
   ChildExitedOrKilled(now~ : WorkerTime)
+  /// An opt-in heartbeat probe succeeded on a `Ready` session.
+  HeartbeatOk
+  /// An opt-in heartbeat probe failed or timed out on a `Ready` session.
+  HeartbeatMissed(reason~ : String, now~ : WorkerTime)
 }
 
 ///|
@@ -92,6 +96,7 @@ pub struct WorkerSupervisor {
   priv state : SupervisorState
   priv queue : PriorityCallQueue
   priv restart_timestamps : ReadOnlyArray[WorkerTime]
+  priv missed_heartbeats : Int32
 }
 
 ///|
@@ -104,6 +109,7 @@ pub fn WorkerSupervisor::WorkerSupervisor(
     state: Idle,
     queue: PriorityCallQueue::empty(),
     restart_timestamps: [],
+    missed_heartbeats: 0,
   }
 }
 
@@ -131,6 +137,13 @@ pub fn WorkerSupervisor::restart_timestamps(
   self : WorkerSupervisor,
 ) -> ReadOnlyArray[WorkerTime] {
   self.restart_timestamps
+}
+
+///|
+/// Returns the count of consecutive missed heartbeat probes on the current
+/// `Ready` session.
+pub fn WorkerSupervisor::missed_heartbeats(self : WorkerSupervisor) -> Int32 {
+  self.missed_heartbeats
 }
 
 ///|
@@ -194,6 +207,7 @@ fn WorkerSupervisor::record_failure(
           state: Idle,
           queue: empty_q,
           restart_timestamps: next_restarts,
+          missed_heartbeats: 0,
         },
         ReadOnlyArray::from_array(actions),
       )
@@ -210,6 +224,7 @@ fn WorkerSupervisor::record_failure(
             state: Escalated,
             queue: empty_q,
             restart_timestamps: next_restarts,
+            missed_heartbeats: 0,
           },
           ReadOnlyArray::from_array(actions),
         )
@@ -235,6 +250,7 @@ fn WorkerSupervisor::record_failure(
             state: Backoff(until~),
             queue: next_queue,
             restart_timestamps: next_restarts,
+            missed_heartbeats: 0,
           },
           ReadOnlyArray::from_array(actions),
         )
@@ -277,7 +293,15 @@ pub fn WorkerSupervisor::step(
             [DispatchCall(call_id=next.call_id)],
           )
         (None, rest) =>
-          ({ ..self, state: Ready(idle_since=now), queue: rest, }, [])
+          (
+            {
+              ..self,
+              state: Ready(idle_since=now),
+              queue: rest,
+              missed_heartbeats: 0,
+            },
+            [],
+          )
       }
     (Starting, SpawnOrHandshakeFailed(reason~, now~)) =>
       self.record_failure(reason, now, [], fail_queued_on_backoff=true)
@@ -295,9 +319,31 @@ pub fn WorkerSupervisor::step(
     // --- Ready ---
     (Ready(..), CallArrived(call_id~, now~, ..)) =>
       (
-        { ..self, state: Busy(active_call=call_id, started_at=now), },
+        {
+          ..self,
+          state: Busy(active_call=call_id, started_at=now),
+          missed_heartbeats: 0,
+        },
         [DispatchCall(call_id~)],
       )
+    (Ready(..), HeartbeatOk) => ({ ..self, missed_heartbeats: 0, }, [])
+    (Ready(..), HeartbeatMissed(reason~, now~)) =>
+      match self.spec.heartbeat {
+        None => (self, [])
+        Some(hb) => {
+          let next_missed = self.missed_heartbeats + 1
+          if next_missed >= hb.max_missed() {
+            self.record_failure(
+              reason,
+              now,
+              [KillWorker, RecordUnexpectedExit(reason~)],
+              fail_queued_on_backoff=false,
+            )
+          } else {
+            ({ ..self, missed_heartbeats: next_missed, }, [])
+          }
+        }
+      }
     (Ready(..), WorkerExitedUnexpectedly(reason~, now~)) =>
       self.record_failure(
         reason,

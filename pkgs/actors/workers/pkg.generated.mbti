@@ -23,9 +23,33 @@ pub(all) suberror ElasticPolicyError {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror HeartbeatConfigError {
+  NonPositiveMaxMissed(Int32)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror QueueLimitError {
   NonPositivePending(Int32)
   NonPositiveWaiters(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror RetryError {
+  NonPositiveMaxRetries(Int32)
+  EmptyRetryBackoff
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServiceCallError {
+  UnknownService(ServiceName)
+  Pool(WorkerPoolError)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror ServiceError {
+  InvalidServiceName(input~ : String, rule~ : ServiceNameRule)
+  DuplicateService(ServiceName)
+  UnknownService(ServiceName)
 }
 
 #derive(Eq, @debug.Debug)
@@ -113,10 +137,18 @@ pub(all) enum ExpiryPhase {
   Execution
 }
 
+#derive(Eq, @debug.Debug)
+pub struct HeartbeatSpec {
+  // private fields
+}
+pub fn HeartbeatSpec::HeartbeatSpec(interval~ : @moon-lander-core.TimeLimit, max_missed~ : Int32) -> Self raise HeartbeatConfigError
+pub fn HeartbeatSpec::interval(Self) -> @moon-lander-core.TimeLimit
+pub fn HeartbeatSpec::max_missed(Self) -> Int32
+
 pub struct ManagedPool[Q, R] {
   // private fields
 }
-pub async fn[Q, R] ManagedPool::call(Self[Q, R], CallPriority, Q, admission? : AdmissionPolicy, deadline? : Deadline) -> R raise WorkerPoolError
+pub async fn[Q, R] ManagedPool::call(Self[Q, R], CallPriority, Q, admission? : AdmissionPolicy, deadline? : Deadline, retry? : RetryPolicy) -> R raise WorkerPoolError
 pub fn[Q, R] ManagedPool::metrics(Self[Q, R]) -> PoolMetrics
 pub async fn[Q, R] ManagedPool::shutdown(Self[Q, R]) -> Unit noraise
 pub fn[Q, R] ManagedPool::start(launch~ : (async () -> Unit) -> Unit, driver~ : async (Slot) -> Result[Session[Q, R], String] noraise, sizing~ : PoolSizing, dispatch~ : DispatchPolicy[Q], limits~ : QueueLimits, spec? : WorkerSpec, now? : () -> WorkerTime, observe? : async (WorkerEvent) -> Unit noraise, coalesce? : (Q, Q) -> Bool, measure? : (PoolMetrics) -> Unit) -> Self[Q, R]
@@ -193,6 +225,19 @@ pub fn PriorityCallQueue::remove(Self, CallId) -> (Bool, Self)
 pub fn PriorityCallQueue::to_repr(Self) -> @debug.Repr
 pub impl Eq for PriorityCallQueue
 
+pub struct ProgressivePool[Q, P, R] {
+  // private fields
+}
+pub async fn[Q, P, R] ProgressivePool::call(Self[Q, P, R], CallPriority, Q, on_partial~ : (P) -> Unit, admission? : AdmissionPolicy, deadline? : Deadline, retry? : RetryPolicy) -> R raise WorkerPoolError
+pub fn[Q, P, R] ProgressivePool::metrics(Self[Q, P, R]) -> PoolMetrics
+pub async fn[Q, P, R] ProgressivePool::shutdown(Self[Q, P, R]) -> Unit noraise
+pub fn[Q, P, R] ProgressivePool::start(launch~ : (async () -> Unit) -> Unit, driver~ : async (Slot) -> Result[ProgressiveSession[Q, P, R], String] noraise, sizing~ : PoolSizing, dispatch~ : DispatchPolicy[Q], limits~ : QueueLimits, spec? : WorkerSpec, now? : () -> WorkerTime, observe? : async (WorkerEvent) -> Unit noraise, measure? : (PoolMetrics) -> Unit) -> Self[Q, P, R]
+
+pub struct ProgressiveSession[Q, P, R] {
+  // private fields
+}
+pub fn[Q, P, R] ProgressiveSession::ProgressiveSession(initialize~ : async () -> Result[Unit, String] noraise, invoke~ : async (CallId, Q, (P) -> Unit) -> Result[R, String] noraise, close~ : () -> Unit, kill~ : () -> Unit, wait_exit~ : async () -> Int32 noraise) -> Self[Q, P, R]
+
 #derive(Eq, @debug.Debug)
 pub struct QueueLimits {
   // private fields
@@ -247,6 +292,20 @@ pub fn RestartPolicy::equal(Self, Self) -> Bool
 pub fn RestartPolicy::not_equal(Self, Self) -> Bool
 pub fn RestartPolicy::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub struct RetryBudget {
+  // private fields
+}
+pub fn RetryBudget::RetryBudget(max_retries~ : Int32, backoff~ : ReadOnlyArray[@moon-lander-core.TimeLimit]) -> Self raise RetryError
+pub fn RetryBudget::backoff(Self) -> ReadOnlyArray[@moon-lander-core.TimeLimit]
+pub fn RetryBudget::delay_for(Self, Int32) -> @moon-lander-core.TimeLimit
+pub fn RetryBudget::max_retries(Self) -> Int32
+
+pub(all) enum RetryPolicy {
+  NoRetry
+  Idempotent(RetryBudget, (WorkerPoolError) -> Bool)
+}
+
 pub struct Router[M] {
   // private fields
 }
@@ -260,10 +319,34 @@ pub(all) enum Routing[M] {
   Keyed((M) -> UInt64)
 }
 
+pub struct ServiceDirectory[Q, R] {
+  // private fields
+}
+pub async fn[Q, R] ServiceDirectory::call(Self[Q, R], ServiceName, CallPriority, Q, admission? : AdmissionPolicy, deadline? : Deadline, retry? : RetryPolicy) -> R raise ServiceCallError
+pub fn[Q, R] ServiceDirectory::lookup(Self[Q, R], ServiceName) -> ManagedPool[Q, R] raise ServiceError
+pub fn[Q, R] ServiceDirectory::new(ReadOnlyArray[(ServiceName, ManagedPool[Q, R])]) -> Self[Q, R] raise ServiceError
+pub fn[Q, R] ServiceDirectory::services(Self[Q, R]) -> ReadOnlyArray[ServiceName]
+pub async fn[Q, R] ServiceDirectory::shutdown(Self[Q, R]) -> Unit noraise
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct ServiceName {
+  // private fields
+}
+pub fn ServiceName::parse(String) -> Self raise ServiceError
+pub fn ServiceName::to_string(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub enum ServiceNameRule {
+  Empty
+  TooLong
+  FirstNotLetter(Char)
+  InvalidCharacter(Char)
+}
+
 pub struct Session[Q, R] {
   // private fields
 }
-pub fn[Q, R] Session::Session(initialize~ : async () -> Result[Unit, String] noraise, invoke~ : async (CallId, Q) -> Result[R, String] noraise, close~ : () -> Unit, kill~ : () -> Unit, wait_exit~ : async () -> Int32 noraise) -> Self[Q, R]
+pub fn[Q, R] Session::Session(initialize~ : async () -> Result[Unit, String] noraise, invoke~ : async (CallId, Q) -> Result[R, String] noraise, close~ : () -> Unit, kill~ : () -> Unit, wait_exit~ : async () -> Int32 noraise, probe? : async () -> Result[Unit, String] noraise) -> Self[Q, R]
 
 #derive(Eq, @debug.Debug)
 pub struct Slot {
@@ -303,6 +386,8 @@ pub(all) enum SupervisorEvent {
   IdleExpired(now~ : WorkerTime)
   StopRequested(now~ : WorkerTime)
   ChildExitedOrKilled(now~ : WorkerTime)
+  HeartbeatOk
+  HeartbeatMissed(reason~ : String, now~ : WorkerTime)
 }
 pub fn SupervisorEvent::equal(Self, Self) -> Bool
 pub fn SupervisorEvent::not_equal(Self, Self) -> Bool
@@ -340,10 +425,11 @@ pub fn[Q, R] WorkerPool::start(launch~ : (async () -> Unit) -> Unit, driver~ : a
 pub struct WorkerSpec {
   // private fields
 }
-pub fn WorkerSpec::WorkerSpec(restart_policy? : RestartPolicy, restart_budget? : RestartBudget, call_timeout? : @moon-lander-core.TimeLimit, idle_timeout? : @moon-lander-core.TimeLimit, stop_grace? : @moon-lander-core.TimeLimit) -> Self
+pub fn WorkerSpec::WorkerSpec(restart_policy? : RestartPolicy, restart_budget? : RestartBudget, call_timeout? : @moon-lander-core.TimeLimit, idle_timeout? : @moon-lander-core.TimeLimit, stop_grace? : @moon-lander-core.TimeLimit, heartbeat? : HeartbeatSpec) -> Self
 pub fn WorkerSpec::call_timeout(Self) -> @moon-lander-core.TimeLimit
 pub fn WorkerSpec::default() -> Self
 pub fn WorkerSpec::equal(Self, Self) -> Bool
+pub fn WorkerSpec::heartbeat(Self) -> HeartbeatSpec?
 pub fn WorkerSpec::idle_timeout(Self) -> @moon-lander-core.TimeLimit
 pub fn WorkerSpec::not_equal(Self, Self) -> Bool
 pub fn WorkerSpec::restart_budget(Self) -> RestartBudget
@@ -357,6 +443,7 @@ pub struct WorkerSupervisor {
 }
 pub fn WorkerSupervisor::WorkerSupervisor(spec? : WorkerSpec) -> Self
 pub fn WorkerSupervisor::equal(Self, Self) -> Bool
+pub fn WorkerSupervisor::missed_heartbeats(Self) -> Int32
 pub fn WorkerSupervisor::not_equal(Self, Self) -> Bool
 pub fn WorkerSupervisor::queue(Self) -> PriorityCallQueue
 pub fn WorkerSupervisor::restart_timestamps(Self) -> ReadOnlyArray[WorkerTime]

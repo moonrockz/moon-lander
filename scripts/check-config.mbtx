@@ -4,6 +4,7 @@ import {
   "moonbitlang/async@0.22.11/process",
   "moonbitlang/async@0.22.11/fs",
   "moonbitlang/core/string",
+  "moonbitlang/core/env",
 }
 ----
 
@@ -13,6 +14,16 @@ import {
 
 ///|
 async fn main {
+  if @env.get_env_var("MOONLANDER_TEST_CREDENTIAL_STORE") == Some("1") {
+    let (code, out, err) = @process.collect_output("moon", [
+      "test", "--deny-warn", "--target", "native", "pkgs/config/credentials/platform.native_test.mbt",
+    ])
+    guard code == 0 else { fail(out.text() + err.text()) }
+    guard positive_test_count(out.text() + err.text()) else {
+      fail("The native credential store suite did not run")
+    }
+    println("Verified the native credential store with isolated entries.")
+  }
   let expected = @fs.read_file("tests/config-fixture/expected.txt")
     .text()
     .replace_all(old="\r\n", new="\n")

@@ -1,0 +1,85 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "moonrockz/moon-lander-core/device"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+pub suberror GrantError {
+  InvalidAddress
+  InvalidCode
+  InvalidClock
+  InvalidInterval
+  InvalidLifetime
+  InvalidCredential
+}
+
+pub suberror StoreKeyError {
+  InvalidApplication
+  InvalidEntry
+}
+
+// Types and methods
+type Credential
+pub fn Credential::expose(Self) -> String
+pub fn Credential::parse(String) -> Self raise GrantError
+
+pub(all) enum End {
+  Completed
+  Denied
+  Expired
+  Cancelled
+  ClockError
+}
+
+type Grant
+pub fn Grant::prompt(Self) -> Prompt
+pub fn Grant::start(trusted_address~ : String, verification_uri~ : String, user_code~ : String, device_code~ : String, expires_in~ : Int32, interval? : Int32, now_ms~ : Int64) -> Self raise GrantError
+
+type Poll
+pub fn Poll::device_code(Self) -> String
+
+pub struct Prompt {
+  address : String
+  user_code : String
+  expires_ms : Int64
+}
+
+pub(all) enum Reply {
+  Pending
+  SlowDown
+  Refused
+  Approved(Credential)
+}
+
+pub(all) enum State {
+  Active(Grant)
+  Ended(End)
+}
+pub fn State::cancel(Self) -> Self
+pub fn State::poll(Self, now_ms~ : Int64) -> (Self, Poll?)
+pub fn State::receive(Self, Poll, Reply, now_ms~ : Int64) -> (Self, Credential?)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StoreError {
+  Unavailable
+  Failed
+}
+
+#derive(Eq, Hash)
+type StoreKey
+pub fn StoreKey::name(Self) -> String
+pub fn StoreKey::parse(application~ : String, entry~ : String) -> Self raise StoreKeyError
+
+// Type aliases
+
+// Traits
+pub(open) trait CredentialStore {
+  fn contains(Self, StoreKey) -> Result[Bool, StoreError]
+  fn read(Self, StoreKey) -> Result[Credential?, StoreError]
+  fn save(Self, StoreKey, Credential) -> Result[Unit, StoreError]
+  fn remove(Self, StoreKey) -> Result[Unit, StoreError]
+}

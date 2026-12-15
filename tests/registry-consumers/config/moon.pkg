@@ -1,4 +1,6 @@
 import {
+  "moonrockz/moon-lander-core/device",
+  "moonrockz/moon-lander-config/credentials",
   "moonrockz/moon-lander-config" @library,
   "moonrockz/moon-lander-config/conventions",
   "moonrockz/moon-lander-config/profiles",

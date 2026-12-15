@@ -296,6 +296,7 @@ async fn main {
         Config =>
           [
             "formats/pkg.mbti", "host/node.generated.js.mbt", "browser/browser.generated.js.mbt",
+            "credentials/credential_store.c",
           ]
         Hosting =>
           [
@@ -470,6 +471,10 @@ async fn main {
         ignore(run(["update"]))
       }
       ignore(run(["add", "\{candidate.library.name()}@\{version}"]))
+      if candidate.library is Config {
+        // The application owns its device grant and selects the store.
+        ignore(run(["add", "moonrockz/moon-lander-core@\{version}"]))
+      }
       if candidate.library is Mediator {
         // The four-target consumer runs the public async sender under the real
         // embedded host or a real native/JS runtime, outside this workspace.

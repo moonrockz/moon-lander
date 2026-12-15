@@ -156,8 +156,17 @@ jobs:
         uses: ./.github/actions/setup
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Compare configuration values, provenance and reports
-        run: mise run check:config
+      - name: Compare configuration and exercise a temporary Secret Service
+        env:
+          MOONLANDER_TEST_CREDENTIAL_STORE: "1"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-0 gnome-keyring dbus
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          dbus-run-session -- sh -ec '
+            printf "\n" | XDG_DATA_HOME="$(mktemp -d)" gnome-keyring-daemon --unlock --components=secrets
+            mise run check:config
+          '
       - name: Verify host-backed sign-in and API authorization on all four targets
         run: mise run check:authorization
       - name: Verify format trimming and failure propagation
@@ -280,6 +289,8 @@ jobs:
         run: mise exec -- moonx scripts/toolchain.mbtx scripts/test-scripts.mbtx toolchain.mbtx
       - name: Compare configuration values, provenance and reports
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
+        env:
+          MOONLANDER_TEST_CREDENTIAL_STORE: "1"
         run: mise run check:config
       - name: Verify format trimming and failure propagation
         if: ${{ !cancelled() && steps.native-build.outcome == 'success' }}
@@ -326,6 +337,8 @@ jobs:
       - name: Test the js host adapter on Node and Bun
         run: mise run test:node-adapter
       - name: Compare configuration values, provenance and reports
+        env:
+          MOONLANDER_TEST_CREDENTIAL_STORE: "1"
         run: mise run check:config
       - name: Verify format trimming and failure propagation
         run: mise run check:formats

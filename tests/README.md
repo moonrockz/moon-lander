@@ -91,3 +91,28 @@ mise exec -- moon test tests/config-conventions-laws --target native --update
 `mise run test:node-adapter` runs the shared host tests and the
 `config-host-esm` application on Node and Bun. The application verifies that the
 checked-in adapter also links and reads a file in ESM output.
+
+## Planned MoonBit reference runs for Scala
+
+The [Scala port roadmap](https://github.com/moonrockz/moonbase/blob/main/kb/plans/scala-ports.md)
+proposes moving the MoonSpec reference run here in J0.1. Today the
+[Scala pilot](https://github.com/moonrockz/moon-lander-scala/tree/main/modules/acceptance/src/test/resources/features/tck)
+carries the portable cases and drives both runners. Keep that comparison
+until the replacement proves the same coverage.
+
+- Review portable Gherkin, fixtures and required IDs with the upstream
+  contract. Take the entire required list at migration time, including
+  cases added since the pilot began. Keep a single versioned source.
+- Run MoonSpec against the public MoonBit API at the revision pinned by
+  the consumer. Publish a reusable report with the kit revision and digest,
+  implementation commit, target, required and executed IDs, outcomes and
+  evidence. A run on current main cannot stand in for a different pin.
+- Compare with the independent Cucumber-Scala run. Demonstrate that a
+  changed winner fails the same case on both sides and that removing a
+  required ID fails the audit. Missing or stale evidence leaves parity open.
+
+For [timing cases](https://github.com/moonrockz/moonbase/blob/main/kb/standards/conformance-cases.md#timing-cases),
+share the trigger, elapsed time and observable result. Let each binding
+control its own clock. If MoonBit cannot reliably exercise a deadline
+boundary, record the gap against its ID and target. Keep the Scala test
+running with Kyo virtual time and leave the shared expectation intact.

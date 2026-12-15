@@ -1,6 +1,6 @@
 name = "moonrockz/moon-lander-diagnostics"
 
-version = "0.24.0"
+version = "0.25.0"
 
 description = "Shared zero-dependency diagnostics, spans, locations, renderers, and JSON/LSP/SARIF codecs for Moon-Lander"
 

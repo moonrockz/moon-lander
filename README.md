@@ -207,7 +207,7 @@ script. Also update the assessed versions above.
 
 ## Layout and current scope
 
-- `moon.mod` holds the shared version, currently `0.24.0`.
+- `moon.mod` holds the shared version, currently `0.25.0`.
 - `moon.work` lists the workspace members.
 - `pkgs/core/` contains [`moonrockz/moon-lander-core`](pkgs/core/README.mbt.md),
   imported as `@lander_core`: the shared domain types `AppName` and `TimeLimit`.
@@ -337,6 +337,11 @@ publishes releases.
 
 ## Releases
 
+The `0.25.0` release adds [device authorization](pkgs/core/device/README.mbt.md)
+and [optional credential storage](pkgs/config/credentials/README.mbt.md).
+Install `moonrockz/moon-lander-core@0.25.0` for the grant and polling logic.
+Add `moonrockz/moon-lander-config@0.25.0` to use the native platform store.
+
 The `0.24.0` release publishes `moonrockz/moon-lander-diagnostics` for the
 first time (zero-dependency spans, locations, diagnostic models, terminal
 rendering, and JSON/JSONL/LSP/SARIF codecs on all four targets) and extends
@@ -453,7 +458,7 @@ listed above, `moonrockz/notebooks`, `moonrockz/openrpc`, `moonrockz/sigstore` a
 `moonrockz/signalr` are in the publication allowlist of eighteen libraries and publish
 to mooncakes.io. `moonrockz/signalr` and `moonrockz/moon-lander-hubs` are public from
 `0.13.0` on. Install a module at an exact version,
-for example `moon add moonrockz/moon-lander@0.24.0`. The workspace root, docs site, `tests`
+for example `moon add moonrockz/moon-lander@0.25.0`. The workspace root, docs site, `tests`
 and generated consumers are private and excluded by the publication allowlist.
 GitHub releases identify the source commit with a `vX.Y.Z` tag.
 

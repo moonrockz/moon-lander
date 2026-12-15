@@ -27,6 +27,9 @@ type Credential
 pub fn Credential::expose(Self) -> String
 pub fn Credential::parse(String) -> Self raise GrantError
 
+type DeviceCode
+pub fn DeviceCode::expose(Self) -> String
+
 pub(all) enum End {
   Completed
   Denied
@@ -39,13 +42,17 @@ type Grant
 pub fn Grant::prompt(Self) -> Prompt
 pub fn Grant::start(trusted_address~ : String, verification_uri~ : String, user_code~ : String, device_code~ : String, expires_in~ : Int32, interval? : Int32, now_ms~ : Int64) -> Self raise GrantError
 
+#derive(Compare, Eq)
+type Instant
+pub fn Instant::to_millis(Self) -> Int64
+
 type Poll
-pub fn Poll::device_code(Self) -> String
+pub fn Poll::device_code(Self) -> DeviceCode
 
 pub struct Prompt {
-  address : String
-  user_code : String
-  expires_ms : Int64
+  address : VerificationAddress
+  user_code : UserCode
+  expires_at : Instant
 }
 
 pub(all) enum Reply {
@@ -73,6 +80,12 @@ pub(all) enum StoreError {
 type StoreKey
 pub fn StoreKey::name(Self) -> String
 pub fn StoreKey::parse(application~ : String, entry~ : String) -> Self raise StoreKeyError
+
+type UserCode
+pub fn UserCode::display(Self) -> String
+
+type VerificationAddress
+pub fn VerificationAddress::display(Self) -> String
 
 // Type aliases
 

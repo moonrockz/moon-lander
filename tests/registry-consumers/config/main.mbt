@@ -80,9 +80,19 @@ fn check_device_consumer() -> Unit raise {
     expires_in=30,
     now_ms=0L,
   )
+  let prompt = grant.prompt()
+  let address : @device.VerificationAddress = prompt.address
+  let user : @device.UserCode = prompt.user_code
+  let expiry : @device.Instant = prompt.expires_at
+  assert_eq(address.display(), "https://example.org/device")
+  assert_eq(user.display(), "EXAMPLE")
+  assert_eq(expiry.to_millis(), 30000L)
   let (active, ticket) = @device.State::Active(grant).poll(now_ms=5000L)
+  let ticket = ticket.unwrap()
+  let code : @device.DeviceCode = ticket.device_code()
+  assert_true(code.expose() == "synthetic-device")
   let (done, result) = active.receive(
-    ticket.unwrap(),
+    ticket,
     Approved(@device.Credential::parse("synthetic-first")),
     now_ms=5100L,
   )

@@ -18,6 +18,10 @@ test "the host advances the active grant" {
     expires_in=30,
     now_ms=0L,
   )
+  let prompt = grant.prompt()
+  assert_eq(prompt.address.display(), "https://example.org/device")
+  assert_eq(prompt.user_code.display(), "EXAMPLE")
+  assert_eq(prompt.expires_at.to_millis(), 30000L)
   let state = @device.State::Active(grant)
   let (waiting, ticket) = state.poll(now_ms=5000L)
   let (next, token) = waiting.receive(ticket.unwrap(), Pending, now_ms=5999L)
@@ -26,6 +30,9 @@ test "the host advances the active grant" {
   assert_true(next.poll(now_ms=10999L).1 is Some(_))
 }
 ```
+
+Keep the prompt values typed until the view renders them. Only the token
+request adapter calls `ticket.device_code().expose()`.
 
 An approved result supplies a temporary credential. Keep it out of logs
 and verify the provider subject before saving a link. Cancellation stops

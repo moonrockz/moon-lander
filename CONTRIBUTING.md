@@ -206,3 +206,11 @@ it. `mise run openspec:setup` writes the `openspec-*` skills; do not edit them.
   Moon writes an interface only from a module's canonical backend, so a package that
   cannot build on that backend, such as `moonrockz/moon-lander-config/browser` (js only), has no interface.
 - CI must pass. The `ci-ok` job is the aggregate check.
+
+## Cross-language contract examples
+
+When a public rule also applies to the Scala port, review its examples
+with the rule. Follow the [shared conformance guidance](https://github.com/moonrockz/moonbase/blob/main/kb/standards/conformance-cases.md)
+and the [reference run plan](tests/README.md#planned-moonbit-reference-runs-for-scala).
+Keep runner setup and language-specific laws in each implementation.
+Record which revision and targets actually demonstrated the behavior.

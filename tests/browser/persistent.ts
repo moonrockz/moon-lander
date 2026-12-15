@@ -10,14 +10,16 @@ import { join } from "node:path";
  * is new for each test and is removed afterwards.
  */
 export const test = base.extend({
-  context: async ({ playwright, browserName, baseURL }, use) => {
+  context: [async ({ playwright, browserName, baseURL }, use) => {
     const dir = await mkdtemp(join(tmpdir(), "lander-opfs-"));
-    const context = await playwright[browserName].launchPersistentContext(dir, { baseURL, headless: true });
-    try { await use(context); } finally {
-      await context.close();
-      await rm(dir, { recursive: true, force: true });
+    try {
+      const context = await playwright[browserName].launchPersistentContext(dir, { baseURL, headless: true });
+      try { await use(context); } finally { await context.close(); }
+    } finally {
+      // On Windows the browser can briefly retain a log handle after close.
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
-  },
+  }, { timeout: 30_000 }],
   page: async ({ context }, use) => { await use(context.pages()[0] ?? await context.newPage()); },
 });
 export { expect } from "@playwright/test";

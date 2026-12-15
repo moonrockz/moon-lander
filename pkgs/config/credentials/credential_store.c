@@ -168,6 +168,7 @@ static int platform(int op, const char *name, uint8_t *value, int size,
   ret (*fn) params = (ret (*) params)dlsym(lib, #fn); if (!fn) goto done
   FUNCTION(secret_schema_new, void *, (const char *, int, ...));
   FUNCTION(secret_schema_unref, void, (void *));
+  FUNCTION(secret_service_get_sync, void *, (int, void *, void **));
   FUNCTION(secret_collection_for_alias_sync, void *, (void *, const char *, int, void *, void **));
   FUNCTION(secret_collection_get_locked, int, (void *));
   FUNCTION(secret_password_store_sync, int, (void *, const char *, const char *, const char *, void *, void **, ...));
@@ -178,7 +179,11 @@ static int platform(int op, const char *name, uint8_t *value, int size,
   FUNCTION(g_error_free, void, (void *));
 #undef FUNCTION
   void *error = NULL;
-  void *collection = secret_collection_for_alias_sync(NULL, "default", 0, NULL, &error);
+  void *collection = NULL;
+  // libsecret 0.21.7 requires a live proxy for the synchronous alias lookup.
+  void *service = secret_service_get_sync(0, NULL, &error);
+  if (!service || error) goto cleanup;
+  collection = secret_collection_for_alias_sync(service, "default", 0, NULL, &error);
   if (!collection || error || secret_collection_get_locked(collection)) goto cleanup;
   void *schema = secret_schema_new("org.moonrockz.MoonLander.Device", 0,
                                    "entry", 0, NULL);
@@ -201,6 +206,7 @@ static int platform(int op, const char *name, uint8_t *value, int size,
   secret_schema_unref(schema);
 cleanup:
   if (collection) g_object_unref(collection);
+  if (service) g_object_unref(service);
   if (error) g_error_free(error);
 done:
   dlclose(lib);

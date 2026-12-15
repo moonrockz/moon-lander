@@ -33,8 +33,8 @@ The umbrella module `moonrockz/moon-lander` has the host, configuration and logg
 with good defaults. Most programs start with it:
 
 ```shell
-moon add moonrockz/moon-lander@0.24.0
-moon add moonrockz/moon-lander-config@0.24.0
+moon add moonrockz/moon-lander@0.25.0
+moon add moonrockz/moon-lander-config@0.25.0
 ```
 
 Add `moonrockz/moon-lander-config` too when your code reads configuration values, as
@@ -56,7 +56,7 @@ Add the optional modules when you need them:
 For example:
 
 ```shell
-moon add moonrockz/moon-lander-plugins@0.24.0
+moon add moonrockz/moon-lander-plugins@0.25.0
 ```
 
 ## Import the packages
@@ -69,12 +69,35 @@ import {
   "moonrockz/moon-lander-config" @config,
 }
 ```
+
+## Use device authorization
+
+Add Core for the device grant. Add Config if you want to offer native
+credential storage.
+
+```shell
+moon add moonrockz/moon-lander-core@0.25.0
+moon add moonrockz/moon-lander-config@0.25.0
+```
+
+Import the packages you use in your application's `moon.pkg`.
+
+```text
+import {
+  "moonrockz/moon-lander-core/device" @device,
+  "moonrockz/moon-lander-config/credentials" @credentials,
+}
+```
+
+Your application supplies the HTTP client and the clock. Show the prompt to
+the user who started the sign-in. Keep the device code in the polling request.
+
 ## Use authorization on its own
 
 For a command or a worker that only needs access checks, add the core module.
 
 ```shell
-moon add moonrockz/moon-lander-core@0.24.0
+moon add moonrockz/moon-lander-core@0.25.0
 ```
 
 Import the authorization package in the caller's `moon.pkg`.

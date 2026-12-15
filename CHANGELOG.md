@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.25.0 - 2026-12-15
+
+All eighteen libraries share this minor version. Applications can now guide
+users through device authorization and offer to save a credential on a native
+host (#206).
+
+### Added
+
+- `moonrockz/moon-lander-core/device` checks the provider's verification
+  address against the configured HTTPS address. The prompt contains the
+  verified address, user code and expiry. The device code stays with the
+  grant and its polling ticket.
+- The host supplies HTTP and a monotonic clock. The grant permits one poll
+  at a time, handles slow-down replies and discards late or cancelled results
+  on native, JavaScript, Wasm and Wasm GC.
+- `moonrockz/moon-lander-config/credentials` provides an optional store for
+  application credentials in Windows Credential Manager, macOS Keychain or
+  Linux Secret Service. Hosts can keep credentials in memory or supply their
+  own store when the platform store is unavailable.
+
 ## 0.24.0 - 2026-12-14
 
 All eighteen libraries share this minor version. This release publishes the new

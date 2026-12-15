@@ -9,6 +9,20 @@ This page gives the main changes of each recent release. The
 [changelog](https://github.com/moonrockz/moon-lander/blob/main/CHANGELOG.md) has the full list. All Moon-Lander modules share one version
 number.
 
+## 0.25.0
+
+**Approve a sign-in on another device.** Use
+`moonrockz/moon-lander-core/device` to show a verified link and user code
+while your application polls the provider. The grant tracks the next poll,
+handles requests to slow down and rejects approvals after expiry or cancellation.
+
+Keep the credential in memory unless the user asks to save it. The optional
+`moonrockz/moon-lander-config/credentials` adapter supports Windows Credential
+Manager, macOS Keychain and Linux Secret Service.
+
+Install the [two modules](getting-started/install.md#use-device-authorization)
+at version `0.25.0`.
+
 ## 0.24.0
 
 **Shared diagnostics module, scoped eventing entity manager, and bounded maintenance jobs on four targets.** The new zero-dependency module

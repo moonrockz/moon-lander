@@ -284,6 +284,11 @@ Do not use one for work that its paragraph does not name.
 
 ### C stubs
 
+- **Application credential storage.** The native adapter in
+  `pkgs/config/credentials/credential_store.c` can check, read, save and remove
+  an exact application-owned entry through Windows Credential Manager, macOS
+  Keychain or Linux Secret Service. It cannot enumerate entries, change store
+  settings or use a file fallback. The application owns the decision to save.
 - **Console signals.** Native signal handlers in `pkgs/hosting/console` use a C stub
   (`signal_stub.c`, a `native-stub`), because `moonbitlang/core/async` gives no
   SIGQUIT, no signal identity and no handler that runs during code that never yields.

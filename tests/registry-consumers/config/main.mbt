@@ -1,5 +1,6 @@
 ///|
 fn main raise {
+  check_device_consumer()
   let config = @library.build([
     @library.in_memory_pairs([("probe", @library.string("ready"))]),
   ])
@@ -66,4 +67,74 @@ fn main raise {
     1,
   )
   println("ok")
+}
+
+///|
+/// A consumer can use an approved grant without writing to the host store.
+fn check_device_consumer() -> Unit raise {
+  let grant = @device.Grant::start(
+    trusted_address="https://example.org/device",
+    verification_uri="https://example.org/device",
+    user_code="EXAMPLE",
+    device_code="synthetic-device",
+    expires_in=30,
+    now_ms=0L,
+  )
+  let prompt = grant.prompt()
+  let address : @device.VerificationAddress = prompt.address
+  let user : @device.UserCode = prompt.user_code
+  let expiry : @device.Instant = prompt.expires_at
+  assert_eq(address.display(), "https://example.org/device")
+  assert_eq(user.display(), "EXAMPLE")
+  assert_eq(expiry.to_millis(), 30000L)
+  let (active, ticket) = @device.State::Active(grant).poll(now_ms=5000L)
+  let ticket = ticket.unwrap()
+  let code : @device.DeviceCode = ticket.device_code()
+  assert_true(code.expose() == "synthetic-device")
+  let (done, result) = active.receive(
+    ticket,
+    Approved(@device.Credential::parse("synthetic-first")),
+    now_ms=5100L,
+  )
+  assert_true(done is Ended(Completed))
+  let first = result.unwrap()
+  let key = @device.StoreKey::parse(application="consumer", entry="one")
+  // Check the public adapter type without opening a personal keyring.
+  let _platform = @credentials.PlatformStore::{ } as &@device.CredentialStore
+  let managed = TemporaryStore::{ entries: {}, } as &@device.CredentialStore
+  assert_eq(managed.contains(key), Ok(false))
+  assert_eq(managed.save(key, first), Ok(()))
+  assert_true(managed.read(key).unwrap().unwrap().expose() == first.expose())
+  let next = @device.Credential::parse("synthetic-replacement")
+  assert_eq(managed.save(key, next), Ok(()))
+  assert_true(managed.read(key).unwrap().unwrap().expose() == next.expose())
+  assert_eq(managed.remove(key), Ok(()))
+  assert_true(managed.read(key) is Ok(None))
+}
+
+///|
+priv struct TemporaryStore {
+  entries : Map[@device.StoreKey, @device.Credential]
+}
+
+///|
+impl @device.CredentialStore for TemporaryStore with fn contains(self, key) {
+  Ok(self.entries.contains(key))
+}
+
+///|
+impl @device.CredentialStore for TemporaryStore with fn read(self, key) {
+  Ok(self.entries.get(key))
+}
+
+///|
+impl @device.CredentialStore for TemporaryStore with fn save(self, key, value) {
+  self.entries[key] = value
+  Ok(())
+}
+
+///|
+impl @device.CredentialStore for TemporaryStore with fn remove(self, key) {
+  self.entries.remove(key)
+  Ok(())
 }

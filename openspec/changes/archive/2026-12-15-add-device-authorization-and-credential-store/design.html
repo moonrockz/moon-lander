@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device authorization and credential storage</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root { color-scheme: light dark; --bg: #fafafa; --fg: #18212f; --muted: #526071;
+  --line: #cbd5e1; --panel: #eef2f6; --link: #075caa; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111827; --fg: #e5e7eb; --muted: #b0bdce;
+    --line: #475569; --panel: #1e293b; --link: #8cc8ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+h1, h2, h3 { line-height: 1.25; overflow-wrap: anywhere; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .4rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+.meta { color: var(--muted); }
+.toc, pre, details { background: var(--panel); border: 1px solid var(--line);
+  border-radius: .4rem; padding: 1rem; }
+code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+pre { overflow-x: auto; } pre code { overflow-wrap: normal; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid var(--line); padding: .6rem; text-align: left;
+  overflow-wrap: anywhere; }
+svg { max-width: 100%; height: auto; }
+@media print { main { max-width: none; padding: 0; } pre, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Device authorization and credential storage</h1>
+<p class="meta">add-device-authorization-and-credential-store | 2026-12-14 | Proposed</p>
+
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#context">Context</a></li>
+<li><a href="#goals">Goals and non-goals</a></li>
+<li><a href="#decisions">Decisions</a></li>
+<li><a href="#risks">Risks and trade-offs</a></li>
+<li><a href="#migration">Migration plan</a></li>
+
+</ul>
+</nav>
+
+<h2 id="context">Context</h2>
+<p>Sam chooses to connect an account in a command. Today a host can resolve a configured secret and verify a caller. Neither operation runs a device grant. See the <a href="proposal.md">proposal</a>.</p>
+<h2 id="goals">Goals and non-goals</h2>
+<p>Give Sam a code for the approved site and stop on cancellation. Keep the result temporary unless Sam asks to save it. The application owns identity checks, account links and permission decisions.</p>
+<h2 id="decisions">Decisions</h2>
+<h3 id="dev-1">DEV-1. Separate the prompt from the exchange (Call)</h3>
+<p>A portable core client accepts a trusted HTTPS verification address, parsed provider fields and monotonic time in milliseconds. The host sends requests to configured endpoints with a deadline and checks transport and response limits. A private grant keeps the device code. Only the prompt has the user code and expected address. Do not print raw replies. A combined public record could disclose the device code.</p>
+<p>Keep one grant per attempt. Bind each poll to a unique attempt and sequence. The client issues a numbered poll only when due and strictly before expiry. Convert seconds to milliseconds before addition. A reply at 5999 ms with a five second interval permits the next poll at 10999 ms. The host serializes changes and returns that poll to the same grant. A pending reply sets the next deadline from receipt. Slow down adds five seconds each time. Use checked arithmetic. Reject backward time and end before expiry if another poll cannot fit. Refusal, unknown responses and transport failure end this attempt. Cancellation invalidates an outstanding poll. Erase references to credentials on terminal paths. Release a successful credential only to the host. The host checks the provider subject again before use.</p>
+<h3 id="key-1">KEY-1. Limit the store to the application (Owner)</h3>
+<p>Sam can finish without a store. On explicit save the host supplies a dedicated application namespace and an opaque generation key unique to that account and instance. Use separate bounded ASCII components with a reserved prefix and an unambiguous separator. Do not use provider names or logins as keys. Check availability without mutation for the exact key. Distinguish missing from locked or unavailable. Recheck the outcome on save. Expose exact read, replace and idempotent removal. No enumeration. A managed provider can implement the same operations. Store failures never select a different provider.</p>
+<p>The approved native boundary is limited to these operations on application entries. Keep native calls in the config host package. Use Windows Credential Manager, macOS Keychain or Linux Secret Service. Only a native host with a usable service can persist an entry. Keep bytes out of child process arguments, logs and configuration. Return a safe error if the operating system denies the request. The application reconciles interrupted changes to its own link record and a stored credential.</p>
+<h2 id="risks">Risks and trade-offs</h2>
+<table><thead><tr><th>Risk</th><th>Mitigation</th></tr></thead><tbody>
+<tr><td>A delayed response completes a new login</td><td>Bind each exchange to the active grant and poll. Check the deadline again on receipt.</td></tr>
+<tr><td>A platform lacks a store</td><td>Expose unavailability and allow temporary use. Test with synthetic entries only.</td></tr>
+</tbody></table>
+<h2 id="migration">Migration plan</h2>
+<p>Publish additive packages after the <a href="tasks.md">consumer checks</a>. Existing configuration and authorization APIs stay intact. To roll back, remove saved entries through the selected provider before disabling reuse.</p>
+</main>
+</body>
+</html>

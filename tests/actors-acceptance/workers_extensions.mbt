@@ -300,17 +300,25 @@ pub async fn retry_policy_no_replay_default_and_idempotent_opt_in() -> Unit {
     let long_backoff = @workers.RetryBudget(max_retries=2, backoff=[
       @lander_core.TimeLimit::seconds(5),
     ])
-    let deadline = @workers.Deadline::after(@lander_core.TimeLimit::millis(50))
+    // Give the first dispatch room to run on a busy host. No timer needs
+    // to fire. The five-second delay must exceed even the full budget.
+    let deadline = @workers.Deadline::after(@lander_core.TimeLimit::seconds(2))
+    let considered = Ref(false)
     let expired : Result[String, @workers.WorkerPoolError] = Ok(
       pool.call(
         Interactive,
         "always-fail",
         deadline~,
-        retry=Idempotent(long_backoff, err => err is WorkerFailed(_)),
+        retry=Idempotent(long_backoff, err => {
+          considered.val = err is WorkerFailed("transient") &&
+            !deadline.expired()
+          err is WorkerFailed(_)
+        }),
       ),
     ) catch {
       err => Err(err)
     }
+    assert_true(considered.val)
     assert_true(expired is Err(Expired(Queued)))
     assert_eq(attempts.val, 1)
 

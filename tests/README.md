@@ -92,24 +92,32 @@ mise exec -- moon test tests/config-conventions-laws --target native --update
 `config-host-esm` application on Node and Bun. The application verifies that the
 checked-in adapter also links and reads a file in ESM output.
 
-## Planned MoonBit reference runs for Scala
+<a id="planned-moonbit-reference-runs-for-scala"></a>
 
-The [Scala port roadmap](https://github.com/moonrockz/moonbase/blob/main/kb/plans/scala-ports.md)
-proposes moving the MoonSpec reference run here in J0.1. Today the
-[Scala pilot](https://github.com/moonrockz/moon-lander-scala/tree/main/modules/acceptance/src/test/resources/features/tck)
-carries the portable cases and drives both runners. Keep that comparison
-until the replacement proves the same coverage.
+## MoonBit reference runs for Scala
 
-- Review portable Gherkin, fixtures and required IDs with the upstream
-  contract. Take the entire required list at migration time, including
-  cases added since the pilot began. Keep a single versioned source.
-- Run MoonSpec against the public MoonBit API at the revision pinned by
-  the consumer. Publish a reusable report with the kit revision and digest,
-  implementation commit, target, required and executed IDs, outcomes and
-  evidence. A run on current main cannot stand in for a different pin.
-- Compare with the independent Cucumber-Scala run. Demonstrate that a
-  changed winner fails the same case on both sides and that removing a
-  required ID fails the audit. Missing or stale evidence leaves parity open.
+[The portable kit](scala-reference) owns the Gherkin and required IDs for
+[the Scala port](https://github.com/moonrockz/moon-lander-scala). Change the
+examples, sorted inventory and MoonSpec bindings together. The bindings use
+public APIs. Keep the independent Scala steps in the consumer.
+
+With full Git history, the pinned mise tools and Python 3.12 or later on Linux,
+run `mise run test:scala-reference` from a committed checkout. The task
+extracts the kit from HEAD and the core and configuration modules from
+[implementation.txt](scala-reference/implementation.txt) into an isolated
+workspace. This pin must match the consumer's source commit. Update the
+workspace template alongside any changed module requirements. The ordinary
+workspace tests exercise the checkout and cannot substitute for this run.
+
+The Scala reference evidence workflow uploads `dist/scala-reference/` as
+`scala-reference-<commit>`. Review the main-branch artifact or reproduce
+it locally at the same revision. Supply its `kit/` and `reference.json`
+together to the consumer. Re-export after a squash or rebase. The report
+binds MoonSpec JS outcomes to both commits, the required IDs and the digest
+of the exact feature and inventory bytes. Missing, extra, duplicate and
+failing cases prevent export. Run `mise run test:scala-reference -- --self-test`
+to check transcript rejection. When changing a binding, deliberately change
+one winner and verify that both implementations reject the same ID.
 
 For [timing cases](https://github.com/moonrockz/moonbase/blob/main/kb/standards/conformance-cases.md#timing-cases),
 share the trigger, elapsed time and observable result. Let each binding

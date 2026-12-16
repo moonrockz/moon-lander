@@ -3,3 +3,6 @@ openspec/schemas/html-design/** text eol=lf
 # The generated files of the native plugin ABI; `zig build check` compares them byte for byte.
 pkgs/plugins/abi/moonlander_plugin.h text eol=lf
 pkgs/plugins/abi/abi_layout.generated.mbt text eol=lf
+
+# The portable kit is verified byte for byte by its consumers.
+tests/scala-reference/** text eol=lf

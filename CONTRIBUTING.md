@@ -211,6 +211,6 @@ it. `mise run openspec:setup` writes the `openspec-*` skills; do not edit them.
 
 When a public rule also applies to the Scala port, review its examples
 with the rule. Follow the [shared conformance guidance](https://github.com/moonrockz/moonbase/blob/main/kb/standards/conformance-cases.md)
-and the [reference run plan](tests/README.md#planned-moonbit-reference-runs-for-scala).
+and the [reference run instructions](tests/README.md#moonbit-reference-runs-for-scala).
 Keep runner setup and language-specific laws in each implementation.
 Record which revision and targets actually demonstrated the behavior.

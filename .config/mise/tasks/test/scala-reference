@@ -68,8 +68,10 @@ def run(work):
     if declared != required:
         raise ValueError("Feature tags do not match the required inventory")
     print(f"Running MoonSpec JS against {implementation} with kit {revision}", flush=True)
-    result = subprocess.run(["moon", "test", PACKAGE, "--target", "js", "--deny-warn"],
-                            cwd=work, stdout=subprocess.PIPE, encoding="utf-8")
+    home = subprocess.check_output(["mise", "where", "http:moonbit"], text=True).strip()
+    env = dict(os.environ, MOON_HOME=home, PATH=home + "/bin" + os.pathsep + os.environ["PATH"])
+    result = subprocess.run([home + "/bin/moon", "test", PACKAGE, "--target", "js", "--deny-warn"],
+                            cwd=work, env=env, stdout=subprocess.PIPE, encoding="utf-8")
     print(result.stdout, end="")
     result.check_returncode()
     report = dict(format=1, kitRevision=revision, kitSha256=digest(sources),
@@ -84,7 +86,18 @@ def run(work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--self-test", action="store_true")
+    if parser.parse_args().self_test:
+        sample = "@case.one\tFirst\n"
+        outcomes(["@case.one"], sample)
+        for ids, lines in [([], ""), (["@case.one"], ""), (["@case.one"], sample * 2),
+                           (["@case.two"], sample), (["@case.one"], "@case.one\t")]:
+            try:
+                outcomes(ids, lines)
+            except ValueError:
+                continue
+            raise SystemExit("Accepted invalid MoonSpec observations")
+        raise SystemExit(0)
     if OUTPUT.exists():
         shutil.rmtree(OUTPUT)
     if git("status", "--porcelain", "--", PACKAGE, __file__):

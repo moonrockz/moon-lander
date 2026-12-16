@@ -37,6 +37,66 @@ impl @config.Validate for Server with fn validate(self) {
 }
 
 ///|
+#derive(Eq, Debug)
+priv enum BindingFixture {
+  NoOverride
+  NullPort
+  PortB
+  PortAAndB
+  MaximumFour
+}
+
+///|
+priv suberror BindingFixtureError {
+  UnknownBindingFixture(String)
+}
+
+///|
+fn BindingFixture::parse(
+  text : String,
+) -> BindingFixture raise BindingFixtureError {
+  match text {
+    "no override" => NoOverride
+    "null port" => NullPort
+    "port b" => PortB
+    "port a and b" => PortAAndB
+    "maximum four" => MaximumFour
+    other => raise UnknownBindingFixture(other)
+  }
+}
+
+///|
+fn BindingFixture::environment(self : BindingFixture) -> Map[String, String] {
+  match self {
+    NoOverride => Map([])
+    NullPort => { "CHECK_SERVER": "{\"port\":null}" }
+    PortB => { "CHECK_SERVER__PORT__B": "2" }
+    PortAAndB => { "CHECK_SERVER__PORT__A": "3", "CHECK_SERVER__PORT__B": "2" }
+    MaximumFour => { "CHECK_SERVER__MAX_WORKERS": "4" }
+  }
+}
+
+///|
+test "binding fixture names are exact and unknown input is preserved" {
+  let modes : Array[(String, BindingFixture)] = [
+    ("no override", NoOverride),
+    ("null port", NullPort),
+    ("port b", PortB),
+    ("port a and b", PortAAndB),
+    ("maximum four", MaximumFour),
+  ]
+  for (name, mode) in modes {
+    assert_eq(BindingFixture::parse(name), mode)
+    let typo = name + "!"
+    try BindingFixture::parse(typo) catch {
+      UnknownBindingFixture(input) => assert_eq(input, typo)
+    } noraise {
+      _ => fail("accepted unknown binding fixture")
+    }
+  }
+}
+
+///|
 struct BindingWorld {
   mut snapshot : @config.Config?
 }
@@ -67,19 +127,11 @@ impl @moonspec.World for BindingWorld with fn configure(self, setup) {
     file : String,
     mode : String,
   ) => {
-    let env : Map[String, String] = match mode {
-      "null port" => { "CHECK_SERVER": "{\"port\":null}" }
-      "port b" => { "CHECK_SERVER__PORT__B": "2" }
-      "port a and b" =>
-        { "CHECK_SERVER__PORT__A": "3", "CHECK_SERVER__PORT__B": "2" }
-      "maximum four" => { "CHECK_SERVER__MAX_WORKERS": "4" }
-      "no override" => Map([])
-      _ => fail("unexpected fixture")
-    }
+    let fixture = BindingFixture::parse(mode)
     let builder = @config.builder()
       |> @config.format(@toml.format())
       |> @config.file("check.toml")
-      |> @config.env(prefix="CHECK", selection=Explicit(env))
+      |> @config.env(prefix="CHECK", selection=Explicit(fixture.environment()))
     let tree = @config.FileTree::new(complete=true).with_file(
       @config.FileTreePath::parse("check.toml"),
       file.replace_all(old="|", new="\n"),

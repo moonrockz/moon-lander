@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+#MISE description="Export the committed portable kit and pinned MoonSpec JS results"
+"""Use standard-library Git archive extraction, SHA-256 and JSON without another build."""
+import argparse
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+PACKAGE = "tests/scala-reference"
+OUTPUT = Path("dist/scala-reference")
+
+
+def git(*args):
+    return subprocess.check_output(["git", "--no-replace-objects", *args])
+
+
+def export(revision, paths, destination):
+    with tarfile.open(fileobj=io.BytesIO(git("archive", revision, *paths))) as archive:
+        archive.extractall(destination, filter="data")
+
+
+def digest(files):
+    # Frame names and exact bytes separately to avoid concatenation collisions.
+    h = hashlib.sha256()
+    for path in sorted(files):
+        h.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return h.hexdigest()
+
+
+def outcomes(required, transcript):
+    if not required or sorted(set(required)) != required:
+        raise ValueError("Expected sorted, distinct required IDs")
+    cases = []
+    for line in transcript.splitlines():
+        if line.startswith("@case."):
+            key, name = line.split("\t", 1)
+            if not name.strip() or not re.fullmatch(r"@case\.[a-z0-9.-]+", key):
+                raise ValueError(f"Malformed observation: {line}")
+            cases.append(dict(id=key, scenario=name, outcome="passed"))
+    cases.sort(key=lambda case: case["id"])
+    if [case["id"] for case in cases] != required:
+        raise ValueError("MoonSpec did not pass exactly the required IDs")
+    return cases
+
+
+def run(work):
+    revision = git("rev-parse", "HEAD").decode().strip()
+    export(revision, [PACKAGE], work)
+    kit = work / PACKAGE
+    implementation = (kit / "implementation.txt").read_text().strip()
+    if not re.fullmatch("[0-9a-f]{40}", implementation):
+        raise ValueError("Expected an immutable Moon-Lander commit")
+    export(implementation, ["pkgs/core", "pkgs/config"], work)
+    (kit / "moon.mod.in").rename(work / "tests/moon.mod")
+    (work / "moon.work").write_text('members = ["./pkgs/core", "./pkgs/config", "./tests"]\n')
+    required = (kit / "required.txt").read_text().splitlines()
+    sources = [kit / "required.txt", *kit.glob("*.feature")]
+    # Each committed feature must be bound. A new, unregistered feature must not disappear.
+    declared = sorted(tag for path in kit.glob("*.feature")
+                      for tag in path.read_text().split() if tag.startswith("@case."))
+    if declared != required:
+        raise ValueError("Feature tags do not match the required inventory")
+    print(f"Running MoonSpec JS against {implementation} with kit {revision}", flush=True)
+    result = subprocess.run(["moon", "test", PACKAGE, "--target", "js", "--deny-warn"],
+                            cwd=work, stdout=subprocess.PIPE, encoding="utf-8")
+    print(result.stdout, end="")
+    result.check_returncode()
+    report = dict(format=1, kitRevision=revision, kitSha256=digest(sources),
+                  implementation=implementation, target="moonbit-js",
+                  runner="MoonSpec", required=required, cases=outcomes(required, result.stdout))
+    OUTPUT.mkdir(parents=True)
+    (OUTPUT / "kit").mkdir()
+    for path in sources:
+        shutil.copyfile(path, OUTPUT / "kit" / path.name)
+    (OUTPUT / "reference.json").write_bytes((json.dumps(report, indent=2) + "\n").encode())
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    if OUTPUT.exists():
+        shutil.rmtree(OUTPUT)
+    if git("status", "--porcelain", "--", PACKAGE, __file__):
+        raise SystemExit("Commit kit and runner changes before exporting evidence.")
+    with tempfile.TemporaryDirectory() as temp:
+        env = os.environ
+        for key in list(env):
+            if key.startswith("GIT_"):
+                del env[key]
+        run(Path(temp))

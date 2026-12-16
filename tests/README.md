@@ -103,7 +103,7 @@ public APIs. Keep the independent Scala steps in the consumer.
 
 With full Git history, the pinned mise tools and Python 3.12 or later on Linux,
 run `mise run test:scala-reference` from a committed checkout. The task
-extracts the kit from HEAD and the core and configuration modules from
+extracts the kit from HEAD and the core, configuration, logging and diagnostics modules from
 [implementation.txt](scala-reference/implementation.txt) into an isolated
 workspace. This pin must match the consumer's source commit. Update the
 workspace template alongside any changed module requirements. The ordinary

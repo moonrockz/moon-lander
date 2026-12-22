@@ -22,7 +22,7 @@ struct MessagingWorld {
   plans : Map[String, Array[async () -> Unit]]
   steps : Array[async () -> Unit]
   trace : Array[String]
-  mut expiry : Int32?
+  mut expiry : @lander.TimeLimit?
   mut calls : Int32
   mut response : String?
   mut rejection : String?
@@ -178,26 +178,32 @@ impl @moonspec.World for MessagingWorld with fn configure(self, setup) {
   )
   setup.when1("only the first subscriber has a {int} millisecond deadline", (
     ms : Int32,
-  ) => self.steps.push(() => self.local_limit(ms)))
+  ) => {
+    let limit = @lander.TimeLimit::millis(ms)
+    self.steps.push(() => self.local_limit(limit))
+  })
   setup.then3(
     "deliveries are {string} with a single timeout at position {int} after {int} milliseconds",
     (seen : String, position : Int32, ms : Int32) => {
+      let expected = @lander.TimeLimit::millis(ms)
       self.steps.push(() => {
         assert_eq(csv(self.deliveries), seen)
         assert_eq(self.failures, [position])
-        assert_eq(self.expiry, Some(ms))
+        assert_eq(self.expiry, Some(expected))
       })
     },
   )
   setup.when1("a blocked send has a {int} millisecond deadline", (ms : Int32) => {
-    self.steps.push(() => self.dispatch_exit(Deadline(ms)))
+    let limit = @lander.TimeLimit::millis(ms)
+    self.steps.push(() => self.dispatch_exit(Deadline(limit)))
   })
   setup.then2("the call times out at {int} milliseconds with trace {string}", (
     ms : Int32,
     trace : String,
   ) => {
+    let expected = @lander.TimeLimit::millis(ms)
     self.steps.push(() => {
-      assert_eq(self.expiry, Some(ms))
+      assert_eq(self.expiry, Some(expected))
       assert_eq(self.trace.join(","), trace)
     })
   })

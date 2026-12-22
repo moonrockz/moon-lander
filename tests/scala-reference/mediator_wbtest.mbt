@@ -28,14 +28,17 @@ fn MessagingWorld::immediate(self : MessagingWorld) -> Unit raise {
 }
 
 ///|
-async fn MessagingWorld::local_limit(self : MessagingWorld, ms : Int32) -> Unit {
+async fn MessagingWorld::local_limit(
+  self : MessagingWorld,
+  limit : @lander.TimeLimit,
+) -> Unit {
   let slow : @mediator_async.Sender[Unit, Unit, Unit] = @mediator_async.sender((
     _,
     _,
   ) => {
     self.deliveries.push(1)
     @runtime.Cond().wait()
-  }).use_(@mediator_async.timeout(@lander.TimeLimit::millis(ms)))
+  }).use_(@mediator_async.timeout(limit))
   let topic : @mediator_async.Topic[Unit, Unit] = @mediator_async.topic((
     ctx,
     ev,
@@ -49,7 +52,7 @@ async fn MessagingWorld::local_limit(self : MessagingWorld, ms : Int32) -> Unit 
         fail("expected subscriber timeout")
       }
       self.failures = [failure.position]
-      self.expiry = Some(after.to_millis())
+      self.expiry = Some(after)
     }
     error => raise error
   } noraise {
@@ -59,7 +62,7 @@ async fn MessagingWorld::local_limit(self : MessagingWorld, ms : Int32) -> Unit 
 
 ///|
 priv enum DispatchExit {
-  Deadline(Int32)
+  Deadline(@lander.TimeLimit)
   CancelSend
   CancelPublish
 }
@@ -89,15 +92,13 @@ async fn MessagingWorld::dispatch_exit(
   )
   let sender = @mediator_async.sender(block).use_(cleanup).use_(success)
   match exit {
-    Deadline(ms) => {
-      let limit = @lander.TimeLimit::millis(ms)
+    Deadline(limit) =>
       try sender.use_(@mediator_async.timeout(limit)).send((), ()) catch {
-        @mediator.TimedOut(after~) => self.expiry = Some(after.to_millis())
+        @mediator.TimedOut(after~) => self.expiry = Some(after)
         error => raise error
       } noraise {
         _ => fail("expected call deadline")
       }
-    }
     CancelSend | CancelPublish =>
       @runtime.with_task_group(group => {
         let task = group.spawn(() => {

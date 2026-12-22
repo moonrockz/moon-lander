@@ -57,9 +57,14 @@ def run(work):
     implementation = (kit / "implementation.txt").read_text().strip()
     if not re.fullmatch("[0-9a-f]{40}", implementation):
         raise ValueError("Expected an immutable Moon-Lander commit")
-    export(implementation, ["pkgs/core", "pkgs/config", "pkgs/logging", "pkgs/diagnostics"], work)
+    packages = ["pkgs/" + name for name in (
+        "core", "config", "logging", "diagnostics", "runtime", "mediator", "actors",
+        "logging-hosting-async", "hosting", "eventing",
+    )]
+    export(implementation, [*packages, "tests/eventing-acceptance"], work)
     (kit / "moon.mod.in").rename(work / "tests/moon.mod")
-    (work / "moon.work").write_text('members = ["./pkgs/core", "./pkgs/config", "./pkgs/logging", "./pkgs/diagnostics", "./tests"]\n')
+    members = ["./" + path for path in [*packages, "tests"]]
+    (work / "moon.work").write_text("members = " + json.dumps(members) + "\n")
     required = (kit / "required.txt").read_text().splitlines()
     sources = [kit / "required.txt", *kit.glob("*.feature")]
     # Each committed feature must be bound. A new, unregistered feature must not disappear.

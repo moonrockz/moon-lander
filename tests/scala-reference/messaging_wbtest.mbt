@@ -21,6 +21,8 @@ fn update_counter(n : Int32, msg : CounterMessage) -> @actors.Next[Int32] {
 struct MessagingWorld {
   plans : Map[String, Array[async () -> Unit]]
   steps : Array[async () -> Unit]
+  trace : Array[String]
+  mut expiry : @lander.TimeLimit?
   mut calls : Int32
   mut response : String?
   mut rejection : String?
@@ -121,6 +123,99 @@ impl @moonspec.World for MessagingWorld with fn configure(self, setup) {
     assert_eq(ids.length(), 1)
     assert_false(self.plans.contains(ids[0]))
     self.plans[ids[0]] = self.steps
+  })
+  setup.when1("two middleware layers wrap a request in context {string}", (
+    context : String,
+  ) => {
+    self.steps.push(() => {
+      let sender : @mediator.Sender[String, Unit, String] = @mediator.sender((
+          ctx,
+          _,
+        ) => {
+          self.trace.push(ctx + ":handler")
+          "ok"
+        })
+        .use_(
+          @mediator.middleware((next, ctx, q) => {
+            self.trace.push(ctx + ":outer")
+            let reply = next(ctx, q)
+            self.trace.push(ctx + ":outer-end")
+            reply + "O"
+          }),
+        )
+        .use_(
+          @mediator.middleware((next, ctx, q) => {
+            self.trace.push(ctx + ":inner")
+            let reply = next(ctx, q)
+            self.trace.push(ctx + ":inner-end")
+            reply + "I"
+          }),
+        )
+      self.response = Some(sender.send(context, ()))
+    })
+  })
+  setup.then2("the contextual trace is {string} and the reply is {string}", (
+    trace : String,
+    reply : String,
+  ) => {
+    self.steps.push(() => {
+      assert_eq(self.trace.join(","), trace)
+      assert_eq(self.response, Some(reply))
+    })
+  })
+  setup.when0("immediate subscribers one and three reject a private event", () => {
+    self.steps.push(() => self.immediate())
+  })
+  setup.then2(
+    "middleware recovers once after deliveries {string} with redacted failure positions {string}",
+    (seen : String, positions : String) => {
+      self.steps.push(() => {
+        assert_eq(self.calls, 1)
+        assert_eq(csv(self.deliveries), seen)
+        assert_eq(csv(self.failures), positions)
+      })
+    },
+  )
+  setup.when1("only the first subscriber has a {int} millisecond deadline", (
+    ms : Int32,
+  ) => {
+    let limit = @lander.TimeLimit::millis(ms)
+    self.steps.push(() => self.local_limit(limit))
+  })
+  setup.then3(
+    "deliveries are {string} with a single timeout at position {int} after {int} milliseconds",
+    (seen : String, position : Int32, ms : Int32) => {
+      let expected = @lander.TimeLimit::millis(ms)
+      self.steps.push(() => {
+        assert_eq(csv(self.deliveries), seen)
+        assert_eq(self.failures, [position])
+        assert_eq(self.expiry, Some(expected))
+      })
+    },
+  )
+  setup.when1("a blocked send has a {int} millisecond deadline", (ms : Int32) => {
+    let limit = @lander.TimeLimit::millis(ms)
+    self.steps.push(() => self.dispatch_exit(Deadline(limit)))
+  })
+  setup.then2("the call times out at {int} milliseconds with trace {string}", (
+    ms : Int32,
+    trace : String,
+  ) => {
+    let expected = @lander.TimeLimit::millis(ms)
+    self.steps.push(() => {
+      assert_eq(self.expiry, Some(expected))
+      assert_eq(self.trace.join(","), trace)
+    })
+  })
+  setup.when0("the caller cancels a send after handler entry", () => {
+    self.steps.push(() => self.dispatch_exit(CancelSend))
+  })
+  setup.when0(
+    "the first subscriber fails and the caller cancels while the second waits",
+    () => self.steps.push(() => self.dispatch_exit(CancelPublish)),
+  )
+  setup.then1("cancellation escapes with trace {string}", (trace : String) => {
+    self.steps.push(() => assert_eq(self.trace.join(","), trace))
   })
   setup.when2("the greeting sender greets {string} with prefix {string}", (
     name : String,
@@ -323,6 +418,8 @@ async test "portable messaging cases" {
       plans,
       steps: [],
       calls: 0,
+      trace: [],
+      expiry: None,
       response: None,
       rejection: None,
       deliveries: [],

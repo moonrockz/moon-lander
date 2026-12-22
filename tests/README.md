@@ -96,10 +96,13 @@ checked-in adapter also links and reads a file in ESM output.
 
 ## MoonBit reference runs for Scala
 
-[The portable kit](scala-reference) owns the Gherkin and required IDs for
-[the Scala port](https://github.com/moonrockz/moon-lander-scala). Change the
-examples, sorted inventory and MoonSpec bindings together. The bindings use
-public APIs. Keep the independent Scala steps in the consumer.
+[Moon-Lander Suite](https://github.com/moonrockz/moon-lander-suite) owns
+the shared rules, Gherkin and required IDs. This directory keeps an offline
+copy alongside the MoonSpec JS binding. Update the suite first and follow its
+[handoff procedure](https://github.com/moonrockz/moon-lander-suite/blob/main/SOFTWARE_FACTORY.md).
+Verify both checkouts against the reviewed suite revision. The local exporter
+checks the digest in [suite.lock](scala-reference/suite.lock) without fetching
+the suite. Scala owns the independent JVM steps.
 
 With full Git history, the pinned mise tools and Python 3.12 or later on Linux,
 run `mise run test:scala-reference` from a committed checkout. The task
@@ -112,7 +115,7 @@ workspace tests exercise the checkout and cannot substitute for this run.
 
 The Scala reference evidence workflow uploads `dist/scala-reference/` as
 `scala-reference-<commit>`. Review the main-branch artifact or reproduce
-it locally at the same revision. Supply its `kit/` and `reference.json`
+it locally at the same revision. Supply its `kit/`, `suite.lock` and `reference.json`
 together to the consumer. Re-export after a squash or rebase. The report
 binds MoonSpec JS outcomes to both commits, the required IDs and the digest
 of the exact feature and inventory bytes. Missing, extra, duplicate and

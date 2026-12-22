@@ -34,6 +34,15 @@ def digest(files):
     return h.hexdigest()
 
 
+def suite_revision(pin, kit_digest):
+    if not re.fullmatch(rb"[0-9a-f]{40}\n[0-9a-f]{64}\n", pin):
+        raise ValueError("Invalid suite lock")
+    revision, expected = pin.decode("ascii").splitlines()
+    if expected != kit_digest:
+        raise ValueError("Kit differs from the pinned Moon-Lander Suite")
+    return revision
+
+
 def outcomes(required, transcript):
     if not required or sorted(set(required)) != required:
         raise ValueError("Expected sorted, distinct required IDs")
@@ -67,6 +76,9 @@ def run(work):
     (work / "moon.work").write_text("members = " + json.dumps(members) + "\n")
     required = (kit / "required.txt").read_text().splitlines()
     sources = [kit / "required.txt", *kit.glob("*.feature")]
+    kit_digest = digest(sources)
+    suite = suite_revision((kit / "suite.lock").read_bytes(), kit_digest)
+    print(f"Verified local fixtures for moonrockz/moon-lander-suite@{suite}", flush=True)
     # Each committed feature must be bound. A new, unregistered feature must not disappear.
     declared = sorted(tag for path in kit.glob("*.feature")
                       for tag in path.read_text().split() if tag.startswith("@case."))
@@ -79,11 +91,12 @@ def run(work):
                             cwd=work, env=env, stdout=subprocess.PIPE, encoding="utf-8")
     print(result.stdout, end="")
     result.check_returncode()
-    report = dict(format=1, kitRevision=revision, kitSha256=digest(sources),
+    report = dict(format=1, kitRevision=revision, kitSha256=kit_digest,
                   implementation=implementation, target="moonbit-js",
                   runner="MoonSpec", required=required, cases=outcomes(required, result.stdout))
     OUTPUT.mkdir(parents=True)
     (OUTPUT / "kit").mkdir()
+    shutil.copyfile(kit / "suite.lock", OUTPUT / "suite.lock")
     for path in sources:
         shutil.copyfile(path, OUTPUT / "kit" / path.name)
     (OUTPUT / "reference.json").write_bytes((json.dumps(report, indent=2) + "\n").encode())
@@ -95,6 +108,14 @@ if __name__ == "__main__":
     if parser.parse_args().self_test:
         sample = "@case.one\tFirst\n"
         outcomes(["@case.one"], sample)
+        pin = b"a" * 40 + b"\n" + b"b" * 64 + b"\n"
+        suite_revision(pin, "b" * 64)
+        for invalid in [pin[1:], pin + b"\n", pin.replace(b"b", b"c")]:
+            try:
+                suite_revision(invalid, "b" * 64)
+            except ValueError:
+                continue
+            raise SystemExit("Accepted invalid suite lock")
         for ids, lines in [([], ""), (["@case.one"], ""), (["@case.one"], sample * 2),
                            (["@case.two"], sample), (["@case.one"], "@case.one\t")]:
             try:
